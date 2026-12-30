@@ -333,6 +333,8 @@ export type ApiEmployeeLookup = {
   departmentId?: string | null;
   managerId?: string | null;
   grossMonthlyKobo?: number | null;
+  /** For somebody paid by the day. Absent from an older API. */
+  dailyRateKobo?: number | null;
 };
 
 export type ApiEmployee = {
@@ -388,6 +390,8 @@ export type ApiEmployee = {
   notOnPayrollReason?: string | null;
   /** Null where nobody has agreed a figure. Never rendered as ₦0.00. */
   grossMonthlyKobo: number | null;
+  /** What a day pays, for somebody paid by the day. Absent from an older API. */
+  dailyRateKobo?: number | null;
   /**
    * Present only from the directory list, where the real fields below are
    * redacted (see `serializeDirectory` in the API). Whether each is on file,
@@ -873,6 +877,8 @@ export type ApiFieldSnapshot = {
   salaryGradeId?: string | null;
   /** Integer kobo, like every money figure on this API. */
   grossMonthlyKobo?: number | null;
+  /** Paid by the day instead. Setting either one ends the other. */
+  dailyRateKobo?: number | null;
   managerId?: string | null;
   workLocationId?: string | null;
 };
@@ -1474,6 +1480,9 @@ export function toEmployee(api: ApiEmployee): Employee {
       : { notOnPayrollReason: api.notOnPayrollReason }),
     grossMonthly:
       api.grossMonthlyKobo === null ? null : toNaira(api.grossMonthlyKobo),
+    ...(api.dailyRateKobo == null
+      ? {}
+      : { dailyRate: toNaira(api.dailyRateKobo) }),
     ...(api.hasBankAccount !== undefined
       ? { hasBankAccount: api.hasBankAccount }
       : {}),

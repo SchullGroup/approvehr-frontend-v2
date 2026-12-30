@@ -90,6 +90,8 @@ export type DashboardData = {
     clockedIn: number;
     late: number;
     onLeave: number;
+    /** Working away, where there is nowhere to clock in. Absent from an older API. */
+    offsite?: number;
     unaccountedFor: number;
   };
   /**

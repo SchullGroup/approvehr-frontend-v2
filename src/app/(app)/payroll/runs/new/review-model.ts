@@ -109,7 +109,9 @@ export function adjustmentsOf(
   typedDeductions: LineSummaryByEmployee | null,
 ): AdjustmentKind[] {
   const found: AdjustmentKind[] = [];
-  if (typeof slip.daysWorked === "number") found.push("days");
+  if (typeof slip.daysWorked === "number" && !slip.paidByDay) {
+    found.push("days");
+  }
   if (hasManualOvertime(slip)) found.push("overtime");
   if ((bonusOn(slip)?.amountKobo ?? 0) > 0) found.push("bonus");
   if (slip.payeOverridden) found.push("paye");

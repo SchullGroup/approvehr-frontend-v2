@@ -124,10 +124,19 @@ export function MyClockCard({
      is enforced before it decides to ask the browser where the device is. */
   const selected = locations.locations.find((l) => l.id === locationId) ?? null;
 
+  /* Working away counts as being at work, so there is nothing to press. */
+  const site = myRow?.offsite && !myRow.clockIn ? myRow.offsite : null;
   const nothingToClock =
+    site !== null ||
     myRow?.status === "ON_LEAVE" ||
     myRow?.status === "HOLIDAY" ||
     myRow?.status === "REST_DAY";
+  const whyNothing =
+    site && myRow?.status !== "ON_LEAVE"
+      ? `${site.place}${site.until ? ` to ${shortDate(site.until)}` : ""}`
+      : myRow
+        ? `${STATUS_LABEL[myRow.status]} today`
+        : "";
 
   /**
    * Whether the roster has answered, which is the only thing that lets this card
@@ -310,7 +319,7 @@ export function MyClockCard({
               ) : nothingToClock && myRow ? (
                 <>
                   <p className="mb-2 text-body-sm text-white/90">
-                    {STATUS_LABEL[myRow.status]} today
+                    {whyNothing}
                   </p>
                   <p className="text-[2.5rem] leading-none font-semibold">
                     Nothing to clock
@@ -427,7 +436,7 @@ export function MyClockCard({
         ? `On shift since ${inAt}.`
         : `In at ${myRow.clockIn}.`
     : nothingToClock && myRow
-      ? `${STATUS_LABEL[myRow.status]} today: nothing to clock.`
+      ? `${whyNothing}: nothing to clock.`
       : "You have not clocked in today.";
   const expected =
     phase === "ready" && !clockedIn && !nothingToClock && policy && own ? (

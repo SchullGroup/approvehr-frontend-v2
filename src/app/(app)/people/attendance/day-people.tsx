@@ -52,6 +52,7 @@ const HEADING: Record<DayGroup, [StatusTone, string]> = {
   missing: ["waiting", "Not in"],
   late: ["waiting", "Late"],
   away: ["quiet", "Away"],
+  site: ["good", "Working away"],
   later: ["quiet", "Starts later"],
   in: ["good", "On time"],
   off: ["quiet", "Off"],
@@ -62,6 +63,7 @@ const FIRST: Record<DayGroup, number> = {
   missing: 24,
   late: 24,
   away: 12,
+  site: 12,
   later: 8,
   in: 12,
   off: 0,
@@ -283,6 +285,10 @@ function PersonFact({
     return row.leave
       ? `${row.leave.type}, to ${shortDate(row.leave.endDate)}`
       : "On leave";
+  }
+  if (group === "site") {
+    const { place = "", until = null } = row.offsite ?? {};
+    return until ? `${place}, to ${shortDate(until)}` : place;
   }
   if (group === "off") {
     return row.status === "HOLIDAY"

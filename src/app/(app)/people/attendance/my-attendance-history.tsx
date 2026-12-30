@@ -130,7 +130,9 @@ export function MyAttendanceHistoryPanel() {
           {[
             row.status === "LATE" && row.lateByMinutes > 0
               ? `${lateBy(row.lateByMinutes).replace(/^./, (c) => c.toUpperCase())}`
-              : STATUS_LABEL[row.status],
+              : row.offsite && row.status === "PRESENT" && !row.clockIn
+                ? row.offsite
+                : STATUS_LABEL[row.status],
             row.earlyByMinutes > 0 && "left early",
           ]
             .filter(Boolean)

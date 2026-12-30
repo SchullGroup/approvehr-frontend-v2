@@ -282,6 +282,9 @@ export function summarise(
   if (to.grossMonthlyKobo !== undefined && to.grossMonthlyKobo !== null) {
     parts.push(`${money(to.grossMonthlyKobo)} a month`);
   }
+  if (to.dailyRateKobo !== undefined && to.dailyRateKobo !== null) {
+    parts.push(`${money(to.dailyRateKobo)} a day`);
+  }
   if (to.departmentId !== undefined) parts.push("new department");
   if (to.managerId !== undefined) parts.push("new manager");
   if (to.workLocationId !== undefined) parts.push("new office");

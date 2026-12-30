@@ -144,7 +144,7 @@ let clockGeneration = 0;
 const clockListeners = new Set<() => void>();
 
 /** Called after a clock, an undo or a correction the server accepted. */
-function announceClock(): void {
+export function announceClock(): void {
   clockGeneration += 1;
   for (const listener of clockListeners) listener();
 }

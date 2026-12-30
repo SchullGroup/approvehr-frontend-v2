@@ -196,6 +196,7 @@ const TAB_FOR_FIELD: Record<string, string> = {
   phone: "personal",
   dateOfBirth: "personal",
   grossMonthly: "employment",
+  dailyRate: "employment",
 };
 
 /**
@@ -645,25 +646,52 @@ export function EmployeeRecord({
                     },
                   ]
                 : []),
-              {
-                key: "grossMonthly",
-                label: "Gross monthly",
-                ...(connected && employee.grossMonthly !== null
-                  ? { locked: proposeLink("PAY_CHANGE") }
-                  : {}),
-                optional: true,
-                type: "number",
-                /* Emptied is "not agreed", which is null. Zero and negative
+              /* One of the two. Both boxes only while neither is set. */
+              ...(connected &&
+              (employee.dailyRate != null || employee.grossMonthly === null)
+                ? [
+                    {
+                      key: "dailyRate" as const,
+                      label: "Day rate",
+                      ...(employee.dailyRate != null
+                        ? { locked: proposeLink("PAY_CHANGE") }
+                        : {}),
+                      optional: true,
+                      type: "number" as const,
+                      clearsToNull: true,
+                      help: "For somebody paid by the day. You enter their days on each payroll.",
+                      format: (v: unknown) => (
+                        <Money amount={v ? Number(v) : null} decimals />
+                      ),
+                    },
+                  ]
+                : []),
+              ...(employee.dailyRate != null
+                ? []
+                : [
+                    {
+                      key: "grossMonthly" as const,
+                      label: "Gross monthly",
+                      ...(connected && employee.grossMonthly !== null
+                        ? { locked: proposeLink("PAY_CHANGE") }
+                        : {}),
+                      optional: true,
+                      type: "number" as const,
+                      /* Emptied is "not agreed", which is null. Zero and negative
                      figures are kept as typed. */
-                clearsToNull: true,
-                help: "Changes their next payslip.",
-                /* Two decimals, never abbreviated: this is a figure somebody
+                      clearsToNull: true,
+                      help: "Changes their next payslip.",
+                      /* Two decimals, never abbreviated: this is a figure somebody
                      reconciles against a bank statement. Absent, never zero:
                      `Money` renders "Not set yet" rather than ₦0.00. */
-                format: (v) => (
-                  <Money amount={v === null ? null : Number(v)} decimals />
-                ),
-              },
+                      format: (v: unknown) => (
+                        <Money
+                          amount={v === null ? null : Number(v)}
+                          decimals
+                        />
+                      ),
+                    },
+                  ]),
               /*
                * Settable at creation (`/people/new`'s Picker) and, until now,
                * only ever read back here as plain text in the identity rail.
@@ -770,7 +798,9 @@ export function EmployeeRecord({
                   key={employee.salaryGradeId}
                   employeeId={employee.id}
                   action={
-                    employee.grossMonthly === null && currentGrade ? (
+                    employee.grossMonthly === null &&
+                    employee.dailyRate == null &&
+                    currentGrade ? (
                       <Button
                         size="sm"
                         variant="outline"

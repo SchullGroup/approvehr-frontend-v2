@@ -6,6 +6,7 @@ import { sourceNote } from "@/lib/demo";
 import { toCsv, type CsvRow } from "@/lib/csv";
 import { staffCsv } from "@/lib/api/exports";
 import type { FileDownload } from "@/lib/api/download";
+import { PayFigure } from "@/components/people/pay";
 import { useCan } from "@/lib/permissions";
 import { useRowSelection } from "@/lib/use-row-selection";
 import { BulkAssignBar } from "@/components/people/bulk-assign-bar";
@@ -667,7 +668,10 @@ export function Directory({
                             align="right"
                             className="tabular font-medium text-ink"
                           >
-                            <Money amount={e.grossMonthly} />
+                            <PayFigure
+                              monthly={e.grossMonthly}
+                              daily={e.dailyRate}
+                            />
                           </TD>
                           <TD className="tabular text-muted">
                             {formatDay(e.startDate)}
@@ -784,7 +788,10 @@ export function Directory({
                       </div>
 
                       <div className="tabular font-medium text-ink">
-                        <Money amount={e.grossMonthly} />
+                        <PayFigure
+                          monthly={e.grossMonthly}
+                          daily={e.dailyRate}
+                        />
                       </div>
                     </li>
                   );

@@ -383,6 +383,11 @@ export type ApiRosterRow = {
   /** The approved leave explaining an absence, where there is one. */
   leave: { id: string; type: string; endDate: string } | null;
   /**
+   * Where they are working away, and their last day there when it is known. The
+   * status is `PRESENT` with no clock-in. Absent from an older API.
+   */
+  offsite?: { place: string; until: string | null } | null;
+  /**
    * A clock-in that contradicts the day's status — somebody on approved leave
    * or a public holiday who turned up anyway. Worth showing rather than
    * silently resolving: it is either unrecorded cancelled leave or somebody
@@ -728,6 +733,8 @@ export type ApiHistoryRow = {
   earlyByMinutes: number;
   workLocation: string | null;
   leave: { id: string; type: string } | null;
+  /** Where they were working away, so there was nothing to clock. Absent from an older API. */
+  offsite?: string | null;
   correctionNote: string | null;
 };
 

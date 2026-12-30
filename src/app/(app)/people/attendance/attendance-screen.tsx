@@ -13,6 +13,7 @@ import {
 import { useBulkInvite } from "@/components/portal/bulk-invite";
 import { MyClockCard } from "@/components/portal/my-clock-card";
 import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
+import { todayDate } from "@/lib/today";
 import { lateAfterLabel, type ApiRosterRow } from "@/lib/api/attendance";
 import { addDays } from "@/lib/api/shifts";
 import { useCan, useIsManager } from "@/lib/permissions";
@@ -38,9 +39,11 @@ import { DayFigure, DayPeople, FindSomebody, dayTitle } from "./day-people";
 import { MyAttendanceHistoryPanel } from "./my-attendance-history";
 import { PageMenu } from "./page-menu";
 import { TIMESHEET_DAYS, TimesheetView } from "./timesheet";
+import { OffsiteDialog } from "./offsite-dialog";
+import { OffsitePanel } from "./offsite-panel";
 import { useOpened } from "./use-opened";
 
-type View = "today" | "timesheet" | "after-hours" | "mine";
+type View = "today" | "timesheet" | "offsite" | "after-hours" | "mine";
 
 /**
  * The tabs somebody who can see other people's days gets.
@@ -61,7 +64,10 @@ export function attendanceViews({
     { id: "today", label: "Today" },
     { id: "timesheet", label: "Timesheet" },
     ...(canEditRecords
-      ? [{ id: "after-hours" as const, label: "After hours" }]
+      ? [
+          { id: "offsite" as const, label: "Working away" },
+          { id: "after-hours" as const, label: "After hours" },
+        ]
       : []),
     ...(hasOwnRecord ? [{ id: "mine" as const, label: "Your days" }] : []),
   ];
@@ -119,6 +125,7 @@ export function AttendanceScreen() {
 
   const [view, setView] = useState<View>("today");
   const correcting = useOpened<ApiRosterRow>();
+  const away = useOpened<ApiRosterRow>();
   const settings = useOpened<true>();
 
   /* Nothing on this screen refreshes itself after a clock or a correction.
@@ -199,6 +206,7 @@ export function AttendanceScreen() {
                     roster={roster}
                     canCorrect={canEditRecords}
                     onCorrect={correcting.show}
+                    onAway={away.show}
                   />
                 </LoadState>
               ) : view === "timesheet" ? (
@@ -212,6 +220,10 @@ export function AttendanceScreen() {
                 >
                   <TimesheetView sheet={sheet} />
                 </LoadState>
+              ) : view === "offsite" ? (
+                <OffsitePanel
+                  today={roster.date || todayDate().toISOString().slice(0, 10)}
+                />
               ) : view === "after-hours" ? (
                 <AfterHoursPanel />
               ) : (
@@ -249,6 +261,21 @@ export function AttendanceScreen() {
           onClose={correcting.hide}
         />
       )}
+      {away.value && (
+        <OffsiteDialog
+          key={away.key}
+          open={away.open}
+          stay={null}
+          person={{ id: away.value.employeeId, name: away.value.employeeName }}
+          from={roster.date}
+          approvedThrough={null}
+          lastPlace={
+            roster.rows.find((row) => row.offsite)?.offsite?.place ?? null
+          }
+          onClose={away.hide}
+          onSaved={away.hide}
+        />
+      )}
     </LedgerPage>
   );
 }
@@ -280,10 +307,13 @@ function NoRecordHere() {
 function TodayView({
   roster,
   onCorrect,
+  onAway,
   canCorrect,
 }: {
   roster: RosterState;
   onCorrect: (row: ApiRosterRow) => void;
+  /** They are not missing: they are working where nobody can clock in. */
+  onAway: (row: ApiRosterRow) => void;
   /**
    * `EDIT_RECORDS` alone, not the wider gate this view is behind: a manager
    * with reports sees the day and still cannot correct a record, and a form that
@@ -303,7 +333,8 @@ function TodayView({
   /* Anybody with a clock-in, not the server's PRESENT and LATE: it calls a rest
      day a rest day before it looks at the clock, so somebody who turned up on
      one would be in neither count. */
-  const inNow = roster.rows.filter((row) => row.clockIn).length;
+  const inNow = roster.rows.filter((row) => row.clockIn || row.offsite).length;
+  const anyAway = roster.rows.some((row) => !row.clockIn && row.offsite);
   const closed =
     roster.rows.length > 0 &&
     inNow === 0 &&
@@ -325,7 +356,9 @@ function TodayView({
           ) : roster.rows.length === 0 ? (
             <DayFigure>Nobody here yet</DayFigure>
           ) : (
-            <DayFigure rest={`of ${String(roster.rows.length)} in`}>
+            <DayFigure
+              rest={`of ${String(roster.rows.length)} ${anyAway ? "at work" : "in"}`}
+            >
               {inNow}
             </DayFigure>
           )
@@ -358,6 +391,11 @@ function TodayView({
             label: "Edit clock-in",
             onSelect: () => onCorrect(row),
             available: canCorrect,
+          },
+          {
+            label: "Mark as working away",
+            onSelect: () => onAway(row),
+            available: canCorrect && group === "missing",
           },
           {
             label: "See leave requests",

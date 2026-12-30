@@ -883,6 +883,9 @@ export function useEmployeeMutations() {
         ...(draft.grossMonthly == null
           ? {}
           : { grossMonthlyKobo: toKobo(draft.grossMonthly) }),
+        ...(draft.dailyRate == null
+          ? {}
+          : { dailyRateKobo: toKobo(draft.dailyRate) }),
         /* Omitted rather than defaulted to Lagos. `POST /employees` now falls
            back to the *company's* own PAYE state, which is the honest answer
            for a company in Kano — and "Lagos" here was a guess that looked like
@@ -1000,6 +1003,7 @@ export function useEmployeeMutations() {
 
       const {
         grossMonthly,
+        dailyRate,
         nextOfKin,
         status,
         employmentType,
@@ -1074,6 +1078,11 @@ export function useEmployeeMutations() {
           : {
               grossMonthlyKobo:
                 grossMonthly === null ? null : toKobo(grossMonthly),
+            }),
+        ...(dailyRate === undefined
+          ? {}
+          : {
+              dailyRateKobo: dailyRate === null ? null : toKobo(dailyRate),
             }),
         ...(nextOfKin
           ? {

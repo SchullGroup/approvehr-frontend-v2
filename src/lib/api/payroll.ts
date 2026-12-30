@@ -454,6 +454,8 @@ export type Payslip = {
    * the day rather than the whole month. Null means the whole month.
    */
   daysWorked: number | null;
+  /** On a day rate: their days are entered, and there is no whole month to pay. */
+  paidByDay?: boolean;
   /**
    * The working month the contract was divided by. Null on payslips written
    * before the API recorded it — the caller falls back to the company setting.
@@ -541,6 +543,12 @@ export type DayRate = {
   partsKobo: number[];
   /** Paid whatever the days: a bonus, overtime. */
   besidesKobo: number;
+  /** What a day pays. */
+  dailyRateKobo?: number;
+  /** On a day rate, so there is no whole month to pay. Absent from an older API. */
+  paidByDay?: boolean;
+  /** Days they clocked in or were working away this month. Absent from an older API. */
+  daysAtWork?: number;
 };
 
 /** Gross pay for that many days, rounded part by part as the payslip rounds it. */
@@ -1302,6 +1310,7 @@ type ApiPayslip = {
   proratedDeduction: Decimalish;
   /** Optional on the wire: an older API answers without them. */
   daysWorked?: number | null;
+  paidByDay?: boolean;
   workingDays?: number | null;
   publishedAt: string | null;
   emailedAt: string | null;
@@ -1538,6 +1547,7 @@ function toPayslip(row: ApiPayslip): Payslip {
     notEmployed: row.notEmployed ?? null,
     proratedDeductionKobo: koboFromDecimal(row.proratedDeduction),
     daysWorked: row.daysWorked ?? null,
+    ...(row.paidByDay ? { paidByDay: true } : {}),
     workingDays: row.workingDays ?? null,
     publishedAt: row.publishedAt,
     emailedAt: row.emailedAt,

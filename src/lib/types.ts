@@ -134,6 +134,8 @@ export type Employee = {
    * Screens say "Not set yet"; totals leave them out and say how many.
    */
   grossMonthly: number | null;
+  /** What a day pays, for somebody paid by the day. They have no monthly figure. */
+  dailyRate?: number | null;
   /**
    * Set only on a directory row from the API, where `bankAccount` /
    * `pensionPin` / `tin` below are redacted to `null` regardless of whether
