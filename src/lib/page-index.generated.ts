@@ -312,6 +312,11 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
     "description": "The people you lead: who they are, how to reach them and their leave, with nothing about pay."
   },
   {
+    "href": "/people/tidy",
+    "title": "Tidy records",
+    "description": "Old mistakes in staff records, each with a correction."
+  },
+  {
     "href": "/performance",
     "title": "Performance",
     "description": "What is waiting on you, and how the running appraisal period is going."
