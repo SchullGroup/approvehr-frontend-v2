@@ -139,12 +139,17 @@ export type Employee = {
    * `pensionPin` / `tin` below are redacted to `null` regardless of whether
    * they are actually on file — see `serializeDirectory` in the API. Reading
    * one of those three fields to ask "is this missing" on a directory row
-   * is therefore wrong; `payrollGapsForDirectoryRow` in this file is the
-   * presence-aware version to use there instead.
+   * is therefore wrong; `payrollGapsFor` in this file reads these first.
    */
   hasBankAccount?: boolean;
   hasPensionPin?: boolean;
   hasTin?: boolean;
+  /**
+   * What the record still lacks, by the API's own rule, which knows what the
+   * company deducts. Read through `payrollGapsFor`. Absent in the demo and from
+   * an API that predates it.
+   */
+  payrollGaps?: RecordGap[];
   /** Nullable: payroll blocks on these, so their absence is meaningful. */
   bankName: string | null;
   bankAccount: string | null;
@@ -204,146 +209,122 @@ export type Employee = {
   avatarUrl?: string;
 };
 
-/** Fields payroll cannot run without. Used by the record completeness meter. */
-export const REQUIRED_FOR_PAYROLL = [
-  "bankAccount",
-  "pensionPin",
-  "tin",
-] as const satisfies readonly (keyof Employee)[];
-
-export function missingForPayroll(e: Employee): string[] {
-  /* Payroll never reads somebody who is not paid through it, so nothing is "missing". */
-  if (e.notOnPayroll) return [];
-  const labels: Record<string, string> = {
-    bankAccount: "Bank account",
-    pensionPin: "Pension PIN",
-    tin: "Tax identification number",
-  };
-  return REQUIRED_FOR_PAYROLL.filter((k) => !e[k]).map((k) => labels[k]);
-}
-
 /**
- * What the payroll ENGINE actually does about one of the three fields above
- * being absent — which is not the same thing for all three, even though
- * `missingForPayroll` treats them as one list for the completeness meter
- * above. That list answers "is this record complete"; this one answers "what
- * happens to this month's payroll if it stays this way", and a screen making
- * the second claim should read it from here rather than from the length of
- * the first list.
+ * What a record still lacks for payroll, and how much each gap matters.
  *
- * Ground truth is `approvehr-api/src/modules/payroll/service.ts`'s `prepare`:
+ * **The rule is the API's** (`employees/payroll-gaps.ts`): it knows what the
+ * company deducts, and Home, the directory, the record and the company report
+ * all read the same answer. `payrollGaps` on a record is that answer, and this
+ * file only words it. The rule is worked out here for the demo, which has no
+ * server, and for an API that predates the field.
  *
- * - a missing bank account is a **BLOCKER** — the run refuses to approve
- *   until it is added or the person is excluded from the period;
- * - a missing pension PIN is a **WARNING**, and the engine raises it at all
- *   only when the company both operates a pension and requires the PIN — it
- *   means the remittance schedule will be incomplete, never that the payslip
- *   is withheld;
- * - a missing TIN raises **nothing** on the run. It is recommended for filing
- *   and does not affect this month's pay.
- *
- * `pensionOperated` defaults to `true` because that is also
- * `PayrollSettings`'s own default (`pensionEnabled` and `requirePensionPin`
- * both default `true`), so a screen with no settings loaded yet shows the
- * common case rather than silently under-claiming. A caller that has the
- * company's real settings should pass the real answer instead of leaving the
- * default to speak for it.
+ * - no bank account, or no pay set: the only two that stop somebody's pay;
+ * - no pension PIN: asked for only where the company deducts pension;
+ * - no TIN: asked for only where it deducts PAYE, and only ever something to
+ *   add. It never makes a record incomplete.
  */
-export type PayrollGap = {
-  field: "bankAccount" | "pensionPin" | "tin";
-  label: string;
-  /** True for the one field the engine actually refuses to pay somebody without. */
-  blocking: boolean;
-  /** What actually happens, worded the way the engine's own exception is. */
-  consequence: string;
+export type PayrollGapField =
+  "bankAccount" | "grossMonthly" | "pensionPin" | "tin";
+
+/** One gap, as the API sends it. */
+export type RecordGap = {
+  field: PayrollGapField;
+  weight: "stops_pay" | "needed" | "to_add";
 };
 
-export function payrollGapsFor(
-  e: {
-    bankAccount: string | null;
-    pensionPin: string | null;
-    tin: string | null;
-    /** Not paid through payroll: there is nothing payroll needs from them. */
-    notOnPayroll?: boolean | undefined;
-  },
-  pensionOperated = true,
-): PayrollGap[] {
-  const gaps: PayrollGap[] = [];
-  if (e.notOnPayroll) return gaps;
-  if (!e.bankAccount) {
-    gaps.push({
-      field: "bankAccount",
-      label: "Bank account",
-      blocking: true,
-      consequence:
-        "They cannot be paid until this is added, or they are excluded from the run.",
-    });
-  }
-  if (!e.pensionPin && pensionOperated) {
-    gaps.push({
-      field: "pensionPin",
-      label: "Pension PIN",
-      blocking: false,
-      consequence:
-        "Their pension remittance schedule will be incomplete. It does not hold back their pay.",
-    });
-  }
-  if (!e.tin) {
-    gaps.push({
-      field: "tin",
-      label: "Tax identification number",
-      blocking: false,
-      consequence:
-        "Recommended for filing their tax return. It does not affect this month's pay.",
-    });
-  }
-  return gaps;
-}
+export type PayrollGap = {
+  field: PayrollGapField;
+  label: string;
+  /** True for the two that stop somebody being paid. Nothing else may be called blocking. */
+  blocking: boolean;
+  /** Something to add that leaves the record complete without it. */
+  optional: boolean;
+};
 
-/**
- * The same three fields `payrollGapsFor` and `missingForPayroll` check,
- * answered correctly for a directory row.
- *
- * A directory row from the API has `bankAccount` / `pensionPin` / `tin`
- * redacted to `null` regardless of whether they are on file (see
- * `serializeDirectory` in the API) — only `hasBankAccount` etc. say the
- * truth there. A demo-mode or single-record-read employee has no `has*`
- * fields at all and its raw fields are the real, ungutted values. Falling
- * back to the raw field's own truthiness when `has*` is absent is what
- * makes this one function correct for both.
- *
- * The `"•"` is never rendered — `payrollGapsFor` and `missingForPayroll`
- * only ever test these three fields for truthiness, so any non-empty
- * string stands in for "on file" without claiming to be a real value.
- */
-export function payrollFieldsForDisplay(
-  e: Pick<
+const GAP_LABEL: Record<PayrollGapField, string> = {
+  bankAccount: "Bank account",
+  grossMonthly: "Monthly pay",
+  pensionPin: "Pension PIN",
+  tin: "Tax identification number",
+};
+
+/** Which statutory numbers this company has a use for. */
+export type PayrollAsks = { pensionPin: boolean; tin: boolean };
+
+const ASK_ALL: PayrollAsks = { pensionPin: true, tin: true };
+
+/** The parts of a record the rule reads. */
+type GapSource = Partial<
+  Pick<
     Employee,
     | "bankAccount"
     | "pensionPin"
     | "tin"
+    | "grossMonthly"
+    | "pensionExempt"
+    | "notOnPayroll"
     | "hasBankAccount"
     | "hasPensionPin"
     | "hasTin"
-    | "notOnPayroll"
-  >,
-): {
-  bankAccount: string | null;
-  pensionPin: string | null;
-  tin: string | null;
-  notOnPayroll?: boolean | undefined;
-} {
-  const has = (flag: boolean | undefined, real: string | null) =>
-    (flag ?? real !== null) ? "•" : null;
-  return {
-    bankAccount: has(e.hasBankAccount, e.bankAccount),
-    pensionPin: has(e.hasPensionPin, e.pensionPin),
-    tin: has(e.hasTin, e.tin),
-    /* Carried through so every caller that spreads this into `payrollGapsFor` gets the
-       "nothing is missing" answer for somebody not paid through payroll without asking. */
-    notOnPayroll: e.notOnPayroll,
-  };
+    | "payrollGaps"
+  >
+>;
+
+/**
+ * A directory row from the API has `bankAccount`, `pensionPin` and `tin`
+ * redacted whether or not they are on file, and only `hasBankAccount` and the
+ * rest say which. A demo or single-record read has no `has*` and its raw fields
+ * are the real ones. So the flag is read first and the field only without it.
+ */
+const onFile = (flag: boolean | undefined, value: string | null | undefined) =>
+  flag ?? Boolean(value);
+
+export function payrollGapsFor(
+  e: GapSource,
+  asks: PayrollAsks = ASK_ALL,
+): PayrollGap[] {
+  /* Payroll never reads somebody who is not paid through it. */
+  if (e.notOnPayroll) return [];
+  const gaps: RecordGap[] = [];
+  if (e.payrollGaps) {
+    gaps.push(...e.payrollGaps);
+  } else {
+    if (!onFile(e.hasBankAccount, e.bankAccount)) {
+      gaps.push({ field: "bankAccount", weight: "stops_pay" });
+    }
+    /* `null` is "nobody has set it". Withheld is `null` too on a redacted row,
+       and only the server can tell the two apart there. */
+    if (e.grossMonthly === null && e.hasBankAccount === undefined) {
+      gaps.push({ field: "grossMonthly", weight: "stops_pay" });
+    }
+    if (
+      asks.pensionPin &&
+      e.pensionExempt !== true &&
+      !onFile(e.hasPensionPin, e.pensionPin)
+    ) {
+      gaps.push({ field: "pensionPin", weight: "needed" });
+    }
+    if (asks.tin && !onFile(e.hasTin, e.tin)) {
+      gaps.push({ field: "tin", weight: "to_add" });
+    }
+  }
+  return gaps.map((gap) => ({
+    field: gap.field,
+    label: GAP_LABEL[gap.field],
+    blocking: gap.weight === "stops_pay",
+    optional: gap.weight === "to_add",
+  }));
 }
+
+/** The gaps that make a record incomplete, by name. Empty means complete. */
+export const missingForPayroll = (e: GapSource, asks?: PayrollAsks): string[] =>
+  payrollGapsFor(e, asks)
+    .filter((gap) => !gap.optional)
+    .map((gap) => gap.label);
+
+/** Where on somebody's record a gap is filled in, with the field already open. */
+export const gapHref = (id: string, field: PayrollGapField): string =>
+  `/people/${id}?tab=${field === "grossMonthly" ? "employment" : "pay"}&field=${field}`;
 
 export const fullName = (p: { firstName: string; lastName: string }) =>
   `${p.firstName} ${p.lastName}`;

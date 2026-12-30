@@ -58,12 +58,7 @@ import {
 import { useDepartments } from "@/lib/store/departments";
 import { useWorkLocations } from "@/lib/store/work-locations";
 import { useListQuery } from "@/lib/use-list-query";
-import {
-  fullName,
-  missingForPayroll,
-  payrollFieldsForDisplay,
-  type Employee,
-} from "@/lib/types";
+import { fullName, missingForPayroll, type Employee } from "@/lib/types";
 import { employmentDot, employmentStatusLook } from "@/lib/employment-status";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDay, todayIn } from "@/lib/time";
@@ -326,10 +321,7 @@ export function Directory({
         e.grossMonthly === null ? "" : e.grossMonthly.toFixed(2),
       Started: e.startDate,
       Status: employmentStatusLook(e.status).label,
-      "Missing for payroll": missingForPayroll({
-        ...e,
-        ...payrollFieldsForDisplay(e),
-      }).join("; "),
+      "Missing for payroll": missingForPayroll(e).join("; "),
     }));
     return {
       filename: `employee-directory-${todayIn(timeZone)}.csv`,

@@ -1,6 +1,6 @@
 "use client";
 
-import type { DirectoryPerson, Employee } from "@/lib/types";
+import type { DirectoryPerson, Employee, RecordGap } from "@/lib/types";
 import { request, requestPaged, tokens, type Paged } from "./client";
 
 /**
@@ -424,6 +424,8 @@ export type ApiEmployee = {
   archived: boolean;
   missingForPayroll: string[];
   payrollReady: boolean;
+  /** Every gap with how much it matters. Absent from an API that predates it. */
+  payrollGaps?: RecordGap[];
 
   /**
    * Whether they can sign in, and where their invitation has got to.
@@ -1481,6 +1483,7 @@ export function toEmployee(api: ApiEmployee): Employee {
       ? { hasPensionPin: api.hasPensionPin }
       : {}),
     ...(api.hasTin !== undefined ? { hasTin: api.hasTin } : {}),
+    ...(api.payrollGaps ? { payrollGaps: api.payrollGaps } : {}),
     bankName: api.bankName,
     bankAccount: api.bankAccount,
     pensionPin: api.pensionPin,

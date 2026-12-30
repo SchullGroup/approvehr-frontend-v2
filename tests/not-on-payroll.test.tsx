@@ -1,12 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  missingForPayroll,
-  payrollFieldsForDisplay,
-  payrollGapsFor,
-  type Employee,
-} from "@/lib/types";
+import { missingForPayroll, payrollGapsFor, type Employee } from "@/lib/types";
 
 /**
  * "Not paid through payroll": the company's own administrator, a director who draws nothing, a
@@ -49,16 +44,41 @@ beforeEach(() => {
 
 describe("what is missing for payroll", () => {
   it("is everything, for somebody paid through payroll with nothing on file", () => {
-    expect(missingForPayroll(person())).toEqual([
+    const nothing = person({ grossMonthly: null });
+    /* The TIN is something to add. It does not make the record incomplete. */
+    expect(missingForPayroll(nothing)).toEqual([
       "Bank account",
+      "Monthly pay",
       "Pension PIN",
-      "Tax identification number",
     ]);
-    expect(payrollGapsFor(person()).map((g) => g.field)).toEqual([
-      "bankAccount",
-      "pensionPin",
-      "tin",
+    expect(
+      payrollGapsFor(nothing).map((g) => [g.field, g.blocking, g.optional]),
+    ).toEqual([
+      ["bankAccount", true, false],
+      ["grossMonthly", true, false],
+      ["pensionPin", false, false],
+      ["tin", false, true],
     ]);
+  });
+
+  it("is the API's answer where it sent one, which knows what the company deducts", () => {
+    const row = person({
+      hasBankAccount: true,
+      hasPensionPin: false,
+      payrollGaps: [{ field: "tin", weight: "to_add" }],
+    });
+    expect(missingForPayroll(row)).toEqual([]);
+    expect(payrollGapsFor(row).map((g) => g.field)).toEqual(["tin"]);
+  });
+
+  it("does not take pay withheld from a directory row for pay nobody set", () => {
+    const row = person({
+      grossMonthly: null,
+      hasBankAccount: true,
+      hasPensionPin: true,
+      hasTin: true,
+    });
+    expect(payrollGapsFor(row)).toEqual([]);
   });
 
   it("is nothing, for somebody who is not paid through payroll", () => {
@@ -74,16 +94,14 @@ describe("what is missing for payroll", () => {
       hasPensionPin: false,
       hasTin: false,
     });
-    expect(payrollGapsFor(payrollFieldsForDisplay(row))).toEqual([]);
+    expect(payrollGapsFor(row)).toEqual([]);
     /* And a person paid through payroll on the same kind of row is still named. */
     const paid = person({
       hasBankAccount: false,
       hasPensionPin: true,
       hasTin: true,
     });
-    expect(
-      payrollGapsFor(payrollFieldsForDisplay(paid)).map((g) => g.field),
-    ).toEqual(["bankAccount"]);
+    expect(payrollGapsFor(paid).map((g) => g.field)).toEqual(["bankAccount"]);
   });
 });
 

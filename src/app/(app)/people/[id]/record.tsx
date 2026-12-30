@@ -53,7 +53,13 @@ import { BandPosition } from "@/app/(app)/payroll/pay-setup/band-position";
 import type { EmployeePatch } from "@/lib/store/employees-api";
 import { usePayPreview } from "@/lib/store/pay-components";
 import { PayrollStatusCard } from "@/components/people/payroll-status-card";
-import { fullName, genderWord, type Employee } from "@/lib/types";
+import {
+  fullName,
+  genderWord,
+  payrollGapsFor,
+  type Employee,
+  type PayrollGapField,
+} from "@/lib/types";
 import { leaveThen } from "@/lib/use-unsaved-guard";
 import { formatDay } from "@/lib/time";
 import { EditableSection } from "@/components/people/editable-section";
@@ -198,22 +204,27 @@ const TAB_FOR_FIELD: Record<string, string> = {
   grossMonthly: "employment",
 };
 
+/** The gaps mid-sentence, where the tables use their labels. */
+const GAP_WORDS: Record<PayrollGapField, string> = {
+  bankAccount: "bank account",
+  grossMonthly: "monthly pay",
+  pensionPin: "pension PIN",
+  tin: "TIN",
+};
+
 /**
  * What payroll and the statutory filings still need from this record, in the
- * order it matters. Somebody who is not paid through payroll is asked for
+ * order it matters. Which of them the company asks for is `payrollGapsFor`. Somebody who is not paid through payroll is asked for
  * nothing payroll wants, and somebody outside the pension scheme for no PIN.
  */
 export function missingDetails(
   employee: Employee,
 ): { field: string; label: string }[] {
-  const paid = employee.notOnPayroll !== true;
   return [
-    paid &&
-      !employee.bankAccount && { field: "bankAccount", label: "bank account" },
-    paid &&
-      employee.pensionExempt !== true &&
-      !employee.pensionPin && { field: "pensionPin", label: "pension PIN" },
-    paid && !employee.tin && { field: "tin", label: "TIN" },
+    ...payrollGapsFor(employee).map(({ field }) => ({
+      field,
+      label: GAP_WORDS[field],
+    })),
     !employee.email && { field: "email", label: "work email" },
     !employee.phone && { field: "phone", label: "phone number" },
     !employee.dateOfBirth && { field: "dateOfBirth", label: "date of birth" },

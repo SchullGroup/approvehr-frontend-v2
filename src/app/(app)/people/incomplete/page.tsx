@@ -4,7 +4,7 @@ import { IncompleteRecordsScreen } from "./incomplete-records-screen";
 
 export const metadata: Metadata = {
   title: "Incomplete records",
-  description: "Everybody missing a bank account, pension PIN or TIN.",
+  description: "Everybody whose record is missing something payroll needs.",
 };
 
 export default function IncompleteRecordsPage() {
