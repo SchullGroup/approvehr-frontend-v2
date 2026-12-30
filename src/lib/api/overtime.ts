@@ -96,9 +96,15 @@ type WireRecord = {
   employee: { employeeNo: string; firstName: string; lastName: string };
 };
 
+type WireOnPayroll = Omit<OvertimeOnPayroll, "name"> & {
+  employee: { firstName: string; lastName: string };
+};
+
 type WireList = {
   rows: WireRecord[];
   total: number;
+  /** With the first page of `GET /overtime`. Absent from an older API. */
+  onPayroll?: WireOnPayroll[];
   awaitingApproval: {
     count: number;
     minutes: number;
@@ -173,9 +179,30 @@ export type OvertimeSheetData = {
   people: OvertimeSheetPerson[];
 };
 
+/**
+ * Overtime typed straight into a payroll. For reading: it is not a record, it has
+ * no decision, and it is in none of the totals, because that payroll pays it.
+ */
+export type OvertimeOnPayroll = {
+  run: {
+    id: string;
+    /** `YYYY-MM`. */
+    period: string;
+    sequence?: number;
+    label?: string | null;
+  };
+  employeeId: string;
+  name: string;
+  minutes: number;
+  kind: OvertimeKind;
+  /** Off the payslip, so it is what that payroll pays. Already kobo. */
+  amountKobo: number;
+};
+
 export type OvertimeList = {
   rows: OvertimeRecord[];
   total: number;
+  onPayroll: OvertimeOnPayroll[];
   /** Company-wide and every month, on both endpoints. See the header. */
   awaitingApproval: { count: number; minutes: number; amountKobo: number };
 };
@@ -239,6 +266,10 @@ function toList(wire: WireList): OvertimeList {
   return {
     rows: wire.rows.map(toRecord),
     total: wire.total,
+    onPayroll: (wire.onPayroll ?? []).map(({ employee, ...typed }) => ({
+      ...typed,
+      name: `${employee.firstName} ${employee.lastName}`,
+    })),
     awaitingApproval: {
       count: wire.awaitingApproval.count,
       minutes: wire.awaitingApproval.minutes,
