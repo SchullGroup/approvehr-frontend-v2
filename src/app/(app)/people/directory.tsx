@@ -57,6 +57,7 @@ import {
 } from "@/lib/store/employees-api";
 import { useDepartments } from "@/lib/store/departments";
 import { useWorkLocations } from "@/lib/store/work-locations";
+import { locationColumnUseful } from "@/lib/location-column";
 import { useListQuery } from "@/lib/use-list-query";
 import { fullName, missingForPayroll, type Employee } from "@/lib/types";
 import { employmentDot, employmentStatusLook } from "@/lib/employment-status";
@@ -291,6 +292,7 @@ export function Directory({
      silently ticks 300 people when 25 are visible is a control saying one thing
      and doing another. */
   const pageIds = useMemo(() => rows.map((row) => row.id), [rows]);
+  const showLocation = locationColumnUseful(rows, locations.locations.length);
 
   /**
    * The offline file: the page on screen, built here because there is no server
@@ -585,7 +587,7 @@ export function Directory({
                       Employee
                     </SortableTH>
                     <TH>Department</TH>
-                    <TH>Location</TH>
+                    {showLocation && <TH>Location</TH>}
                     <SortableTH
                       column="grossMonthly"
                       active={list.sort}
@@ -654,7 +656,7 @@ export function Directory({
                             subtitle={`${e.jobTitle} · ${e.employeeNo}`}
                           />
                           <TD>{e.department}</TD>
-                          <TD>{e.location}</TD>
+                          {showLocation && <TD>{e.location}</TD>}
                           <TD
                             align="right"
                             className="tabular font-medium text-ink"
@@ -769,7 +771,7 @@ export function Directory({
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-muted">
                         <span>{e.department}</span>
-                        <span>{e.location}</span>
+                        {showLocation && <span>{e.location}</span>}
                         <span className="tabular">
                           {formatDay(e.startDate)}
                         </span>
