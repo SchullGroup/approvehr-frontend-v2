@@ -110,32 +110,73 @@ export function periodToRun(
   return next < shift(currentPeriod, -1) ? currentPeriod : next;
 }
 
+/** The payroll everybody was paid on, not a bonus or a settlement beside it. */
+export const isMainRun = (run: { sequence?: number | null }): boolean =>
+  (run.sequence ?? 1) === 1;
+
+/** Newest month first, and in each month its main payroll before the extra ones. */
+export function mainFirst<
+  T extends { period: string; sequence?: number | null },
+>(runs: readonly T[]): T[] {
+  return [...runs].sort(
+    (a, b) =>
+      b.period.localeCompare(a.period) || (a.sequence ?? 1) - (b.sequence ?? 1),
+  );
+}
+
+/** The other payrolls of this one's month, for listing under it. */
+export function extrasBeside(
+  run: PayrollRun,
+  runs: readonly PayrollRun[],
+): PayrollRun[] {
+  if (!isMainRun(run)) return [];
+  return mainFirst(
+    runs.filter(
+      (other) =>
+        other.id !== run.id &&
+        other.period === run.period &&
+        other.status !== "CANCELLED",
+    ),
+  );
+}
+
 /**
  * The one payroll the home page is about.
  *
  * An open one first, oldest first, because the API will not start another month
  * while it is open. Then this month's, then the month that has not been run.
+ *
+ * It is always the month's main payroll where there is one. A bonus for one
+ * person, still open or not yet paid, used to take the page from the payroll that
+ * paid everybody; it is listed under it instead (`extrasBeside`).
  */
 export function focusOf(
   runs: readonly PayrollRun[],
   currentPeriod: string,
 ): { run: PayrollRun } | { run: null; period: string } {
-  const order = (a: PayrollRun, b: PayrollRun) =>
-    a.period.localeCompare(b.period) || (a.sequence ?? 1) - (b.sequence ?? 1);
-  const open = runs.filter(isOpenRun).sort(order)[0];
-  if (open) return { run: open };
+  const mainOf = (run: PayrollRun): PayrollRun =>
+    runs.find(
+      (other) =>
+        other.period === run.period &&
+        isMainRun(other) &&
+        other.status !== "CANCELLED",
+    ) ?? run;
+
+  const open = runs.filter(isOpenRun).sort(
+    (a, b) =>
+      /* A main payroll waiting is the bigger thing, whatever its month. */
+      Number(isMainRun(b)) - Number(isMainRun(a)) ||
+      a.period.localeCompare(b.period) ||
+      (a.sequence ?? 1) - (b.sequence ?? 1),
+  )[0];
+  if (open) return { run: mainOf(open) };
 
   const period = periodToRun(runs, currentPeriod);
   if (period <= currentPeriod) return { run: null, period };
 
-  const latest = runs
-    .filter((run) => run.status === "APPROVED" || run.status === "PAID")
-    .sort(
-      (a, b) =>
-        b.period.localeCompare(a.period) ||
-        Number(b.status === "APPROVED") - Number(a.status === "APPROVED") ||
-        (a.sequence ?? 1) - (b.sequence ?? 1),
-    )[0];
+  const latest = mainFirst(
+    runs.filter((run) => run.status === "APPROVED" || run.status === "PAID"),
+  )[0];
   return latest ? { run: latest } : { run: null, period };
 }
 

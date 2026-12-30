@@ -14,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { ApiError } from "@/lib/api/client";
 import {
   clockedInAt,
+  clockedOutAt,
   expectedHours,
   expectedLabel,
   geofenceRefusal,
@@ -260,7 +261,7 @@ function ClockPanel({
         <p className="mt-0.5 text-body-sm text-muted">
           {myRow?.clockIn
             ? myRow.clockOut
-              ? `In at ${inAt}, out at ${myRow.clockOut}.`
+              ? `In at ${inAt}, ${clockedOutAt(myRow)}.`
               : carried
                 ? `On shift since ${inAt}.`
                 : `In at ${myRow.clockIn}.`

@@ -17,6 +17,7 @@ import { cn } from "@/lib/cn";
 import { ApiError } from "@/lib/api/client";
 import {
   clockedInAt,
+  clockedOutAt,
   expectedHours,
   expectedLabel,
   geofenceRefusal,
@@ -313,7 +314,7 @@ export function MyClockCard({
               ) : clockedIn ? (
                 <>
                   <p className="mb-2 text-body-sm text-white/90">
-                    In at {inAt}, out at {myRow?.clockOut}
+                    In at {inAt}, {myRow && clockedOutAt(myRow)}
                   </p>
                   <p className="text-[2.5rem] leading-none font-semibold">
                     Clocked out
@@ -434,7 +435,7 @@ export function MyClockCard({
   /* The one sentence about today, the same on both of the looks below. */
   const today = myRow?.clockIn
     ? myRow.clockOut
-      ? `In at ${inAt}, out at ${myRow.clockOut}.`
+      ? `In at ${inAt}, ${clockedOutAt(myRow)}.`
       : carried
         ? `On shift since ${inAt}.`
         : `In at ${myRow.clockIn}.`

@@ -43,7 +43,8 @@ export type MyOverview = {
     paid: boolean;
   };
   /**
-   * Every type they have an entitlement in, biggest first.
+   * The types they have an entitlement in, Annual first. Parental leave is here
+   * only where their record says it is theirs, or they have used or booked it.
    *
    * Deliberately not one headline figure: nothing on a leave type says which
    * is the ordinary annual one, so picking would be a guess — and the guess
@@ -203,7 +204,11 @@ export type ReportsData = {
     basicKobo: number;
     housingKobo: number;
     transportKobo: number;
+    /** Everything on top of the salary split, bonuses and overtime included. */
     allowancesKobo: number;
+    /** Of the allowances. Absent from an older API. */
+    bonusesKobo?: number;
+    overtimeKobo?: number;
     employerPensionKobo: number;
   } | null;
   headcount?: {
@@ -309,6 +314,30 @@ export const insightsApi = {
       period ? `/insights/reports?period=${period}` : "/insights/reports",
     ),
 };
+
+/**
+ * What gross pay is made of, one row each, leaving out what nobody was paid.
+ *
+ * Bonuses and overtime come out of the allowances they are counted in. An older
+ * API does not say how much of it they are, so there they stay where they were.
+ */
+export function grossParts(
+  breakdown: NonNullable<ReportsData["grossBreakdown"]>,
+): { label: string; kobo: number }[] {
+  const bonuses = breakdown.bonusesKobo ?? 0;
+  const overtime = breakdown.overtimeKobo ?? 0;
+  return [
+    { label: "Basic", kobo: breakdown.basicKobo },
+    { label: "Housing", kobo: breakdown.housingKobo },
+    { label: "Transport", kobo: breakdown.transportKobo },
+    {
+      label: "Allowances",
+      kobo: breakdown.allowancesKobo - bonuses - overtime,
+    },
+    { label: "Bonuses", kobo: bonuses },
+    { label: "Overtime", kobo: overtime },
+  ].filter((row) => row.kobo > 0);
+}
 
 /** `FULL_TIME` → `Full time`. The API returns the enum; people read words. */
 export function employmentTypeLabel(type: string): string {

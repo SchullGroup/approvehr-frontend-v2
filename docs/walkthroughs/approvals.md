@@ -37,9 +37,8 @@ A switch at the top, **Which approvals to show**, has four options (three in the
 
 Under **Waiting on you** you also get the counts **Waiting on you**, **Value at stake**,
 **Has a deadline** and **Waiting 5+ days**. They count your whole queue: choosing a module or a date
-range below does not change them, and entries in **My archive** are not in them. The list is ordered
-with anything that has a deadline first, then oldest first, so the entry that has waited longest is on
-top.
+range below does not change them, and entries in **My archive** are not in them. People's requests
+come first, the longest wait on top. Holidays are in a group of their own below, the nearest first.
 
 ### The Decided view
 

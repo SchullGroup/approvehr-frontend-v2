@@ -27,12 +27,13 @@ export const USE_SUBSECTIONS_NOTE =
   "and a period that has already started keeps what it started with.";
 
 /**
- * The line on the competency pages while the switch is off: those pages still exist and still list
- * what was recorded, because nothing is deleted, and a reader who finds them should be told why
- * nothing new arrives. One sentence, with the way back to the switch for somebody who may change it.
+ * The line on the competency ratings page while the switch is off. The menu does not offer the page
+ * then, so this is for somebody who opened it by address: it still lists what was recorded, because
+ * nothing is deleted. One plain sentence that names no setting, with the way back to the switch for
+ * somebody who may change it.
  */
 export const SUBSECTIONS_OFF_PAGE_NOTE =
-  "Use subsections is off, so competencies are not asked on review forms and do not count towards the score. Ratings already recorded are kept.";
+  "Competency ratings are switched off. Anything already recorded is kept.";
 
 /** The link that goes with it, for somebody who may change the setting. */
 export const SUBSECTIONS_OFF_PAGE_LINK = "Switch it on";
