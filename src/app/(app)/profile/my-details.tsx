@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Button, Field, Input, Select, formatMoney } from "@/components/ui";
 import { LedgerSection, StatusLine } from "@/components/ui/ledger";
 import { LoadFailure } from "@/components/portal/load-failure";
+import { Guarded } from "@/components/people/guarded";
 import { AccountVerificationHint } from "@/components/payments/account-verification";
 import { koboFromDecimal, naira } from "@/lib/api/payroll";
 import { NIGERIAN_STATES } from "@/lib/reference/lists";
@@ -219,6 +220,18 @@ const CHOICES: Record<ChoiceField, readonly (readonly [string, string])[]> = {
   ],
 };
 
+/**
+ * Shown masked, with the control that shows them, as HR sees them on the record:
+ * this page is open on an office monitor as often as that one is.
+ */
+const NUMBERS = new Set<string>([
+  "bankAccount",
+  "pensionPin",
+  "tin",
+  "nhfNumber",
+  "nin",
+]);
+
 const NEEDED = "Your company needs this.";
 
 /** A blank string for anything not on the record. */
@@ -376,12 +389,16 @@ export function MyDetails({
                       {LABEL[key]}
                     </dt>
                     <dd className="min-w-0 break-words text-ink">
-                      {value || (
-                        <span className="text-muted">
-                          {isBlank(key)
-                            ? "Your company needs this"
-                            : "Not added"}
-                        </span>
+                      {value && NUMBERS.has(key) ? (
+                        <Guarded value={value} canReveal />
+                      ) : (
+                        value || (
+                          <span className="text-muted">
+                            {isBlank(key)
+                              ? "Your company needs this"
+                              : "Not added"}
+                          </span>
+                        )
                       )}
                       {/* The API's own masked summary: "••••4471 → ••••5566". */}
                       {change && (
