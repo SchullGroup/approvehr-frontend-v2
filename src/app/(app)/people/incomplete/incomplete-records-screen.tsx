@@ -41,7 +41,7 @@ const toField = (employee: Employee, gap: PayrollGap) =>
 /** The names a table has room for. */
 const SHORT: Record<PayrollGap["field"], string> = {
   bankAccount: "Bank account",
-  grossMonthly: "Monthly pay",
+  grossMonthly: "Pay",
   pensionPin: "Pension PIN",
   tin: "TIN",
 };
