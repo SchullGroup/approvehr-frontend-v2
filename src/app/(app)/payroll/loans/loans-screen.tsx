@@ -33,7 +33,10 @@ import {
   type StatusTone,
 } from "@/components/ui";
 import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
-import { FeatureOffLine } from "@/components/portal/feature-off-line";
+import {
+  FeatureOffLine,
+  useNotOffered,
+} from "@/components/portal/feature-off-line";
 import { ApiError } from "@/lib/api/client";
 import { naira, type ApiLoan, type LoanStatus } from "@/lib/api/loans";
 import { sourceNote } from "@/lib/demo";
@@ -70,6 +73,10 @@ import { cn } from "@/lib/cn";
  *   over are a second tab, there only once there are some.
  * - **An approver who may not see salaries** gets the requests and their own.
  * - **Everybody else** gets their own loan, and asks for one here.
+ *
+ * Where the company has switched staff loans off, nobody is offered a way to ask
+ * for one. Whoever can switch them on, or records loans for other people, keeps
+ * the button: there may be loans still being repaid.
  *
  * ## Requests are answered where they are read
  *
@@ -145,6 +152,7 @@ export function LoansScreen() {
   const seesBook = can("VIEW_SALARIES");
   const canDecide = can("APPROVE_LOANS");
   const forOthers = can("EDIT_RECORDS");
+  const notOffered = useNotOffered("loans") && !forOthers;
 
   if (permissionsLoading) {
     return (
@@ -157,7 +165,7 @@ export function LoansScreen() {
     );
   }
 
-  const add = () => setAdding(true);
+  const add = notOffered ? undefined : () => setAdding(true);
   return (
     <>
       {seesBook ? (
@@ -226,7 +234,8 @@ function Book({
 }: {
   canDecide: boolean;
   forOthers: boolean;
-  onAdd: () => void;
+  /** Left out where nobody may ask for one here. */
+  onAdd: (() => void) | undefined;
 }) {
   const today = useLoanToday();
   const [view, setView] = useState<View>("current");
@@ -287,7 +296,7 @@ function Book({
   return (
     <Frame
       title="Staff loans"
-      add={none ? undefined : { label, onClick: onAdd }}
+      add={none || !onAdd ? undefined : { label, onClick: onAdd }}
     >
       {/* Outside the list, so what was just approved is still said while the
           list is asked for again. */}
@@ -305,9 +314,11 @@ function Book({
             mood="start"
             title="Nobody has a staff loan"
             action={
-              <Button variant="accent" onClick={onAdd}>
-                {label}
-              </Button>
+              onAdd && (
+                <Button variant="accent" onClick={onAdd}>
+                  {label}
+                </Button>
+              )
             }
           />
         ) : (
@@ -846,7 +857,8 @@ function OwnLoans({
 }: {
   /** An approver who may not see salaries: the queue, then their own. */
   canDecide: boolean;
-  onAdd: () => void;
+  /** Left out where the company does not offer loans. */
+  onAdd: (() => void) | undefined;
 }) {
   const [page, setPage] = useState(1);
   const list = useLoans({
@@ -865,7 +877,9 @@ function OwnLoans({
     <Frame
       title={canDecide ? "Staff loans" : "Your loan"}
       add={
-        none || asked ? undefined : { label: "Ask for a loan", onClick: onAdd }
+        none || asked || !onAdd
+          ? undefined
+          : { label: "Ask for a loan", onClick: onAdd }
       }
     >
       {canDecide && <Queue />}
@@ -878,15 +892,18 @@ function OwnLoans({
         hasData={list.loans.length > 0}
       >
         {none ? (
-          <EmptyState
-            mood="start"
-            title="You have no loan"
-            action={
-              <Button variant="accent" onClick={onAdd}>
-                Ask for a loan
-              </Button>
-            }
-          />
+          /* Not on offer is the whole of it, and the line above has said so. */
+          onAdd && (
+            <EmptyState
+              mood="start"
+              title="You have no loan"
+              action={
+                <Button variant="accent" onClick={onAdd}>
+                  Ask for a loan
+                </Button>
+              }
+            />
+          )
         ) : (
           <>
             {current.map((loan) => (
