@@ -469,6 +469,11 @@ export type ApiRoster = {
    * at all, and a screen has to read that as "nothing to say".
    */
   earlierOpen?: { date: string; clockIn: string } | null;
+  /**
+   * The caller's record is marked as not a member of staff, so nobody is waiting for
+   * them to clock in. Absent from an API that predates it, which reads as staff.
+   */
+  callerNotStaff?: boolean;
 };
 
 /**

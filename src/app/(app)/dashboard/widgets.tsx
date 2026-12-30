@@ -196,12 +196,12 @@ const StatRecords: WidgetComponent = ({ dashboard }) => {
   if (!headcount) return null;
   return (
     <Tile
-      href="/people"
+      href="/people/incomplete"
       label="Records to finish"
       value={headcount.incomplete.toLocaleString()}
       tone={headcount.incomplete > 0 ? "warning" : "neutral"}
       {...(headcount.incomplete > 0
-        ? { hint: "Missing a bank account or pension PIN" }
+        ? { hint: "Something payroll needs is missing" }
         : {})}
       icon={<AlertTriangle aria-hidden="true" className="size-3.5" />}
     />

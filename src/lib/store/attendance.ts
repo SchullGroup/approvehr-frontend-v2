@@ -590,6 +590,8 @@ export type RosterState = {
    * server to say so, and while the first answer is in flight.
    */
   earlierOpen: { date: string; clockIn: string } | null;
+  /** The reader is not a member of staff, so they are not asked to clock in. */
+  callerNotStaff?: boolean;
   loading: boolean;
   error: ApiError | null;
   source: AttendanceSource;
@@ -650,7 +652,7 @@ export function useAttendanceRoster(
   const { isConnected, employeeId } = useSession();
   const timeZone = useOrgTimezone();
   const local = useAttendanceStore();
-  const { directory } = useEmployeeStore();
+  const { directory, get: personById } = useEmployeeStore();
   const leave = useLeaveStore();
 
   const [tick, setTick] = useState(0);
@@ -664,6 +666,7 @@ export function useAttendanceRoster(
     recorded: number;
     tracked: boolean;
     earlierOpen: { date: string; clockIn: string } | null;
+    callerNotStaff: boolean;
     error: ApiError | null;
   } | null>(null);
 
@@ -705,6 +708,7 @@ export function useAttendanceRoster(
             recorded: roster.recorded,
             tracked: roster.tracked,
             earlierOpen: roster.earlierOpen ?? null,
+            callerNotStaff: roster.callerNotStaff ?? false,
             error: null,
           });
         }
@@ -723,6 +727,7 @@ export function useAttendanceRoster(
                claims nothing about anybody. The error is what gets rendered. */
             tracked: false,
             earlierOpen: null,
+            callerNotStaff: false,
             error: error instanceof ApiError ? error : null,
           });
         }
@@ -826,6 +831,8 @@ export function useAttendanceRoster(
       recorded: local.forDate(on).filter((entry) => entry.clockIn).length,
       tracked: firstRecorded !== null && on >= firstRecorded,
       earlierOpen: null,
+      callerNotStaff:
+        employeeId !== null && personById(employeeId)?.notStaff === true,
       loading: false,
       error: null,
       source: "demo",
@@ -843,6 +850,7 @@ export function useAttendanceRoster(
     recorded: matched ? fetched.recorded : 0,
     tracked: matched ? fetched.tracked : false,
     earlierOpen: matched ? fetched.earlierOpen : null,
+    callerNotStaff: matched ? fetched.callerNotStaff : false,
     loading: !matched,
     error: matched ? fetched.error : null,
     source: "api",

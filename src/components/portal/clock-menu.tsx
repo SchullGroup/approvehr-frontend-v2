@@ -92,7 +92,8 @@ export function ClockMenu({ roster }: { roster: RosterState }) {
     (row) => row.employeeId === session.employeeId,
   );
 
-  if (!session.employeeId || !roster.tracked) return null;
+  if (!session.employeeId || !roster.tracked || roster.callerNotStaff)
+    return null;
 
   const onTheClock = Boolean(myRow?.clockIn && !myRow.clockOut);
 

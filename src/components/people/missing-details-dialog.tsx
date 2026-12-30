@@ -6,18 +6,13 @@ import { ApiError } from "@/lib/api/client";
 import { useEmployeeMutations } from "@/lib/store/employees-api";
 import {
   fullName,
-  payrollFieldsForDisplay,
   payrollGapsFor,
   type Employee,
   type PayrollGap,
 } from "@/lib/types";
 
-/**
- * The same three fields `payrollGapsFor` can ever name, so this never has to
- * guess at a help sentence — it is `record.tsx`'s own copy for these fields,
- * kept in one place so the two cannot drift.
- */
-const HELP: Record<PayrollGap["field"], string> = {
+/** Pay is agreed on the record itself, so it is not one of the fields filled in here. */
+const HELP: Partial<Record<PayrollGap["field"], string>> = {
   bankAccount: "Ten digits. Payroll cannot pay without this.",
   pensionPin: "PEN followed by 9 to 12 digits.",
   tin: "Ten digits.",
@@ -68,7 +63,9 @@ export function MissingDetailsDialog({
 
   if (!employee) return null;
 
-  const gaps: PayrollGap[] = payrollGapsFor(payrollFieldsForDisplay(employee));
+  const gaps: PayrollGap[] = payrollGapsFor(employee).filter(
+    (gap) => gap.field !== "grossMonthly",
+  );
   const filled = gaps.filter((g) => (values[g.field] ?? "").trim() !== "");
 
   function setValue(field: string, value: string) {

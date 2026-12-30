@@ -58,13 +58,9 @@ import {
 } from "@/lib/store/employees-api";
 import { useDepartments } from "@/lib/store/departments";
 import { useWorkLocations } from "@/lib/store/work-locations";
+import { locationColumnUseful } from "@/lib/location-column";
 import { useListQuery } from "@/lib/use-list-query";
-import {
-  fullName,
-  missingForPayroll,
-  payrollFieldsForDisplay,
-  type Employee,
-} from "@/lib/types";
+import { fullName, missingForPayroll, type Employee } from "@/lib/types";
 import { employmentDot, employmentStatusLook } from "@/lib/employment-status";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDay, todayIn } from "@/lib/time";
@@ -79,7 +75,7 @@ const STATUS_OPTIONS = [
   ["INACTIVE", "Inactive"],
 ] as const;
 
-type View = "active" | "incomplete" | "archived";
+type View = "active" | "incomplete" | "not-staff" | "archived";
 
 type Filters = {
   departmentId: string;
@@ -163,6 +159,7 @@ export function Directory({
         ? { archivedOnly: true, includeArchived: true }
         : {}),
       ...(view === "incomplete" ? { payrollBlocked: true } : {}),
+      ...(view === "not-staff" ? { notStaff: true } : {}),
     }),
     [view],
   );
@@ -297,6 +294,7 @@ export function Directory({
      silently ticks 300 people when 25 are visible is a control saying one thing
      and doing another. */
   const pageIds = useMemo(() => rows.map((row) => row.id), [rows]);
+  const showLocation = locationColumnUseful(rows, locations.locations.length);
 
   /**
    * The offline file: the page on screen, built here because there is no server
@@ -327,10 +325,7 @@ export function Directory({
         e.grossMonthly === null ? "" : e.grossMonthly.toFixed(2),
       Started: e.startDate,
       Status: employmentStatusLook(e.status).label,
-      "Missing for payroll": missingForPayroll({
-        ...e,
-        ...payrollFieldsForDisplay(e),
-      }).join("; "),
+      "Missing for payroll": missingForPayroll(e).join("; "),
     }));
     return {
       filename: `employee-directory-${todayIn(timeZone)}.csv`,
@@ -438,6 +433,17 @@ export function Directory({
                   value: "incomplete",
                   label: label("Incomplete", summary.blockedEverywhere),
                 },
+                /* Only where there is one: most companies never mark anybody.
+                   Kept while it is the view on screen, so putting the last one
+                   back does not take the tab away under the reader. */
+                ...(summary.notStaff || view === "not-staff"
+                  ? [
+                      {
+                        value: "not-staff" as const,
+                        label: label("Not staff", summary.notStaff),
+                      },
+                    ]
+                  : []),
                 {
                   value: "archived",
                   label: label("Archived", summary.archived),
@@ -517,11 +523,13 @@ export function Directory({
               title={
                 view === "archived"
                   ? "Nobody archived"
-                  : applied.length > 0
-                    ? "No matches"
-                    : "Nothing here"
+                  : view === "not-staff" && applied.length === 0
+                    ? "Everybody is staff"
+                    : applied.length > 0
+                      ? "No matches"
+                      : "Nothing here"
               }
-              {...(view === "archived"
+              {...(view === "archived" || view === "not-staff"
                 ? {}
                 : {
                     description:
@@ -530,7 +538,7 @@ export function Directory({
                         : "Add somebody to get started.",
                   })}
               action={
-                view !== "archived" ? (
+                view !== "archived" && view !== "not-staff" ? (
                   <ButtonLink href="/people/new" variant="accent" size="sm">
                     <Plus aria-hidden="true" className="size-4" />
                     Add employee
@@ -594,7 +602,7 @@ export function Directory({
                       Employee
                     </SortableTH>
                     <TH>Department</TH>
-                    <TH>Location</TH>
+                    {showLocation && <TH>Location</TH>}
                     <SortableTH
                       column="grossMonthly"
                       active={list.sort}
@@ -663,7 +671,7 @@ export function Directory({
                             subtitle={`${e.jobTitle} · ${e.employeeNo}`}
                           />
                           <TD>{e.department}</TD>
-                          <TD>{e.location}</TD>
+                          {showLocation && <TD>{e.location}</TD>}
                           <TD
                             align="right"
                             className="tabular font-medium text-ink"
@@ -781,7 +789,7 @@ export function Directory({
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-muted">
                         <span>{e.department}</span>
-                        <span>{e.location}</span>
+                        {showLocation && <span>{e.location}</span>}
                         <span className="tabular">
                           {formatDay(e.startDate)}
                         </span>

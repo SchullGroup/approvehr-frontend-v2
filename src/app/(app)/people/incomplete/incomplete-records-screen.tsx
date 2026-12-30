@@ -22,7 +22,7 @@ import { PageBody, PageHeader } from "@/components/portal/shell";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import {
   fullName,
-  payrollFieldsForDisplay,
+  gapHref,
   payrollGapsFor,
   type Employee,
   type PayrollGap,
@@ -36,32 +36,33 @@ type Row = {
 };
 
 const toField = (employee: Employee, gap: PayrollGap) =>
-  `/people/${employee.id}?tab=pay&field=${gap.field}`;
+  gapHref(employee.id, gap.field);
 
 /** The names a table has room for. */
 const SHORT: Record<PayrollGap["field"], string> = {
   bankAccount: "Bank account",
+  grossMonthly: "Monthly pay",
   pensionPin: "Pension PIN",
   tin: "TIN",
 };
 
 /**
- * Everybody whose record is missing something payroll asks for, one row each,
- * the ones it cannot pay first.
+ * Everybody whose record is incomplete, one row each, the ones payroll cannot pay
+ * first.
  *
- * `payrollGapsFor` is the one function that decides what counts, the same as the
- * directory's own mark. Every name here opens the exact field, so nobody has to
+ * The list is the directory's own Incomplete filter, so the two cannot disagree
+ * about who is on it. A TIN is named on a row that is here for something else,
+ * and never puts anybody here by itself. Every name here opens the exact field, so nobody has to
  * find it by hand, and one button takes them in order.
  */
 export function IncompleteRecordsScreen() {
   const router = useRouter();
-  const { employees, loading, connected, error, reload } = useEmployeeDirectory(
-    { pageSize: 200 },
-  );
+  const { employees, total, loading, connected, error, reload } =
+    useEmployeeDirectory({ pageSize: 200, payrollBlocked: true });
 
   const rows: Row[] = employees
     .map((employee) => {
-      const found = payrollGapsFor(payrollFieldsForDisplay(employee));
+      const found = payrollGapsFor(employee);
       return {
         employee,
         gaps: [
@@ -71,7 +72,7 @@ export function IncompleteRecordsScreen() {
         held: found.some((gap) => gap.blocking),
       };
     })
-    .filter((row) => row.gaps.length > 0)
+    .filter((row) => row.gaps.some((gap) => !gap.optional))
     .sort((a, b) =>
       a.held === b.held
         ? a.employee.lastName.localeCompare(b.employee.lastName)
@@ -105,8 +106,8 @@ export function IncompleteRecordsScreen() {
           ? {
               subline:
                 held > 0
-                  ? `${String(held)} ${held === 1 ? "person has" : "people have"} no bank account to be paid into`
-                  : `${String(rows.length)} of ${String(employees.length)} people`,
+                  ? `Payroll cannot pay ${String(held)} ${held === 1 ? "person" : "people"} yet`
+                  : `${String(total)} ${total === 1 ? "person" : "people"}`,
             }
           : {})}
         {...(ready && next?.gaps[0]
@@ -139,7 +140,7 @@ export function IncompleteRecordsScreen() {
               title="Every record is complete"
             />
           ) : (
-            <TableWrap caption="People missing a bank account, pension PIN or TIN">
+            <TableWrap caption="People whose records are missing something payroll needs">
               <THead>
                 <TH>Employee</TH>
                 <TH>Missing</TH>

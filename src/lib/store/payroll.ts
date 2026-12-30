@@ -1234,16 +1234,6 @@ function sortPayslips(rows: Payslip[], params: PayslipListParams): Payslip[] {
     }
   };
 
-  if (!params.sort) {
-    /* No sort asked for: the queue. Not-yet-emailed first, then by name. */
-    return [...rows].sort(
-      (a, b) =>
-        DELIVERY_RANK[deliveryOf(a)] - DELIVERY_RANK[deliveryOf(b)] ||
-        a.name.localeCompare(b.name) ||
-        a.id.localeCompare(b.id),
-    );
-  }
-
   return [...rows].sort((a, b) => {
     const left = value(a);
     const right = value(b);
@@ -1350,13 +1340,6 @@ export function useMyPayslips(employeeId: string | null): OwnPayslipsState {
     connected: true,
   };
 }
-
-/** What needs a human, first. */
-const DELIVERY_RANK: Record<PayslipDelivery, number> = {
-  not_sent: 0,
-  sent: 1,
-  opened: 2,
-};
 
 /**
  * Prepare, approve, cancel, exclude, put back.

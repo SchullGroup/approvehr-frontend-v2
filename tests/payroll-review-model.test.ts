@@ -279,9 +279,16 @@ describe("who the toolbar shows", () => {
   });
   const names = (list: Payslip[]) => list.map((s) => s.name);
 
-  it("shows everybody, in the run's own order, by default", () => {
+  it("shows everybody, by name, whatever order they came in", () => {
     expect(
-      names(visiblePayslips(ALL, DEFAULT_REVIEW_VIEW, null, NO_WARNINGS)),
+      names(
+        visiblePayslips(
+          [...ALL].reverse(),
+          DEFAULT_REVIEW_VIEW,
+          null,
+          NO_WARNINGS,
+        ),
+      ),
     ).toEqual(["Ada Obi", "Bola Ade", "Chidi Eze"]);
   });
 
@@ -364,7 +371,7 @@ describe("who the toolbar shows", () => {
     expect(ALL).toEqual(before);
   });
 
-  it("breaks a tie on staff number, so two equal figures never swap between renders", () => {
+  it("breaks a tie by name, so two equal figures never swap between renders", () => {
     const a = slip({ id: "21", name: "Zed A", netKobo: 50_000_00 });
     const b = slip({ id: "20", name: "Zed B", netKobo: 50_000_00 });
     expect(
@@ -376,7 +383,7 @@ describe("who the toolbar shows", () => {
           NO_WARNINGS,
         ),
       ),
-    ).toEqual(["Zed B", "Zed A"]);
+    ).toEqual(["Zed A", "Zed B"]);
   });
 
   it("puts a payroll with no PAYE below every real figure, so highest first means highest", () => {
