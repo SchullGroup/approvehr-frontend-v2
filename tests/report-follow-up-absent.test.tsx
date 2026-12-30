@@ -1,5 +1,7 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
 import { ReportTabs } from "@/app/(app)/performance/periods/[id]/report/report-screen";
 import type { ApiCycleReport } from "@/lib/api/performance";
 
@@ -83,11 +85,61 @@ describe("the period report's follow-up", () => {
     expect(
       screen.getByRole("tab", { name: /To follow up/ }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Written")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Written, not final (1)" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Ada")).toBeInTheDocument();
-    expect(screen.queryByText("No score")).toBeNull();
-    expect(screen.queryByText("Disputed")).toBeNull();
+    expect(screen.queryByRole("heading", { name: /No score/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /Disputed/ })).toBeNull();
     expect(screen.queryByText(/Nobody has disputed/)).toBeNull();
+  });
+
+  it("says a reason once where it is everybody's, and quotes somebody who disputed", () => {
+    render(
+      <ReportTabs
+        report={report({
+          unfinalised: [
+            {
+              ...person("e1", "Ada Obi"),
+              note: "Ada Obi's review has been written but not finalised.",
+            },
+            {
+              ...person("e2", "Bola Ade"),
+              note: "Bola Ade's review has been written but not finalised.",
+            },
+          ] as never,
+          disputed: [
+            {
+              ...person("e3", "Chidi Eze"),
+              note: "Chidi Eze formally disputed their rating.",
+              reviewId: "r3",
+              employeeComment: "I finished the audit in June.",
+            },
+          ] as never,
+        })}
+        register={null}
+        tab="follow-up"
+        onTab={() => {}}
+        cycleId="cycle-1"
+        periodName="H2 2026 appraisal"
+        canExport={false}
+      />,
+    );
+    expect(
+      screen.getAllByText(
+        "Their appraisal has been written but not finalised.",
+      ),
+    ).toHaveLength(1);
+    expect(
+      screen.getAllByText("I finished the audit in June.").length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: "Chidi Eze" })).toHaveAttribute(
+      "href",
+      "/performance/reviews/r3",
+    );
+    expect(screen.getAllByRole("link", { name: "Past scores" })).toHaveLength(
+      3,
+    );
   });
 
   it("has no Forms and sign-off tab", () => {

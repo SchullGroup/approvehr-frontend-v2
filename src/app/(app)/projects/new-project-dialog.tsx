@@ -4,13 +4,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
+  Disclosure,
   Field,
   Input,
   Modal,
   Select,
   Switch,
   Textarea,
-  useToast,
 } from "@/components/ui";
 import type { ProjectType } from "@/lib/projects/types";
 import { keyProblem, normaliseKey, suggestKey } from "@/lib/projects/keys";
@@ -25,7 +25,7 @@ import { ApiError } from "@/lib/api/client";
 import { BoardTypeChoice } from "@/components/projects/board-type-choice";
 import { DepartmentField } from "@/components/projects/department-field";
 import { PersonPicker } from "@/components/projects/person";
-import { PROGRAM } from "@/lib/projects/terms";
+import { NEW_PROJECT, PROGRAM, PROJECT_TYPE_LABEL } from "@/lib/projects/terms";
 import { useProgramList } from "@/lib/store/programs";
 
 type Draft = {
@@ -71,20 +71,21 @@ function inDepartment(
 }
 
 /**
- * New project: a name, a key, a board type, a department if there is one, and a
- * line about what it is for.
+ * New project: a name, the program it goes in when there is one to choose, and
+ * its department. The key, the board type and what it is for sit under More,
+ * already answered.
  *
- * A program, when the person may start a project in one, is chosen here too, and
- * starts as the one they came from. Only programs that will take the project are
- * offered; the picker is absent when there are none.
+ * Only programs that will take the project are offered; the picker is absent
+ * when there are none.
  *
- * The key follows the name until the person types in it, the way the design does:
- * "Checkout Revamp" suggests CR. Choosing a department adds its people as members
- * — said on the form, with the number, because adding forty people to a project
- * should not be a surprise. The creator is always the lead and a member.
+ * The key follows the name until the person types in it: "Checkout Revamp"
+ * suggests CR. It cannot change later, so what it is now is written beside More,
+ * and a key that will not do opens it. Choosing a department adds its people as
+ * members, said on the form with the number, because adding forty people to a
+ * project should not be a surprise. The creator is always the lead and a member.
  *
  * It stays mounted and starts blank every time it opens. A refusal from the API
- * (a key somebody else has) is shown on the key, not in a toast over the dialog.
+ * (a key somebody else has) is shown on the key.
  */
 export function NewProjectDialog({
   open,
@@ -99,7 +100,6 @@ export function NewProjectDialog({
   defaultProgramId?: string | null;
 }) {
   const router = useRouter();
-  const toast = useToast();
   const create = useCreateProject();
   const people = usePeople();
   const actor = useProjectActor();
@@ -120,6 +120,7 @@ export function NewProjectDialog({
   const [failure, setFailure] = useState<string | null>(null);
   const [leadError, setLeadError] = useState<string | undefined>();
   const [departmentError, setDepartmentError] = useState<string | undefined>();
+  const [more, setMore] = useState(false);
 
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -131,6 +132,7 @@ export function NewProjectDialog({
       setLeadError(undefined);
       setDepartmentError(undefined);
       setFailure(null);
+      setMore(false);
     }
   }
 
@@ -170,6 +172,9 @@ export function NewProjectDialog({
       needsLead && !draft.leadId ? "Choose who will lead it." : undefined;
     setNameError(nameProblem);
     setKeyError(keyIssue);
+    /* With a name, a key that will not do is the person's to put right. Without
+       one there is nothing for it to follow yet, and the name says so. */
+    if (keyIssue && !nameProblem) setMore(true);
     setLeadError(leadProblem);
     const departmentProblem = department ? undefined : "Choose a department.";
     setDepartmentError(departmentProblem);
@@ -203,11 +208,12 @@ export function NewProjectDialog({
           : /key/i.test(result.message)
             ? result.message
             : undefined;
-      if (keyMessage) setKeyError(keyMessage);
-      else setFailure(result.message);
+      if (keyMessage) {
+        setKeyError(keyMessage);
+        setMore(true);
+      } else setFailure(result.message);
       return;
     }
-    toast.push({ tone: "success", title: `${name} created` });
     onClose();
     router.push(`/projects/${result.value.id}`);
   }
@@ -216,15 +222,19 @@ export function NewProjectDialog({
     <Modal
       open={open}
       onClose={onClose}
-      title="New project"
-      description="You will be its lead, and you can add people once it exists."
+      title={NEW_PROJECT}
       size="md"
       footer={
         <>
+          {failure && (
+            <p role="alert" className="mr-auto text-body-sm text-ink">
+              {failure}
+            </p>
+          )}
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form={formId} variant="primary" loading={busy}>
+          <Button type="submit" form={formId} variant="accent" loading={busy}>
             Create project
           </Button>
         </>
@@ -240,7 +250,6 @@ export function NewProjectDialog({
             ref={nameRef}
             value={draft.name}
             maxLength={80}
-            placeholder="Mobile app v3"
             autoComplete="off"
             onChange={(event) => {
               const name = event.target.value;
@@ -255,39 +264,9 @@ export function NewProjectDialog({
           />
         </Field>
 
-        <Field
-          label="Key"
-          required
-          help="2 to 6 letters or digits. It starts every task number, like MOB-12, and cannot change later."
-          {...(keyError ? { error: keyError } : {})}
-        >
-          <Input
-            value={draft.key}
-            maxLength={6}
-            placeholder="MOB"
-            autoComplete="off"
-            spellCheck={false}
-            className="uppercase"
-            onChange={(event) => {
-              setDraft((d) => ({
-                ...d,
-                key: normaliseKey(event.target.value),
-                keyTouched: true,
-              }));
-              if (keyError) setKeyError(undefined);
-            }}
-          />
-        </Field>
-
-        <BoardTypeChoice
-          value={draft.type}
-          onChange={(type) => setDraft((d) => ({ ...d, type }))}
-        />
-
         {programs.length > 0 && (
           <Field
             label={PROGRAM.One}
-            optional
             help={`People with access to the ${PROGRAM.one} can see this project.`}
           >
             <Select
@@ -329,8 +308,8 @@ export function NewProjectDialog({
               draft.seedDepartment
                 ? added.length > 0
                   ? `${added.length} other ${added.length === 1 ? "person" : "people"} will be added.`
-                  : `Nobody else is listed there, so it starts with ${needsLead ? "its lead" : "you"} alone.`
-                : `It starts with ${needsLead ? "its lead" : "you"} alone. Add people from the project's settings.`
+                  : `Nobody else is in it, so it starts with ${needsLead ? "its lead" : "you"} alone.`
+                : `It starts with ${needsLead ? "its lead" : "you"} alone. You can add people later.`
             }
           />
         )}
@@ -355,22 +334,64 @@ export function NewProjectDialog({
           </Field>
         )}
 
-        <Field label="Description" optional>
-          <Textarea
-            value={draft.description}
-            rows={3}
-            placeholder="What is this project for?"
-            onChange={(event) =>
-              setDraft((d) => ({ ...d, description: event.target.value }))
-            }
-          />
-        </Field>
+        <Disclosure
+          title="More"
+          meta={
+            <span className="text-body-sm font-normal text-muted">
+              {[draft.key && `Key ${draft.key}`, PROJECT_TYPE_LABEL[draft.type]]
+                .filter(Boolean)
+                .join(", ")}
+            </span>
+          }
+          open={more}
+          onToggle={() => setMore((m) => !m)}
+          dense
+          keepMounted
+          region={false}
+          className="border-0"
+          buttonClassName="-mx-2 w-[calc(100%+1rem)] items-center px-2 py-2 [&>svg]:mt-0"
+          panelClassName="border-t-0 px-0 pb-0 pt-2"
+        >
+          <div className="space-y-4">
+            <Field
+              label="Key"
+              required
+              help="2 to 6 letters or digits. It starts every task number, and cannot change later."
+              {...(keyError ? { error: keyError } : {})}
+            >
+              <Input
+                value={draft.key}
+                maxLength={6}
+                autoComplete="off"
+                spellCheck={false}
+                className="uppercase"
+                onChange={(event) => {
+                  setDraft((d) => ({
+                    ...d,
+                    key: normaliseKey(event.target.value),
+                    keyTouched: true,
+                  }));
+                  if (keyError) setKeyError(undefined);
+                }}
+              />
+            </Field>
 
-        {failure && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {failure}
-          </p>
-        )}
+            <BoardTypeChoice
+              value={draft.type}
+              onChange={(type) => setDraft((d) => ({ ...d, type }))}
+            />
+
+            <Field label="Description">
+              <Textarea
+                value={draft.description}
+                rows={3}
+                onChange={(event) =>
+                  setDraft((d) => ({ ...d, description: event.target.value }))
+                }
+              />
+            </Field>
+          </div>
+        </Disclosure>
       </form>
     </Modal>
   );

@@ -1,32 +1,36 @@
 "use client";
 
-import { DueTimeInput } from "@/components/projects/due-time-input";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Columns3, GripVertical, List, ListChecks } from "lucide-react";
+import { Columns3, List, ListChecks, Plus } from "lucide-react";
 import {
-  Badge,
   Button,
-  Disclosure,
   EmptyState,
   Field,
   FilterBar,
+  IconButton,
   Input,
   LoadState,
+  RowActions,
   SegmentedControl,
   Select,
   Skeleton,
   Textarea,
-  useToast,
 } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
+import { DueTimeInput } from "@/components/projects/due-time-input";
 import { FinishTag } from "@/components/projects/finish-tag";
 import { ProjectsOff } from "@/components/projects/module-off";
-import { BoardGhost } from "@/components/projects/board-motion";
 import { MyTasksBoard } from "@/components/projects/my-tasks-board";
+import {
+  WHEN_LABEL,
+  dueInGroup,
+  groupByWhen,
+  type WhenGroup,
+} from "@/components/projects/my-task-groups";
 import { PersonalIssueDrawer } from "@/components/projects/personal-issue-drawer";
+import { TASK_ROW, TaskTick, TickFace } from "@/components/projects/task-parts";
 import { useQueryParam } from "@/components/projects/use-query-param";
-import { useDragInto } from "@/components/ui/drag-into";
 import {
   AttachButton,
   StagedList,
@@ -41,10 +45,8 @@ import {
 } from "@/lib/api/projects";
 import { ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
-import { dueLabel, isPastDue, nowHHMMIn } from "@/lib/projects/due";
-import { finishedMeta } from "@/lib/projects/finish-marks";
+import { dueLabel, nowHHMMIn } from "@/lib/projects/due";
 import {
-  assigneeSummary,
   matchesMyTask,
   rowTarget,
   taskDepartmentOptions,
@@ -53,6 +55,8 @@ import {
   LAYOUT_STORAGE_KEY,
   cannotMoveReason,
   layoutOf,
+  stageNote,
+  withMove,
   type MyTasksLayout,
 } from "@/lib/projects/my-tasks-board";
 import {
@@ -60,34 +64,32 @@ import {
   moveFailureDetail,
   saveCategoryMove,
 } from "@/lib/projects/my-task-move";
-import type { StatusCategory } from "@/lib/projects/types";
+import { CATEGORY_LABEL } from "@/lib/projects/terms";
+import type { ProjectStatus, StatusCategory } from "@/lib/projects/types";
 import { useProjectsGate } from "@/lib/store/project-session";
 import { useOrgTimezone } from "@/lib/store/session";
-import { formatDateShort, todayIn } from "@/lib/time";
+import { dayIn, todayIn } from "@/lib/time";
 
 /**
  * `/projects/mine`: everything you have to do, from your own list and from boards.
  *
- * Quick add at the top (Enter adds; "Add details" opens a description), then a
- * search and a project-department filter, then the open tasks in To do and In
- * progress, and what you finished in the last 14 days, closed. Older finished
- * work is under Archive, a page at a time. The segment is in the address bar
- * (`?show=`), so Back from a board returns to it.
+ * One list, in the order it has to be done: late, today, this week, later, no
+ * date. The first row adds a task (Enter is enough; a date, files and details
+ * appear once you start typing). The round tick finishes a task and pressing it
+ * again puts it back, so finishing needs no message: the row stays where it is,
+ * ticked, until the list is next read.
  *
- * Each row says where it lives: a board's name, "Personal", or "Shared by …". A
- * personal row opens the drawer here; a board row opens on its board; a board
- * task from a project you have left opens nowhere.
+ * Done holds the last 14 days, and anything older is one press further, a page
+ * at a time. The view is in the address bar (`?show=`), so Back from a board
+ * returns to it; `?show=overdue` is still the late ones alone, for links that
+ * ask for them.
  *
- * "Attach files" sits beside the date, and the form takes files dropped on it.
- * Adding makes the task first, then uploads and records each file on it. A file
- * that fails stays listed with why, under "MY-7 was added", with Try again —
- * the task is never added twice.
+ * The same tasks can be shown as a board (To do, In progress, Done across every
+ * list and board; see `MyTasksBoard`). The choice is remembered in this browser.
  *
- * Open and Done can be shown as a list or as a board (To do, In progress, Done
- * across every list and board; see `MyTasksBoard`). The choice is remembered in
- * this browser. Overdue and Archive are always lists: one is a slice of the open
- * work by date, the other is paged history, and neither has columns to move
- * between.
+ * A row says where it lives when that is not your own list. A personal row opens
+ * the panel here; a board row opens on its board; a board task from a project you
+ * have left opens nowhere.
  */
 
 type Filter = "open" | "done" | "overdue" | "archive";
@@ -99,10 +101,21 @@ const filterOf = (value: string): Filter =>
 /** A refetch on returning to the tab waits this long since the last load. */
 const REFETCH_GAP_MS = 2000;
 
+/** Under this many tasks there is nothing to search: they are all on the screen. */
+const SEARCH_FROM = 8;
+
 type Loaded =
   | { status: "loading" }
   | { status: "error"; error: unknown }
   | { status: "ready"; open: PersonalTask[]; done: PersonalTask[] };
+
+/** A change made here that the lists have not been read again since. */
+type Move = {
+  to: Pick<ProjectStatus, "id" | "name" | "category">;
+  /** The stage it was in, for putting it back exactly there. */
+  from: Pick<ProjectStatus, "id" | "name" | "category">;
+  settled: boolean;
+};
 
 export function MyTasksScreen() {
   const gate = useProjectsGate();
@@ -121,17 +134,10 @@ export function MyTasksScreen() {
 }
 
 function Tasks() {
-  const toast = useToast();
   const timeZone = useOrgTimezone();
   const today = todayIn(timeZone);
-  /* The segment is this screen's own state, started from `?show=` and written
-     back to it, so Back from a board lands on the segment that was open. */
   const [showParam, setShowParam] = useQueryParam("show", "open");
   const [filter, setFilterState] = useState<Filter>(() => filterOf(showParam));
-  const setShow = (next: Filter) => {
-    setFilterState(next);
-    setShowParam(next);
-  };
   const [layout, setLayoutState] = useState<MyTasksLayout>("list");
   useEffect(() => {
     try {
@@ -141,15 +147,6 @@ function Tasks() {
       /* storage unavailable: the list */
     }
   }, []);
-  const setLayout = (next: MyTasksLayout) => {
-    setLayoutState(next);
-    try {
-      localStorage.setItem(LAYOUT_STORAGE_KEY, next);
-    } catch {
-      /* not remembered */
-    }
-  };
-  const boardable = filter === "open" || filter === "done";
   const [query, setQuery] = useState("");
   const [department, setDepartment] = useState("");
   const [data, setData] = useState<Loaded>({ status: "loading" });
@@ -157,33 +154,91 @@ function Tasks() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  /* A drop in the list: save the move, then read the lists again. */
+  /* The task just added, so its row can be found among the others. */
+  const [addedId, setAddedId] = useState<string | null>(null);
+
+  const [moves, setMoves] = useState<ReadonlyMap<string, Move>>(new Map());
+  const [refusals, setRefusals] = useState<ReadonlyMap<string, string>>(
+    new Map(),
+  );
+  const [seen, setSeen] = useState(data);
+  if (seen !== data) {
+    /* The lists were read again: what was saved is in them now. */
+    setSeen(data);
+    setMoves((prev) => new Map([...prev].filter(([, m]) => !m.settled)));
+  }
+
+  /* Another view is another reading of the lists: a task just finished belongs
+     under Done, not still ticked where it was. */
+  const setShow = (next: Filter) => {
+    setFilterState(next);
+    setShowParam(next);
+    if (moves.size > 0) reload();
+  };
+  const setLayout = (next: MyTasksLayout) => {
+    setLayoutState(next);
+    if (moves.size > 0) reload();
+    try {
+      localStorage.setItem(LAYOUT_STORAGE_KEY, next);
+    } catch {
+      /* not remembered */
+    }
+  };
+
   const stagesFor = useMemo(() => createStagesFor(), []);
   const moveTask = useCallback(
     async (task: PersonalTask, category: StatusCategory) => {
-      if (task.statusCategory === category) return;
+      const known = moves.get(task.id);
+      if (task.statusCategory === category || (known && !known.settled)) return;
+      const say = (why: string | null) =>
+        setRefusals((prev) => {
+          if (why === null && !prev.has(task.id)) return prev;
+          const next = new Map(prev);
+          if (why === null) next.delete(task.id);
+          else next.set(task.id, why);
+          return next;
+        });
+      const put = (move: Move | null) =>
+        setMoves((prev) => {
+          const next = new Map(prev);
+          if (move) next.set(task.id, move);
+          else next.delete(task.id);
+          return next;
+        });
+      const from = {
+        id: task.statusId,
+        name: task.statusName,
+        category: task.statusCategory,
+      };
       const why = cannotMoveReason(task);
       if (why) {
-        toast.push({
-          tone: "danger",
-          title: `Could not move ${task.key}`,
-          detail: why,
-        });
+        say(why);
         return;
       }
+      say(null);
+      put({
+        to: { id: task.statusId, name: CATEGORY_LABEL[category], category },
+        from,
+        settled: false,
+      });
       try {
-        await saveCategoryMove(task, category, stagesFor);
-        reload();
+        /* Put back: the very stage it was in, not the first of its kind. */
+        const back = known && known.from.category === category;
+        let landed: Pick<ProjectStatus, "id" | "name" | "category">;
+        if (back) {
+          await projectsApi.updateIssue(task.id, { statusId: known.from.id });
+          landed = known.from;
+        } else {
+          landed = await saveCategoryMove(task, category, stagesFor);
+        }
+        put({ to: landed, from, settled: true });
       } catch (error) {
+        put(known ?? null);
         stagesFor.forget(task.project.id);
-        toast.push({
-          tone: "danger",
-          title: `Could not move ${task.key}`,
-          detail: moveFailureDetail(error),
-        });
+        say(moveFailureDetail(error));
       }
     },
-    [stagesFor, reload, toast],
+    [moves, stagesFor],
   );
   const loadedAt = useRef(0);
 
@@ -228,7 +283,7 @@ function Tasks() {
     data.status === "ready"
       ? [...data.open, ...data.done]
       : ([] as PersonalTask[]);
-  /* A sub-task a colleague shared without its parent has no row to sit under,
+  /* A subtask a colleague shared without its parent has no row to sit under,
      so it is listed on its own. */
   const top = (rows: PersonalTask[]) => {
     const ids = new Set(rows.map((t) => t.id));
@@ -246,87 +301,108 @@ function Tasks() {
     setQuery("");
     setDepartment("");
   };
+  const boardable = filter === "open" || filter === "done";
+  const asBoard = boardable && layout === "board";
+  const searchable =
+    filtering || filter === "archive" || all.length >= SEARCH_FROM;
+  const applied = [
+    ...(departmentLabel
+      ? [
+          {
+            label: "Department",
+            value: departmentLabel,
+            onClear: () => setDepartment(""),
+          },
+        ]
+      : []),
+    ...(filter === "overdue"
+      ? [
+          {
+            label: "Showing",
+            value: "Late only",
+            onClear: () => setShow("open"),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <>
       <PageHeader
         title="My tasks"
         action={
-          <div className="flex flex-wrap items-center gap-2">
-            {/* How the same tasks are drawn is a switch, not a second row of
-                tabs: one control for what is shown, one button for how. */}
+          <>
+            {/* The board has a Done column of its own, so the switch between
+                open and done is the list's alone. */}
+            {!asBoard && (
+              <SegmentedControl<"open" | "done">
+                label="Show"
+                value={
+                  filter === "done" || filter === "archive" ? "done" : "open"
+                }
+                onChange={setShow}
+                options={[
+                  { value: "open", label: "Open" },
+                  { value: "done", label: "Done" },
+                ]}
+              />
+            )}
             {boardable && (
-              <Button
+              <IconButton
+                label={asBoard ? "Show as a list" : "Show as a board"}
                 variant="secondary"
-                onClick={() => setLayout(layout === "board" ? "list" : "board")}
+                onClick={() => setLayout(asBoard ? "list" : "board")}
               >
-                {layout === "board" ? (
+                {asBoard ? (
                   <List aria-hidden="true" className="size-4" />
                 ) : (
                   <Columns3 aria-hidden="true" className="size-4" />
                 )}
-                {layout === "board" ? "Show as list" : "Show as board"}
-              </Button>
+              </IconButton>
             )}
-            <SegmentedControl<Filter>
-              label="Show"
-              value={filter}
-              onChange={(next) => setShow(next)}
-              options={[
-                { value: "open", label: "Open" },
-                { value: "done", label: "Done" },
-                { value: "overdue", label: "Overdue" },
-                { value: "archive", label: "Archive" },
-              ]}
-            />
-          </div>
+          </>
         }
       />
       <PageBody className="space-y-6">
-        <QuickAdd
-          onAdded={() => {
-            toast.push({ tone: "success", title: "Task added" });
-            reload();
-          }}
-        />
+        {(searchable || applied.length > 0) && (
+          <FilterBar
+            {...(searchable
+              ? {
+                  search: query,
+                  onSearchChange: setQuery,
+                  searchPlaceholder: "Search tasks",
+                  searchLabel: "Search your tasks by title or key",
+                }
+              : {})}
+            applied={applied}
+            onClearAll={clearFilters}
+          >
+            {departments.length > 1 && (
+              <Field label="Project department">
+                <Select
+                  value={department}
+                  onChange={(event) => setDepartment(event.target.value)}
+                >
+                  <option value="">All departments</option>
+                  {departments.map((d) => (
+                    <option key={d.value} value={d.value}>
+                      {d.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+          </FilterBar>
+        )}
 
-        <FilterBar
-          search={query}
-          onSearchChange={setQuery}
-          searchPlaceholder="Search tasks"
-          searchLabel="Search your tasks by title or key"
-          applied={
-            departmentLabel
-              ? [
-                  {
-                    label: "Project department",
-                    value: departmentLabel,
-                    onClear: () => setDepartment(""),
-                  },
-                ]
-              : []
-          }
-          onClearAll={clearFilters}
-        >
-          {departments.length > 1 && (
-            <Field
-              label="Project department"
-              help="By the project's department"
-            >
-              <Select
-                value={department}
-                onChange={(event) => setDepartment(event.target.value)}
-              >
-                <option value="">All departments</option>
-                {departments.map((d) => (
-                  <option key={d.value} value={d.value}>
-                    {d.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
-        </FilterBar>
+        {boardable && filter !== "done" && (
+          <QuickAdd
+            onAdded={(id) => {
+              setAddedId(id);
+              reload();
+            }}
+          />
+        )}
 
         {refreshFailed && data.status === "ready" && (
           <p className="text-body-sm text-muted" role="status">
@@ -345,9 +421,11 @@ function Tasks() {
           <ArchiveList
             query={query}
             department={department}
+            today={today}
             timeZone={timeZone}
             onOpen={setOpenId}
             onClearFilters={clearFilters}
+            onBack={() => setShow("done")}
           />
         ) : (
           <LoadState
@@ -357,7 +435,7 @@ function Tasks() {
             subject="your tasks"
             skeleton="list"
           >
-            {data.status === "ready" && boardable && layout === "board" ? (
+            {data.status === "ready" && asBoard ? (
               <MyTasksBoard
                 tasks={[...top(narrow(data.open)), ...top(narrow(data.done))]}
                 source={data}
@@ -373,12 +451,16 @@ function Tasks() {
                 filter={filter}
                 open={top(narrow(data.open))}
                 done={top(narrow(data.done))}
+                moves={moves}
+                refusals={refusals}
+                addedId={addedId}
                 filtering={filtering}
                 onClearFilters={clearFilters}
                 today={today}
                 timeZone={timeZone}
                 onOpen={setOpenId}
-                onMove={moveTask}
+                onMove={(task, to) => void moveTask(task, to)}
+                onEarlier={() => setShow("archive")}
               />
             ) : null}
           </LoadState>
@@ -398,8 +480,12 @@ function Tasks() {
 
 /* ------------------------------------------------------------------ quick add */
 
-function QuickAdd({ onAdded }: { onAdded: () => void }) {
-  const toast = useToast();
+/**
+ * The list's first row. A line to type on until somebody starts typing, then the
+ * date, files and details, and the button. Enter adds it and leaves the line
+ * ready for the next one.
+ */
+function QuickAdd({ onAdded }: { onAdded: (id: string) => void }) {
   const title = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [due, setDue] = useState("");
@@ -407,6 +493,7 @@ function QuickAdd({ onAdded }: { onAdded: () => void }) {
   const [details, setDetails] = useState(false);
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const staged = useStagedFiles();
   const drop = useDropTarget((files) => staged.add(files));
   /* Files for the next task, and files that did not attach to one already added. */
@@ -421,6 +508,10 @@ function QuickAdd({ onAdded }: { onAdded: () => void }) {
     else groups.push({ task: item.target, items: [item] });
     return groups;
   }, []);
+  /* Opens on the first letter and closes when the task is added, never when focus
+     leaves: the rows below would move up under a pointer already pressing one. */
+  const started =
+    text.trim() !== "" || due !== "" || details || staged.items.length > 0;
 
   async function retry(task: { id: string; key: string }, items: typeof fresh) {
     if (busy) return;
@@ -433,6 +524,7 @@ function QuickAdd({ onAdded }: { onAdded: () => void }) {
     const name = text.trim();
     if (!name || busy) return;
     setBusy(true);
+    setFailure(null);
     const files = fresh;
     try {
       const made = await projectsApi.createMineTask({
@@ -446,20 +538,17 @@ function QuickAdd({ onAdded }: { onAdded: () => void }) {
       setDueTime(null);
       setDescription("");
       setDetails(false);
-      onAdded();
+      onAdded(made.id);
       title.current?.focus();
       /* Refused files were never going anywhere; the task exists now. */
       for (const item of files) if (item.refused) staged.remove(item.id);
       await attachStaged({ id: made.id, key: made.key }, files, staged);
     } catch (error) {
-      toast.push({
-        tone: "danger",
-        title: "Could not add the task",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Check your connection and try again.",
-      });
+      setFailure(
+        error instanceof ApiError
+          ? error.message
+          : "That didn't save. Check your connection and try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -470,96 +559,123 @@ function QuickAdd({ onAdded }: { onAdded: () => void }) {
       aria-label="Add a task"
       {...drop.handlers}
       className={cn(
-        "space-y-3 rounded-lg border border-line bg-canvas p-4",
-        drop.over && "outline-2 outline-offset-2 outline-dashed outline-accent",
+        "border-b border-line pb-1 transition-colors focus-within:border-ink-soft",
+        drop.over &&
+          "rounded-md outline-2 outline-offset-4 outline-dashed outline-accent",
       )}
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
+      <div className="flex items-center gap-1">
+        <span
+          aria-hidden="true"
+          className="-ml-2 flex size-9 shrink-0 items-center justify-center text-muted pointer-coarse:-ml-3 pointer-coarse:size-11"
+        >
+          <Plus className="size-5" strokeWidth={1.75} />
+        </span>
+        <input
           ref={title}
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder="What needs doing?"
+          placeholder="Add a task"
           aria-label="What needs doing?"
           autoComplete="off"
           maxLength={240}
-          className="min-w-0 flex-1 basis-64"
+          className="h-11 min-w-0 flex-1 bg-transparent text-body-md text-ink outline-none placeholder:text-muted"
         />
-        <Input
-          type="date"
-          value={due}
-          onChange={(event) => {
-            setDue(event.target.value);
-            if (!event.target.value) setDueTime(null);
-          }}
-          aria-label="Due date"
-          className="w-auto"
-        />
-        <DueTimeInput date={due} value={dueTime} onChange={setDueTime} />
-        <AttachButton
-          size="md"
-          disabled={busy}
-          onFiles={(files) => void staged.add(files)}
-        />
-        <Button type="submit" variant="primary" disabled={!text.trim() || busy}>
-          Add task
-        </Button>
       </div>
-      <div>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          aria-expanded={details}
-          onClick={() => setDetails((v) => !v)}
-        >
-          Add details
-        </Button>
-      </div>
-      {details && (
-        <Textarea
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          rows={4}
-          aria-label="Description"
-          placeholder="Say more about it, if that helps. Drop files here to attach them."
-        />
-      )}
-      <StagedList
-        items={fresh}
-        onRemove={staged.remove}
-        busy={busy}
-        label="Files to attach"
-      />
-      {leftovers.map(({ task, items }) => (
-        <div key={task.id} className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p role="status" className="text-body-sm text-ink">
-              {task.key} was added. These files didn&apos;t attach to it:
-            </p>
+      {started && (
+        <div className="motion-swap-in space-y-3 pb-3 pl-8">
+          {details && (
+            <Textarea
+              autoFocus
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              rows={3}
+              aria-label="Description"
+              placeholder="Details"
+            />
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              type="date"
+              value={due}
+              onChange={(event) => {
+                setDue(event.target.value);
+                if (!event.target.value) setDueTime(null);
+              }}
+              aria-label="Due date"
+              className="h-9 w-auto"
+            />
+            {due && (
+              <DueTimeInput date={due} value={dueTime} onChange={setDueTime} />
+            )}
+            <AttachButton
+              iconOnly
+              disabled={busy}
+              onFiles={(files) => void staged.add(files)}
+            />
+            {!details && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setDetails(true)}
+              >
+                Add details
+              </Button>
+            )}
             <Button
-              type="button"
+              type="submit"
               size="sm"
-              variant="secondary"
+              variant="accent"
+              className="ml-auto"
               loading={busy}
-              aria-label={`Try again to attach files to ${task.key}`}
-              onClick={() => void retry(task, items)}
+              disabled={!text.trim()}
             >
-              Try again
+              Add task
             </Button>
           </div>
           <StagedList
-            items={items}
+            items={fresh}
             onRemove={staged.remove}
             busy={busy}
-            label={`Files that didn't attach to ${task.key}`}
+            label="Files to attach"
           />
+          {leftovers.map(({ task, items }) => (
+            <div key={task.id} className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p role="status" className="text-body-sm text-ink">
+                  {task.key} was added. These files didn&apos;t attach to it:
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  loading={busy}
+                  aria-label={`Try again to attach files to ${task.key}`}
+                  onClick={() => void retry(task, items)}
+                >
+                  Try again
+                </Button>
+              </div>
+              <StagedList
+                items={items}
+                onRemove={staged.remove}
+                busy={busy}
+                label={`Files that didn't attach to ${task.key}`}
+              />
+            </div>
+          ))}
+          {failure && (
+            <p role="alert" className="text-body-sm text-ink">
+              {failure}
+            </p>
+          )}
         </div>
-      ))}
+      )}
     </form>
   );
 }
@@ -570,343 +686,289 @@ function Lists({
   filter,
   open,
   done,
+  moves,
+  refusals,
+  addedId,
   filtering,
   onClearFilters,
   today,
   timeZone,
   onOpen,
   onMove,
+  onEarlier,
 }: {
   filter: Exclude<Filter, "archive">;
   open: PersonalTask[];
   done: PersonalTask[];
+  moves: ReadonlyMap<string, Move>;
+  refusals: ReadonlyMap<string, string>;
+  addedId: string | null;
   filtering: boolean;
   onClearFilters: () => void;
   today: string;
   timeZone: string;
   onOpen: (id: string) => void;
   onMove: (task: PersonalTask, category: StatusCategory) => void;
+  onEarlier: () => void;
 }) {
-  /* Drag a row onto a group to move it. Only the open list has groups to drop on. */
-  const draggable = filter === "open";
-  const [grab, setGrab] = useState<{
-    w: number;
-    dx: number;
-    dy: number;
-    html: string;
-  } | null>(null);
-  const byId = useMemo(
-    () => new Map([...open, ...done].map((t) => [t.id, t])),
-    [open, done],
-  );
-  const onDrop = useCallback(
-    (moved: { id: string }, targetId: string) => {
-      const task = byId.get(moved.id);
-      if (task) onMove(task, targetId as StatusCategory);
-    },
-    [byId, onMove],
-  );
-  const canDrop = useCallback(
-    (moved: { id: string }, targetId: string) => {
-      const task = byId.get(moved.id);
-      return (
-        !!task &&
-        cannotMoveReason(task) === null &&
-        task.statusCategory !== targetId &&
-        (targetId === "TODO" ||
-          targetId === "IN_PROGRESS" ||
-          targetId === "DONE")
-      );
-    },
-    [byId],
-  );
-  const { drag, start } = useDragInto({ onDrop, canDrop });
-  const grabRow =
-    (task: PersonalTask) => (event: React.PointerEvent<HTMLElement>) => {
-      const row = event.currentTarget.closest<HTMLElement>("[data-row-id]");
-      if (row) {
-        const box = row.getBoundingClientRect();
-        setGrab({
-          w: box.width,
-          dx: event.clientX - box.left,
-          dy: event.clientY - box.top,
-          html: row.outerHTML,
-        });
-      }
-      start(task.id, "task")(event);
-    };
-
   const nowHHMM = nowHHMMIn(timeZone);
-  const overdue = open.filter((t) => isPastDue(t, today, nowHHMM));
-  /* `done` is the API's: finished in the last 14 company days. */
+  /* The task as it stands after what was just done to it. Which group it is in
+     comes from the list as it was read, so a finished row does not jump. */
+  const now = (task: PersonalTask) => {
+    const move = moves.get(task.id);
+    return move ? withMove([task], task.id, move.to)[0]! : task;
+  };
+  const left = (rows: PersonalTask[]) =>
+    rows.filter((t) => now(t).statusCategory !== "DONE").length;
+  const row = (task: PersonalTask, when: string) => (
+    <TaskRow
+      key={task.id}
+      task={now(task)}
+      when={when}
+      refusal={refusals.get(task.id) ?? null}
+      isNew={task.id === addedId}
+      onOpen={onOpen}
+      onMove={onMove}
+    />
+  );
+
   const noMatch = (
     <EmptyState
       mood="search"
       icon={<ListChecks />}
-      title="No tasks match these filters"
-      description="Try another search or department, or clear the filters."
+      title="No tasks match"
       action={
-        <Button variant="secondary" onClick={onClearFilters}>
+        <Button variant="outline" onClick={onClearFilters}>
           Clear filters
         </Button>
       }
     />
   );
 
-  const row = (t: PersonalTask) => (
-    <TaskRow
-      key={t.id}
-      task={t}
-      today={today}
-      timeZone={timeZone}
-      onOpen={onOpen}
-      onGrab={draggable ? grabRow(t) : undefined}
-    />
-  );
-
   if (filter === "done") {
-    if (done.length === 0 && filtering) return noMatch;
-    return done.length === 0 ? (
-      <EmptyState
-        icon={<ListChecks />}
-        title="Nothing finished in the last 14 days"
-        description="Tasks you finish show here for 14 days, then move to the Archive."
-      />
-    ) : (
-      <Group title="Done (last 14 days)" count={finishedMeta(done)}>
-        {done.map(row)}
-      </Group>
+    return (
+      <div className="space-y-4">
+        {done.length > 0 ? (
+          <ul
+            aria-label="Done in the last 14 days"
+            className="divide-y divide-line border-b border-line"
+          >
+            {done.map((t) => row(t, finishedOn(t, today, timeZone)))}
+          </ul>
+        ) : filtering ? (
+          noMatch
+        ) : (
+          <EmptyState
+            icon={<ListChecks />}
+            title="Nothing finished in the last 14 days"
+          />
+        )}
+        <Button variant="ghost" size="sm" onClick={onEarlier}>
+          Finished earlier
+        </Button>
+      </div>
     );
   }
 
-  if (filter === "overdue") {
-    if (overdue.length === 0 && filtering) return noMatch;
-    return overdue.length === 0 ? (
-      <EmptyState
-        mood="all-clear"
-        icon={<ListChecks />}
-        title="Nothing overdue"
-      />
-    ) : (
-      <Group title="Overdue" count={overdue.length}>
-        {overdue.map(row)}
-      </Group>
-    );
-  }
-
-  const todo = open.filter((t) => t.statusCategory === "TODO");
-  const doing = open.filter((t) => t.statusCategory === "IN_PROGRESS");
-
-  if (open.length === 0 && done.length === 0 && filtering) return noMatch;
-  if (open.length === 0 && done.length === 0) {
+  const groups = groupByWhen(open, today, nowHHMM).filter(
+    (g) => filter !== "overdue" || g.when === "late",
+  );
+  if (groups.length === 0) {
+    if (filtering) return noMatch;
     return (
       <EmptyState
-        mood="start"
+        mood={filter === "overdue" || done.length > 0 ? "all-clear" : "start"}
         icon={<ListChecks />}
-        title="Nothing on your list"
-        description="Add the first thing you need to do above."
+        title={
+          filter === "overdue"
+            ? "Nothing late"
+            : done.length > 0
+              ? "Nothing left to do"
+              : "Nothing on your list"
+        }
       />
     );
   }
 
-  /* While a row is held, every group is a target, even an empty one. */
-  const live = drag !== null;
   return (
-    <>
-      <div className="space-y-6">
-        {(todo.length > 0 || live) && (
-          <Group
-            title="To do"
-            count={todo.length}
-            dropId="TODO"
-            over={drag?.over === "TODO"}
-          >
-            {todo.map(row)}
-          </Group>
-        )}
-        {(doing.length > 0 || live) && (
-          <Group
-            title="In progress"
-            count={doing.length}
-            dropId="IN_PROGRESS"
-            over={drag?.over === "IN_PROGRESS"}
-          >
-            {doing.map(row)}
-          </Group>
-        )}
-        {(done.length > 0 || live) && (
-          <div
-            data-drop-id="DONE"
-            className={cn(
-              "rounded-md",
-              drag?.over === "DONE" && "ring-2 ring-accent/40",
-            )}
-          >
-            <Disclosure title="Done (last 14 days)" meta={finishedMeta(done)}>
-              <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
-                {done.map(row)}
-              </ul>
-            </Disclosure>
-          </div>
-        )}
-      </div>
-      {drag && grab && <BoardGhost x={drag.x} y={drag.y} grab={grab} />}
-    </>
+    <div className="space-y-7">
+      {groups.map((group) => (
+        <WhenSection
+          key={group.when}
+          when={group.when}
+          count={left(group.tasks)}
+        >
+          {group.tasks.map((t) => row(t, dueInGroup(t, group.when, today)))}
+        </WhenSection>
+      ))}
+    </div>
   );
 }
 
-function Group({
-  title,
+function WhenSection({
+  when,
   count,
   children,
-  dropId,
-  over = false,
 }: {
-  title: string;
-  /** A number, or words where a bare number would count something that is not what the title says. */
-  count: number | string;
+  when: WhenGroup;
+  count: number;
   children: React.ReactNode;
-  /** Set on a group rows can be dropped on: the category it moves them to. */
-  dropId?: StatusCategory;
-  over?: boolean;
 }) {
-  const isEmpty = count === 0;
+  const label = WHEN_LABEL[when];
   return (
-    <section
-      aria-label={title}
-      data-drop-id={dropId}
-      className={cn("rounded-md", over && "ring-2 ring-accent/40")}
-    >
-      <h2 className="mb-2 text-body-sm font-semibold text-ink">
-        {title}{" "}
-        <span className="tabular font-normal text-muted">({count})</span>
-      </h2>
-      <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
-        {children}
-        {isEmpty && dropId && (
-          <li className="px-3 py-4 text-center text-meta text-muted">
-            Drop a task here
-          </li>
+    <section aria-label={label}>
+      <h2 className="flex items-center gap-2 border-b border-line pb-2 text-body-sm font-semibold text-ink">
+        {when === "late" && (
+          <span
+            aria-hidden="true"
+            className="size-2 shrink-0 rounded-full bg-warning"
+          />
         )}
-      </ul>
+        {label}
+        {count > 0 && (
+          <span className="tabular font-normal text-muted">{count}</span>
+        )}
+      </h2>
+      <ul className="divide-y divide-line border-b border-line">{children}</ul>
     </section>
   );
 }
 
-/** Where a row lives, right after its title: the board, "Personal" or "Shared by …". */
-function SourceChip({ task }: { task: PersonalTask }) {
-  if (task.sharedBy) return null;
-  return (
-    <Badge tone="neutral" size="sm">
-      {task.project.personal ? "Personal" : task.project.name || "Project"}
-    </Badge>
-  );
+/** The day it was finished, or closed as won't do (the tag beside it says which). */
+function finishedOn(
+  task: PersonalTask,
+  today: string,
+  timeZone: string,
+): string {
+  const at = task.wontDo?.at ?? task.doneAt;
+  return at ? dueLabel({ dueDate: dayIn(at, timeZone) }, today, "card") : "";
+}
+
+/** Where a task lives or who put it there, when it is not simply your own. */
+function sourceOf(task: PersonalTask): string {
+  if (task.lostAccess) return "You're no longer on this project";
+  if (task.sharedBy) return `Shared by ${task.sharedBy.name}`;
+  if (task.setBy) return `Set by ${task.setBy.name}`;
+  return task.project.personal ? "" : task.project.name;
 }
 
 function TaskRow({
   task,
-  today,
-  timeZone,
+  when,
+  refusal,
+  isNew,
   onOpen,
-  onGrab,
+  onMove,
 }: {
   task: PersonalTask;
-  today: string;
-  timeZone: string;
+  /** The date, worded for the group the row is in. */
+  when: string;
+  /** Why the last press did not save, beside the row it was pressed on. */
+  refusal: string | null;
+  isNew: boolean;
   onOpen: (id: string) => void;
-  /** Set in a list that can be dragged: the grip starts it. Rows that cannot move keep the space. */
-  onGrab?: (event: React.PointerEvent<HTMLElement>) => void;
+  /** Left out on the finished pages further back, which are a record. */
+  onMove?: (task: PersonalTask, category: StatusCategory) => void;
 }) {
-  const finished = task.statusCategory === "DONE";
-  const late = !finished && isPastDue(task, today, nowHHMMIn(timeZone));
+  const done = task.statusCategory === "DONE";
+  const moving = task.statusCategory === "IN_PROGRESS";
   const target = rowTarget(task);
-  const cells = (
-    <>
-      <span className="tabular text-meta text-muted">{task.key}</span>
-      <span className="flex min-w-0 items-center gap-2">
-        <span
-          className={
-            finished
-              ? "min-w-0 truncate text-body-sm text-muted line-through"
-              : "min-w-0 truncate text-body-sm text-ink"
-          }
-        >
-          {task.title}
-        </span>
-        <SourceChip task={task} />
-        <FinishTag wontDo={task.wontDo} accepted={task.accepted} />
-      </span>
-      <span className="col-start-2 flex items-center gap-2 text-meta text-muted sm:col-start-auto">
-        {task.lostAccess ? (
-          <span>You&apos;re no longer on this project</span>
-        ) : task.dueDate ? (
-          <>
-            <span>{dueLabel(task, today)}</span>
-            {late && (
-              <Badge tone="danger" size="sm">
-                Overdue
-              </Badge>
-            )}
-          </>
-        ) : (
-          <span>No date</span>
-        )}
-      </span>
-      <span className="col-start-2 text-meta text-muted sm:col-start-auto">
-        {task.sharedBy
-          ? `Shared by ${task.sharedBy.name}`
-          : task.setBy
-            ? `Set by ${task.setBy.name}`
-            : ""}
-      </span>
-    </>
+  const move = cannotMoveReason(task) === null ? onMove : undefined;
+  const source = sourceOf(task);
+  const state = done ? "done" : moving ? "moving" : "todo";
+  const stage = stageNote(task) ?? (moving ? CATEGORY_LABEL.IN_PROGRESS : null);
+  const titleClass = cn(
+    "min-w-0 text-left text-body-sm transition-colors duration-300",
+    "after:absolute after:inset-0 after:content-[''] focus-visible:outline-none",
+    done
+      ? "text-muted line-through decoration-line-strong"
+      : "font-medium text-ink",
   );
-  const layout =
-    "grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1 px-3 py-2.5 text-left sm:grid-cols-[4.5rem_minmax(0,1fr)_auto_auto]";
-  const focus =
-    "hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text";
-  const movable = cannotMoveReason(task) === null;
-  const grip =
-    onGrab === undefined ? null : movable ? (
-      <button
-        type="button"
-        onPointerDown={onGrab}
-        aria-label={`Move ${task.key}. Or drop it on a group.`}
-        className={cn(
-          "ml-1 flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-faint",
-          "hover:bg-canvas hover:text-muted active:cursor-grabbing",
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text",
-        )}
-      >
-        <GripVertical aria-hidden="true" className="size-4" />
-      </button>
-    ) : (
-      <span aria-hidden="true" className="ml-1 size-7 shrink-0" />
-    );
-  let body: React.ReactNode;
-  if (target.kind === "none") {
-    body = <div className={cn(layout, "opacity-70")}>{cells}</div>;
-  } else if (target.kind === "board") {
-    body = (
-      <Link href={target.href} className={cn(layout, focus)}>
-        {cells}
-      </Link>
-    );
-  } else {
-    body = (
-      <button
-        type="button"
-        onClick={() => onOpen(task.id)}
-        className={cn(layout, focus)}
-      >
-        {cells}
-      </button>
-    );
-  }
+
   return (
-    <li data-row-id={task.id} className="flex items-center pr-3">
-      {grip}
-      <div className="min-w-0 flex-1">{body}</div>
+    <li
+      data-row-id={task.id}
+      className={cn("group/row", TASK_ROW, isNew && "motion-swap-in")}
+    >
+      {move ? (
+        <TaskTick
+          state={state}
+          title={task.title}
+          onPress={() => move(task, done ? "TODO" : "DONE")}
+          className="-ml-2 mt-0.5 pointer-coarse:-ml-3 pointer-coarse:mt-0"
+        />
+      ) : (
+        <span className="-ml-2 mt-0.5 flex size-9 shrink-0 items-center justify-center pointer-coarse:-ml-3 pointer-coarse:mt-0 pointer-coarse:size-11">
+          <TickFace state={state} />
+        </span>
+      )}
+      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-6 py-2.5 sm:grid-cols-[minmax(0,1fr)_13rem_8rem]">
+        <span className="col-span-2 flex min-w-0 flex-wrap items-baseline gap-x-3 sm:col-span-1">
+          {target.kind === "none" ? (
+            <span className="min-w-0 text-body-sm text-muted">
+              {task.title}
+            </span>
+          ) : target.kind === "board" ? (
+            <Link href={target.href} className={titleClass}>
+              {task.title}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOpen(task.id)}
+              className={titleClass}
+            >
+              {task.title}
+            </button>
+          )}
+          {!done && stage && (
+            <span className="whitespace-nowrap text-meta text-muted max-sm:sr-only">
+              {stage}
+            </span>
+          )}
+          <FinishTag wontDo={task.wontDo} accepted={task.accepted} />
+        </span>
+        {/* On a phone the two sit together under the title, the date first. */}
+        <span className="col-span-2 flex min-w-0 gap-x-3 text-meta text-muted empty:hidden sm:contents">
+          {(when || source) && (
+            <>
+              <span className="tabular shrink-0 whitespace-nowrap empty:hidden sm:order-1 sm:text-right sm:empty:inline">
+                {when}
+              </span>
+              <span className="min-w-0 truncate empty:hidden sm:empty:inline">
+                {source}
+              </span>
+            </>
+          )}
+        </span>
+        {refusal && (
+          <p
+            role="alert"
+            className="col-span-full mt-1 text-body-sm text-ink sm:order-2"
+          >
+            {refusal}
+          </p>
+        )}
+      </div>
+      <span className="relative z-10 flex w-11 shrink-0 justify-end sm:w-9">
+        {move && !done && (
+          <RowActions
+            label={`More for ${task.title}`}
+            triggerClassName="pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-within/row:opacity-100 aria-expanded:opacity-100"
+            items={[
+              moving
+                ? {
+                    label: "Move back to To do",
+                    onSelect: () => move(task, "TODO"),
+                  }
+                : {
+                    label: "Start",
+                    onSelect: () => move(task, "IN_PROGRESS"),
+                  },
+            ]}
+          />
+        )}
+      </span>
     </li>
   );
 }
@@ -931,15 +993,19 @@ const ARCHIVE_SEARCH_DEBOUNCE_MS = 300;
 function ArchiveList({
   query,
   department,
+  today,
   timeZone,
   onOpen,
   onClearFilters,
+  onBack,
 }: {
   query: string;
   department: string;
+  today: string;
   timeZone: string;
   onOpen: (id: string) => void;
   onClearFilters: () => void;
+  onBack: () => void;
 }) {
   const [q, setQ] = useState(query.trim());
   const [state, setState] = useState<ArchiveState>({ status: "loading" });
@@ -1031,28 +1097,26 @@ function ArchiveList({
      runs on the server across the whole archive. */
   const rows = state.rows.filter((t) => matchesMyTask(t, "", department));
 
-  if (state.total === 0 && !q) {
-    return (
+  const back = (
+    <Button variant="ghost" size="sm" onClick={onBack}>
+      Last 14 days
+    </Button>
+  );
+
+  if (rows.length === 0 && !state.hasMore) {
+    return state.total === 0 && !q ? (
       <EmptyState
         icon={<ListChecks />}
-        title="Nothing archived yet"
-        description="Tasks you finished more than 14 days ago appear here."
+        title="Nothing finished earlier"
+        action={back}
       />
-    );
-  }
-  if (rows.length === 0 && !state.hasMore) {
-    return (
+    ) : (
       <EmptyState
         mood="search"
         icon={<ListChecks />}
-        title={
-          q
-            ? `No archived tasks match "${q}"`
-            : "No archived tasks match these filters"
-        }
-        description="Try another search, or clear it to see the whole archive."
+        title={q ? `Nothing matches "${q}"` : "No tasks match"}
         action={
-          <Button variant="secondary" onClick={onClearFilters}>
+          <Button variant="outline" onClick={onClearFilters}>
             Clear search
           </Button>
         }
@@ -1061,84 +1125,30 @@ function ArchiveList({
   }
 
   return (
-    <section aria-label="Archive" className="space-y-3">
-      <p className="tabular text-body-sm text-muted" aria-live="polite">
-        {state.total === 1
-          ? "1 archived task"
-          : `${String(state.total)} archived tasks`}
-      </p>
-      <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,1fr)_8rem_minmax(0,1fr)] gap-x-4 px-3 text-meta font-semibold text-muted sm:grid">
-        <span>Task</span>
-        <span>Project</span>
-        <span>Completed on</span>
-        <span>Assignees</span>
+    <section aria-label="Finished earlier">
+      <div className="flex min-h-9 items-center justify-between gap-3 border-b border-line pb-2">
+        <h2 className="text-body-sm font-semibold text-ink">
+          Finished earlier{" "}
+          <span className="tabular font-normal text-muted" aria-live="polite">
+            {state.total}
+          </span>
+        </h2>
+        {back}
       </div>
-      <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
-        {rows.map((task) => {
-          const target = rowTarget(task);
-          const names = task.assignees.map((a) => a.name);
-          const cells = (
-            <>
-              <span className="min-w-0">
-                <span className="tabular mr-2 text-meta text-muted">
-                  {task.key}
-                </span>
-                <span className="text-body-sm text-ink">{task.title}</span>
-                <span className="ml-2 inline-flex gap-2 align-baseline">
-                  <FinishTag wontDo={task.wontDo} accepted={task.accepted} />
-                </span>
-              </span>
-              <span className="min-w-0 truncate text-body-sm text-muted">
-                {task.project.personal ? "Personal" : task.project.name}
-              </span>
-              <span className="tabular text-body-sm text-muted">
-                {/* In a Done column and not finished: it was not completed, so the column does not say so. */}
-                {task.wontDo
-                  ? `Won't do ${formatDateShort(task.wontDo.at, timeZone)}`
-                  : task.doneAt
-                    ? formatDateShort(task.doneAt.slice(0, 10), timeZone)
-                    : "Not recorded"}
-              </span>
-              <span
-                className="min-w-0 truncate text-body-sm text-muted"
-                title={names.join(", ")}
-                aria-label={
-                  names.length ? `Assignees: ${names.join(", ")}` : undefined
-                }
-              >
-                {task.lostAccess
-                  ? "You're no longer on this project"
-                  : assigneeSummary(names)}
-              </span>
-            </>
-          );
-          const layout =
-            "grid w-full grid-cols-1 gap-y-1 px-3 py-2.5 text-left sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_8rem_minmax(0,1fr)] sm:items-center sm:gap-x-4";
-          const focus =
-            "hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text";
-          return (
-            <li key={task.id}>
-              {target.kind === "board" ? (
-                <Link href={target.href} className={cn(layout, focus)}>
-                  {cells}
-                </Link>
-              ) : target.kind === "drawer" ? (
-                <button
-                  type="button"
-                  onClick={() => onOpen(task.id)}
-                  className={cn(layout, focus)}
-                >
-                  {cells}
-                </button>
-              ) : (
-                <div className={cn(layout, "opacity-70")}>{cells}</div>
-              )}
-            </li>
-          );
-        })}
+      <ul className="divide-y divide-line border-b border-line">
+        {rows.map((task) => (
+          <TaskRow
+            key={task.id}
+            task={task}
+            when={finishedOn(task, today, timeZone)}
+            refusal={null}
+            isNew={false}
+            onOpen={onOpen}
+          />
+        ))}
       </ul>
       {state.more === "failed" && (
-        <p className="text-body-sm text-muted" role="status">
+        <p className="mt-3 text-body-sm text-muted" role="status">
           Couldn&apos;t load more.{" "}
           <button
             type="button"
@@ -1151,11 +1161,13 @@ function ArchiveList({
       )}
       {state.hasMore && state.more !== "failed" && (
         <Button
-          variant="secondary"
+          className="mt-3"
+          variant="outline"
+          size="sm"
           onClick={loadMore}
           loading={state.more === "loading"}
         >
-          Load more
+          Show more
         </Button>
       )}
     </section>

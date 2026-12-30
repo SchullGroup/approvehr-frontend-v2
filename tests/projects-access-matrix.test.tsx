@@ -127,6 +127,10 @@ const isTask = (name: string) =>
 const MUTATES =
   /^(new |create |add |move |start |complete |edit |delete |remove |send$|link$|follow$|unfollow$|take |save |attach|plan |drag)/i;
 
+/** The task panel keeps the rest of its fields under More: opened, so they are checked too. */
+const openMore = () =>
+  userEvent.click(screen.getByRole("button", { name: /^More(?! for)/ }));
+
 describe("READ: every view draws no control that changes anything", () => {
   const views = {
     Board: BoardView,
@@ -149,7 +153,7 @@ describe("READ: every view draws no control that changes anything", () => {
     expect(container.querySelectorAll("[draggable=true]")).toHaveLength(0);
   });
 
-  it("the task drawer: fields are shown, never offered", () => {
+  it("the task drawer: fields are shown, never offered", async () => {
     const data = sampleData();
     const ctx = contextFor(data, level("READ"));
     render(
@@ -160,7 +164,9 @@ describe("READ: every view draws no control that changes anything", () => {
         />
       </ProjectProvider>,
     );
+    await openMore();
     const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Priority")).toBeVisible();
     const all = controls(dialog);
     expect(
       all.filter((c) => MUTATES.test(c.name) && !isTask(c.name) && !c.disabled),
@@ -188,6 +194,7 @@ describe("READ: every view draws no control that changes anything", () => {
         />
       </ProjectProvider>,
     );
+    await openMore();
     await userEvent.click(screen.getByRole("tab", { name: /Comments/ }));
     expect(screen.getByText("Looks right to me.")).toBeInTheDocument();
     expect(
@@ -218,6 +225,7 @@ describe("WRITE: works the tasks, not the project", () => {
         />
       </ProjectProvider>,
     );
+    await openMore();
     await userEvent.click(screen.getByRole("tab", { name: /Comments/ }));
     expect(screen.getByLabelText("Add a comment")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Follow" })).toBeInTheDocument();
@@ -333,7 +341,7 @@ describe("the project screen around the views", () => {
       (a) => a.textContent,
     );
 
-  it("READ: a quiet line, no New task, no Settings tab", async () => {
+  it("READ: a quiet line, no New task, no Settings", async () => {
     await screenFor("READ");
     expect(
       screen.getByText(
@@ -346,7 +354,7 @@ describe("the project screen around the views", () => {
     expect(tabs()).toEqual(["Board", "Plan", "Timeline", "Progress", "List"]);
   });
 
-  it("WRITE: New task, no banner, no Settings tab", async () => {
+  it("WRITE: New task, no banner, no Settings", async () => {
     await screenFor("WRITE");
     expect(
       screen.getByRole("button", { name: "New task" }),
@@ -357,31 +365,38 @@ describe("the project screen around the views", () => {
     expect(tabs()).not.toContain("Settings");
   });
 
-  it("MANAGE: the Settings tab too", async () => {
-    await screenFor("MANAGE");
-    expect(tabs()).toContain("Settings");
-  });
-
-  it("MANAGE: edit and delete from the header menu", async () => {
-    await screenFor("MANAGE");
+  /** Everything in the menu beside the project's name. */
+  async function headerMenu() {
     await userEvent.click(
       screen.getByRole("button", { name: /More actions for/ }),
     );
-    expect(
-      screen.getByRole("menuitem", { name: /Edit project/ }),
-    ).toHaveAttribute("href", "/projects/pj-chk?view=settings");
+    return screen.getAllByRole("menuitem").map((el) => el.textContent?.trim());
+  }
+
+  it("MANAGE: settings and delete from the header menu", async () => {
+    await screenFor("MANAGE");
+    expect(await headerMenu()).toEqual([
+      "About this project",
+      "Settings",
+      "Delete project",
+    ]);
+    expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveAttribute(
+      "href",
+      "/projects/pj-chk?view=settings",
+    );
     await userEvent.click(
-      screen.getByRole("menuitem", { name: /Delete project/ }),
+      screen.getByRole("menuitem", { name: "Delete project" }),
     );
     expect(await screen.findByLabelText(/to confirm/)).toBeInTheDocument();
   });
 
-  it("WRITE: no edit or delete menu", async () => {
-    await screenFor("WRITE");
-    expect(
-      screen.queryByRole("button", { name: /More actions for/ }),
-    ).not.toBeInTheDocument();
-  });
+  it.each(["READ", "WRITE"] as const)(
+    "%s: the header menu only tells about the project",
+    async (access) => {
+      await screenFor(access);
+      expect(await headerMenu()).toEqual(["About this project"]);
+    },
+  );
 
   it("opens the board for a link to Settings that the person may not have", async () => {
     search = new URLSearchParams("view=settings");

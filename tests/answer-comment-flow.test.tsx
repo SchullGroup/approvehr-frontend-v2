@@ -57,6 +57,7 @@ vi.mock("@/lib/store/ai", () => ({
 }));
 vi.mock("@/lib/store/performance", () => ({
   useRatingScale: () => ({ scale, editable: true }),
+  useKpis: () => ({ goals: [] }),
   useReviewMutations: () => ({ save, send }),
   useAppraisals: () => ({ loading: false, mine: { toComplete: [] } }),
 }));
@@ -409,9 +410,13 @@ describe("the limit", () => {
     expect(screen.getByText("1,012 of 1,000 characters")).toBeInTheDocument();
     expect(screen.getByText("Keep it to 1000 characters.")).toBeInTheDocument();
     expect(box()).toHaveAttribute("aria-invalid", "true");
-    /* no Next, and no Skip: a button that can only refuse is not drawn */
-    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
+    /* no Skip, and Next stays and says why */
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+    await next("Next");
+    expect(box()).toHaveFocus();
+    expect(
+      screen.getByText("Shorten your comment to go on."),
+    ).toBeInTheDocument();
   });
 
   it("saves the answer without the comment that is too long", async () => {
@@ -464,7 +469,7 @@ describe("the preview", () => {
     ).toBeInTheDocument();
     await next("Skip");
     expect(
-      screen.getByRole("heading", { name: "Preview" }),
+      screen.getByRole("heading", { name: "Check your answers" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Exceeds Expectations")).toBeInTheDocument();
     const comment = screen.getByText(/Shipped the retry\./);
@@ -477,7 +482,7 @@ describe("the preview", () => {
     mount({ questions: [rating({ answer: answer({ ratingValue: 4 }) })] });
     await next("Skip");
     expect(
-      screen.getByRole("heading", { name: "Preview" }),
+      screen.getByRole("heading", { name: "Check your answers" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Comment")).toBeNull();
     expect(screen.queryByText(/No comment/i)).toBeNull();

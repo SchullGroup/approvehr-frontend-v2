@@ -133,10 +133,11 @@ type DayTimerProps = {
    */
   overnight?: boolean;
   /**
-   * Drawn for the blue hero card: the elapsed time large and white, the rest in
-   * soft white. Same figures from the same anchor, only the dress changes.
+   * `inline` sits in a sentence, `page` is the figure at the top of a page, and
+   * `hero` is that figure in white on the blue card. The same numbers from the
+   * same anchor: only the dress changes.
    */
-  onAccent?: boolean;
+  look?: "inline" | "page" | "hero";
 };
 
 export function DayTimer(props: DayTimerProps) {
@@ -159,8 +160,9 @@ function RunningTimer({
   className,
   carried = false,
   overnight = false,
-  onAccent = false,
+  look = "inline",
 }: DayTimerProps) {
+  const onAccent = look === "hero";
   /* Thirty seconds, not one. The readout is in minutes, so a per-second timer
      would re-render sixty times to change the display twice — and this sits on
      a screen that also holds a roster and a timesheet. `tick` only ever
@@ -186,7 +188,10 @@ function RunningTimer({
   /* A clock-in from the day before is a day's worth of minutes earlier. */
   const started = carried ? clockedAt - 1440 : clockedAt;
 
-  const nowMinutes = anchor.server + Math.floor((tick - anchor.at) / 60_000);
+  /* `tick` is read a moment before `anchor.at`, so on the first render the
+     difference can be -1ms, which floors to a minute that has not passed. */
+  const nowMinutes =
+    anchor.server + Math.floor(Math.max(0, tick - anchor.at) / 60_000);
 
   /* The organisation's day ends at 1440. Past it, the roster this was built
      from describes a day that is over, and today's has no such clock-in.
@@ -236,18 +241,28 @@ function RunningTimer({
   const reachedFullDay = fullDay !== null && elapsed >= fullDay;
   const remaining = fullDay === null ? null : Math.max(0, fullDay - elapsed);
 
-  if (onAccent) {
+  if (look !== "inline") {
     return (
       <div className={cn("flex flex-col gap-1.5", className)}>
         {/* `aria-live="polite"` for the same reason as below: it changes twice
             an hour and must not interrupt. */}
         <span
           aria-live="polite"
-          className="tabular text-[3.5rem] leading-none font-semibold text-white"
+          className={cn(
+            "tabular font-semibold",
+            onAccent
+              ? "text-[3.5rem] leading-none text-white"
+              : "text-h2 tracking-[-0.03em] text-ink sm:text-[2.75rem] sm:leading-[1.15]",
+          )}
         >
           {spell(elapsed)}
         </span>
-        <span className="text-body-sm text-white/90">
+        <span
+          className={cn(
+            "text-body-sm",
+            onAccent ? "text-white/90" : "text-muted",
+          )}
+        >
           on the clock
           {fullDayAt !== null && (
             <>

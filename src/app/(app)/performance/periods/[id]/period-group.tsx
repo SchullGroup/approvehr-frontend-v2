@@ -1,13 +1,8 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import {
-  Card,
-  CardBody,
-  Checkbox,
-  Disclosure,
-  useToast,
-} from "@/components/ui";
+import { Checkbox, Disclosure, useToast } from "@/components/ui";
+import { Fact, Facts, LedgerSection } from "@/components/ui/ledger";
 import { ApiError } from "@/lib/api/client";
 import type { ApiCycle } from "@/lib/api/performance";
 import {
@@ -50,6 +45,7 @@ function useRememberedOpen(key: string): [boolean, () => void] {
   };
   return [open, toggle];
 }
+
 /** Forget every open list. For a test, which shares this module with the one before it. */
 export function forgetOpenLists() {
   openLists.clear();
@@ -195,37 +191,18 @@ export function PeriodWhoSummary({ period }: { period: ApiCycle }) {
           )
           .join(", ");
   return (
-    <Card>
-      <CardBody className="flex flex-col gap-3">
-        <p className="text-body-sm font-semibold text-ink">Who is appraised</p>
-        <dl className="flex flex-col gap-2 text-body-sm">
-          <SummaryRow label="People in" text={covers} />
-          {group !== null && (
-            <SummaryRow
-              label="Limited to"
-              text={said ?? "Nobody in particular"}
-            />
-          )}
-          <SummaryRow
-            label="The Owner"
-            text={period.appraiseOwner ? "Appraised" : "Left out"}
-          />
-          <SummaryRow
-            label="The HR manager"
-            text={period.appraiseHrManager ? "Appraised" : "Left out"}
-          />
-        </dl>
-        <p className="text-body-sm text-muted">{GROUP_FIXED}</p>
-      </CardBody>
-    </Card>
-  );
-}
-
-function SummaryRow({ label, text }: { label: string; text: string }) {
-  return (
-    <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
-      <dt className="shrink-0 text-muted sm:w-36">{label}</dt>
-      <dd className="min-w-0 text-ink">{text}</dd>
-    </div>
+    <LedgerSection title="Who is appraised">
+      <Facts>
+        <Fact label="People in">{covers}</Fact>
+        {said !== null && <Fact label="Limited to">{said}</Fact>}
+        <Fact label="The Owner">
+          {period.appraiseOwner ? "Appraised" : "Left out"}
+        </Fact>
+        <Fact label="The HR manager">
+          {period.appraiseHrManager ? "Appraised" : "Left out"}
+        </Fact>
+      </Facts>
+      <p className="mt-3 text-body-sm text-muted">{GROUP_FIXED}</p>
+    </LedgerSection>
   );
 }

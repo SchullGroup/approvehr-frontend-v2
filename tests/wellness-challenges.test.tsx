@@ -9,6 +9,7 @@ import {
   consents,
   detail,
   paged,
+  settings,
 } from "./wellness-fixtures";
 
 /**
@@ -17,8 +18,9 @@ import {
  *
  * The three things pinned hardest are the ones a privacy review would ask about.
  * A join sends back the wording it showed and a team the person named. Nothing a
- * row says counts anybody. And what an administrator opens is a results dialog
- * with held-back figures and no person in it, however the API's answer is shaped.
+ * row says counts anybody. And what an administrator sees on a challenge's page is
+ * a results section with held-back figures and no person in it, however the API's
+ * answer is shaped.
  */
 
 const api = vi.hoisted(() => ({
@@ -32,6 +34,8 @@ const api = vi.hoisted(() => ({
   board: vi.fn(),
   results: vi.fn(),
   consents: vi.fn(),
+  grantConsent: vi.fn(),
+  settings: vi.fn(),
 }));
 
 vi.mock("@/lib/api/wellness", async (original) => ({
@@ -51,6 +55,33 @@ let held = new Set<PermissionKey>();
 vi.mock("@/lib/permissions", async (original) => ({
   ...(await original<typeof import("@/lib/permissions")>()),
   useCan: (permission: PermissionKey) => held.has(permission),
+}));
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ push }),
+}));
+
+vi.mock("@/components/portal/shell", () => ({
+  PageHeader: ({
+    title,
+    subline,
+    action,
+  }: {
+    title: string;
+    subline?: React.ReactNode;
+    action?: React.ReactNode;
+  }) => (
+    <header>
+      <h1>{title}</h1>
+      {subline}
+      {action}
+    </header>
+  ),
+  PageBody: ({ children }: { children: React.ReactNode }) => (
+    <main>{children}</main>
+  ),
 }));
 
 import { ChallengeScreen } from "@/app/(app)/wellness/challenge-screen";
@@ -78,7 +109,20 @@ const CANCELLED = challenge({
 });
 
 const rowOf = (title: string) =>
-  screen.getByText(title).closest("li") as HTMLElement;
+  screen.getByText(title).closest("tr") as HTMLElement;
+/** The names in the list, in the order they are drawn. */
+const titles = () =>
+  screen
+    .getAllByRole("rowheader")
+    .map((th) => th.querySelector("a")?.textContent);
+const show = (view: "Open" | "Joined" | "Over") =>
+  userEvent.click(screen.getByRole("radio", { name: view }));
+const menuOf = async (title: string): Promise<(string | null)[]> => {
+  await userEvent.click(
+    screen.getByRole("button", { name: `Actions for ${title}` }),
+  );
+  return screen.getAllByRole("menuitem").map((item) => item.textContent);
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -94,41 +138,37 @@ describe("the list", () => {
 
     await screen.findByText("October steps");
     const open = rowOf("October steps");
-    /* What it measures, how long it runs and who it is for, as chips; and where
-       it stands in words. */
-    expect(within(open).getByText("Steps")).toBeInTheDocument();
-    expect(within(open).getByText("14 days")).toBeInTheDocument();
-    expect(within(open).getByText("Individual")).toBeInTheDocument();
-    expect(within(open).getByText("Ends in 11 days")).toBeInTheDocument();
+    expect(
+      within(open).getByText("Steps, individual, 19 Oct to 1 Nov"),
+    ).toBeInTheDocument();
+    expect(within(open).getAllByText("Ends in 11 days").length).toBeGreaterThan(
+      0,
+    );
     expect(within(open).queryByText("Joined")).not.toBeInTheDocument();
 
     const joined = rowOf("Water week");
     expect(within(joined).getByText("Joined")).toBeInTheDocument();
-    expect(within(joined).getByText("Water")).toBeInTheDocument();
+    expect(within(joined).getByText(/^Water, individual/)).toBeInTheDocument();
 
-    expect(rowOf("Cancelled one")).toHaveTextContent("Cancelled");
     /* No row carries a number of people. */
     expect(
       screen.queryByText(/taking part|participants|joined this/i),
     ).not.toBeInTheDocument();
   });
 
-  it("lists what is running first, then what is coming, and what is over last", async () => {
+  it("opens on what can be joined, yours first, and keeps what is over apart", async () => {
     render(<ChallengesScreen />);
     await screen.findByText("October steps");
 
-    const order = screen
-      .getAllByRole("heading", { level: 3 })
-      .map((heading) => heading.textContent);
-    expect(order).toEqual([
-      "Water week",
-      "October steps",
-      "September steps",
-      "Cancelled one",
-    ]);
+    expect(screen.getByRole("radio", { name: "Open" })).toBeChecked();
+    expect(titles()).toEqual(["Water week", "October steps"]);
+
+    await show("Over");
+    expect(titles()).toEqual(["September steps", "Cancelled one"]);
+    expect(rowOf("Cancelled one")).toHaveTextContent("Cancelled");
   });
 
-  it("offers Join on an open challenge you are not in, Board on one you are, and neither on one that ended", async () => {
+  it("offers Join on an open challenge you are not in, and on no other", async () => {
     render(<ChallengesScreen />);
     await screen.findByText("October steps");
 
@@ -137,54 +177,51 @@ describe("the list", () => {
         name: "Join October steps",
       }),
     ).toBeInTheDocument();
-    /* The board is on the challenge's own page, so Board is a link. */
     expect(
-      within(rowOf("Water week")).getByRole("link", {
-        name: "Board for Water week",
-      }),
-    ).toHaveAttribute("href", "/wellness/challenges/c3");
-    expect(
-      within(rowOf("September steps")).queryByRole("button"),
+      within(rowOf("Water week")).queryByRole("button", { name: /^Join/ }),
     ).not.toBeInTheDocument();
+
+    await show("Over");
     expect(
-      within(rowOf("September steps")).queryByRole("link", { name: /^Board/ }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(rowOf("Cancelled one")).queryByRole("button"),
+      screen.queryByRole("button", { name: /^Join/ }),
     ).not.toBeInTheDocument();
   });
 
-  it("filters with pills, says how many are in each, and one is always chosen", async () => {
+  it("opens the challenge from its name or anywhere on the row, and not from Join", async () => {
     render(<ChallengesScreen />);
-    await screen.findByText("October steps");
+    await screen.findByText("Water week");
 
-    expect(screen.getByRole("radio", { name: /^All/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /^Joined/ })).toHaveTextContent(
-      "1",
+    expect(screen.getByRole("link", { name: "Water week" })).toHaveAttribute(
+      "href",
+      "/wellness/challenges/c3",
     );
-    await userEvent.click(screen.getByRole("radio", { name: /^Cancelled/ }));
+    await userEvent.click(
+      within(rowOf("Water week")).getByText(/^Water, individual/),
+    );
+    expect(push).toHaveBeenCalledWith("/wellness/challenges/c3");
 
-    expect(screen.getByText("Cancelled one")).toBeInTheDocument();
-    expect(screen.queryByText("October steps")).not.toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /^Cancelled/ })).toBeChecked();
+    push.mockClear();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Join October steps" }),
+    );
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("filters to the ones you joined, which is all it knows about you", async () => {
     render(<ChallengesScreen />);
     await screen.findByText("October steps");
 
-    await userEvent.click(screen.getByRole("radio", { name: /^Joined/ }));
-
-    expect(screen.getByText("Water week")).toBeInTheDocument();
-    expect(screen.queryByText("October steps")).not.toBeInTheDocument();
+    await show("Joined");
+    expect(titles()).toEqual(["Water week"]);
   });
 
   it("has no popular or recommended filter: both would need a count of other people", async () => {
     render(<ChallengesScreen />);
     await screen.findByText("October steps");
 
-    expect(screen.queryByRole("radio", { name: /popular/i })).toBeNull();
-    expect(screen.queryByRole("radio", { name: /recommend/i })).toBeNull();
+    expect(
+      screen.getAllByRole("radio").map((radio) => radio.textContent),
+    ).toEqual(["Open", "Joined", "Over"]);
   });
 
   it("says nothing matches rather than that there are none", async () => {
@@ -192,9 +229,8 @@ describe("the list", () => {
     render(<ChallengesScreen />);
     await screen.findByText("October steps");
 
-    await userEvent.click(screen.getByRole("radio", { name: /^Ended/ }));
-
-    expect(screen.getByText("No challenge matches")).toBeInTheDocument();
+    await show("Over");
+    expect(screen.getByText("None have finished yet")).toBeInTheDocument();
     expect(screen.queryByText("No challenges yet")).not.toBeInTheDocument();
   });
 
@@ -235,21 +271,63 @@ describe("joining", () => {
       CONSENT_VERSION,
       undefined,
     );
+    /* It says so itself, with who sees what, and leads to the board. */
+    expect(await screen.findByText("You have joined")).toBeInTheDocument();
+    expect(
+      screen.getByText(/can see your name and your total on the board/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See the board" })).toHaveAttribute(
+      "href",
+      "/wellness/challenges/c1",
+    );
   });
 
-  it("will not let somebody join before they have turned tracking on, and says where to", async () => {
+  it("asks for tracking first, as its own agreement, and only then to join", async () => {
     api.consents.mockResolvedValue(consents(false));
+    api.grantConsent.mockResolvedValue(consents(true));
+    api.settings.mockResolvedValue(settings());
     await openJoin();
 
+    /* The whole of the tracking statement, with the floor, and no way to join
+       yet: they are two agreements and never one press for both. */
+    expect(await screen.findByText("Step 1 of 2")).toBeInTheDocument();
     expect(
-      await screen.findByText(/Turn on tracking first/),
+      await screen.findByText(/Nobody at your company can see these entries/),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Go to Overview" }),
-    ).toHaveAttribute("href", "/wellness");
+      screen.getByText(/totals only once at least 3 people take part/),
+    ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Join challenge" }),
-    ).toBeDisabled();
+      screen.queryByRole("button", { name: "Join challenge" }),
+    ).not.toBeInTheDocument();
+
+    api.consents.mockResolvedValue(consents(true));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Turn on tracking" }),
+    );
+
+    expect(api.grantConsent).toHaveBeenCalledWith(
+      "SELF_TRACKING",
+      CONSENT_VERSION,
+    );
+    expect(await screen.findByText("Step 2 of 2")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Everybody who joins this challenge sees your name/),
+    ).toBeInTheDocument();
+    expect(api.joinChallenge).not.toHaveBeenCalled();
+  });
+
+  it("can be left at the first step, and then nothing was agreed to", async () => {
+    api.consents.mockResolvedValue(consents(false));
+    api.settings.mockResolvedValue(settings());
+    await openJoin();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Cancel" }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(api.grantConsent).not.toHaveBeenCalled();
+    expect(api.joinChallenge).not.toHaveBeenCalled();
   });
 
   it("asks for the wording again when it has changed under them", async () => {
@@ -310,7 +388,9 @@ describe("joining", () => {
       const join = await screen.findByRole("button", {
         name: "Join challenge",
       });
-      expect(join).toBeDisabled();
+      await userEvent.click(join);
+      expect(screen.getByText("Choose your team.")).toBeInTheDocument();
+      expect(api.joinChallenge).not.toHaveBeenCalled();
 
       await userEvent.selectOptions(
         screen.getByLabelText(/The team you compete for/),
@@ -336,8 +416,8 @@ describe("joining", () => {
         await screen.findByText(/You are not on a team/),
       ).toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: "Join challenge" }),
-      ).toBeDisabled();
+        screen.queryByRole("button", { name: "Join challenge" }),
+      ).not.toBeInTheDocument();
     });
   });
 });
@@ -371,12 +451,9 @@ describe("a challenge's page", () => {
     render(<ChallengeScreen id="c3" />);
 
     expect(await screen.findByText("Sip.")).toBeInTheDocument();
-    expect(screen.getByText("Measures")).toBeInTheDocument();
-    expect(screen.getByText("Water")).toBeInTheDocument();
-    expect(screen.getByText("Duration")).toBeInTheDocument();
-    expect(screen.getByText("14 days")).toBeInTheDocument();
-    expect(screen.getByText("Mode")).toBeInTheDocument();
-    expect(screen.getByText("Individual")).toBeInTheDocument();
+    expect(screen.getByText("Water, individual")).toBeInTheDocument();
+    expect(screen.getByText("19 Oct to 1 Nov")).toBeInTheDocument();
+    expect(screen.getByText("Ends in 11 days")).toBeInTheDocument();
   });
 
   it("never asks for the board of a challenge you have not joined", async () => {
@@ -479,8 +556,9 @@ describe("the board", () => {
     expect(
       screen.getByRole("group", { name: "Your place: joint 4th, 600 ml" }),
     ).toBeInTheDocument();
-    /* Two rows, and your pinned place. */
-    expect(screen.getAllByText(/shared place/)).toHaveLength(3);
+    /* Two rows, and your own place over them. */
+    expect(screen.getAllByText("Joint 4th")).toHaveLength(2);
+    expect(screen.getByText("shared place")).toBeInTheDocument();
   });
 
   it("draws the empty places on the podium as open seats, kindly, when fewer than three joined", async () => {
@@ -501,6 +579,36 @@ describe("the board", () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText("Room for you")).toHaveLength(2);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("ranks nobody while nobody has logged: it lists who is in", async () => {
+    api.challenge.mockResolvedValue(
+      detail({ ...MINE, status: "UPCOMING", startsOn: "2026-10-26" }),
+    );
+    api.board.mockResolvedValue(
+      individualBoard({
+        status: "UPCOMING",
+        entries: [
+          { rank: 1, name: "Ada Obi", total: 0, mine: false },
+          { rank: 1, name: "Me Myself", total: 0, mine: true },
+          { rank: 1, name: "Tunde Bello", total: 0, mine: false },
+        ],
+        me: { rank: 1, total: 0 },
+      }),
+    );
+    render(<ChallengeScreen id="c3" />);
+
+    const list = await screen.findByRole("list", {
+      name: "People taking part",
+    });
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Ada Obi", "Me Myself, you", "Tunde Bello"]);
+    expect(screen.getByText("It counts from 26 Oct.")).toBeInTheDocument();
+    expect(screen.queryByText(/1st/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Top three" })).toBeNull();
   });
 
   it("says no points: a board ranks the challenge's own measure and nothing else", async () => {
@@ -547,11 +655,15 @@ describe("the board", () => {
     expect(
       await screen.findByText("Results appear once 3 people have joined."),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Your team").length).toBeGreaterThan(0);
+    expect(screen.getByText("Squad").closest("li")).toHaveTextContent(
+      "Squad, your team",
+    );
     expect(
       screen.getByText(/1st: Platform, average 2,000 ml/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Your total, 1,200 ml/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: "Your total, 1,200 ml" }),
+    ).toBeInTheDocument();
   });
 
   it("is kind when no team is on the board yet, and says why", async () => {
@@ -602,11 +714,7 @@ describe("leaving", () => {
     render(<ChallengesScreen />);
     await screen.findByText("Water week");
 
-    await userEvent.click(
-      within(rowOf("Water week")).getByRole("button", {
-        name: "Actions for Water week",
-      }),
-    );
+    expect(await menuOf("Water week")).toEqual(["Leave challenge"]);
     await userEvent.click(
       screen.getByRole("menuitem", { name: "Leave challenge" }),
     );
@@ -617,6 +725,15 @@ describe("leaving", () => {
     expect(api.leaveChallenge).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Leave" }));
     expect(api.leaveChallenge).toHaveBeenCalledWith("c3");
+  });
+
+  it("is offered on the challenge's own page too, for as long as you are on its board", async () => {
+    api.challenge.mockResolvedValue(detail({ ...MINE, status: "ENDED" }));
+    api.board.mockResolvedValue(individualBoard({ status: "ENDED" }));
+    render(<ChallengeScreen id="c3" />);
+    await screen.findByText("3 taking part");
+
+    expect(await menuOf("Water week")).toEqual(["Leave challenge"]);
   });
 });
 
@@ -636,7 +753,7 @@ describe("running them", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("gives an administrator results, edit and cancel in the row menu", async () => {
+  it("gives an administrator edit and cancel in the row menu", async () => {
     held = new Set<PermissionKey>(["MANAGE_SETTINGS"]);
     render(<ChallengesScreen />);
     await screen.findByText("October steps");
@@ -644,29 +761,21 @@ describe("running them", () => {
     expect(
       screen.getByRole("button", { name: /New challenge/ }),
     ).toBeInTheDocument();
-    await userEvent.click(
-      within(rowOf("October steps")).getByRole("button", {
-        name: "Actions for October steps",
-      }),
-    );
-    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual(
-      ["Results", "Edit", "Cancel challenge"],
-    );
+    expect(await menuOf("October steps")).toEqual(["Edit", "Cancel challenge"]);
   });
 
   it("does not offer to edit or cancel one that is already cancelled", async () => {
     held = new Set<PermissionKey>(["MANAGE_SETTINGS"]);
     render(<ChallengesScreen />);
-    await screen.findByText("Cancelled one");
+    await screen.findByText("October steps");
+    await show("Over");
 
-    await userEvent.click(
-      within(rowOf("Cancelled one")).getByRole("button", {
-        name: "Actions for Cancelled one",
-      }),
-    );
-    expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual(
-      ["Results"],
-    );
+    expect(
+      screen.getByRole("button", { name: "Actions for September steps" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Actions for Cancelled one" }),
+    ).not.toBeInTheDocument();
   });
 
   it("cancels only after saying that it cannot be undone", async () => {
@@ -679,11 +788,7 @@ describe("running them", () => {
     render(<ChallengesScreen />);
     await screen.findByText("October steps");
 
-    await userEvent.click(
-      within(rowOf("October steps")).getByRole("button", {
-        name: "Actions for October steps",
-      }),
-    );
+    await menuOf("October steps");
     await userEvent.click(
       screen.getByRole("menuitem", { name: "Cancel challenge" }),
     );
@@ -761,16 +866,29 @@ describe("running them", () => {
 describe("results", () => {
   const openResults = async () => {
     held = new Set<PermissionKey>(["MANAGE_SETTINGS"]);
-    render(<ChallengesScreen />);
-    await screen.findByText("October steps");
-    await userEvent.click(
-      within(rowOf("October steps")).getByRole("button", {
-        name: "Actions for October steps",
-      }),
-    );
-    await userEvent.click(screen.getByRole("menuitem", { name: "Results" }));
-    return screen.findByRole("dialog");
+    render(<ChallengeScreen id="c1" />);
+    const heading = await screen.findByRole("heading", { name: "Results" });
+    return heading.closest("section") as HTMLElement;
   };
+
+  it("is not there for anybody else, and the API is not asked", async () => {
+    render(<ChallengeScreen id="c1" />);
+    await screen.findByText("The board is for people taking part");
+
+    expect(
+      screen.queryByRole("heading", { name: "Results" }),
+    ).not.toBeInTheDocument();
+    expect(api.results).not.toHaveBeenCalled();
+  });
+
+  it("does not open the board to an administrator who has not joined", async () => {
+    api.results.mockImplementation(() => new Promise(() => {}));
+    await openResults();
+    expect(api.board).not.toHaveBeenCalled();
+    expect(
+      screen.getByText("The board is for people taking part"),
+    ).toBeInTheDocument();
+  });
 
   const header = {
     id: "c1",
@@ -799,14 +917,14 @@ describe("results", () => {
         note: "Totals are released 7 days after the challenge ends.",
       },
     });
-    const dialog = await openResults();
+    const results = await openResults();
 
-    expect(await within(dialog).findByText("Held back")).toBeInTheDocument();
+    expect(await within(results).findByText("Held back")).toBeInTheDocument();
     expect(
-      within(dialog).getByText("Results appear once 3 people have joined."),
+      within(results).getByText("Results appear once 3 people have joined."),
     ).toBeInTheDocument();
-    expect(within(dialog).getAllByText("Not yet").length).toBeGreaterThan(0);
-    expect(within(dialog).queryByText(/\d steps/)).not.toBeInTheDocument();
+    expect(within(results).getAllByText("Not yet").length).toBeGreaterThan(0);
+    expect(within(results).queryByText(/\d steps/)).not.toBeInTheDocument();
   });
 
   it("shows the total and average once they are released, and no person", async () => {
@@ -822,12 +940,12 @@ describe("results", () => {
         note: null,
       },
     });
-    const dialog = await openResults();
+    const results = await openResults();
 
-    expect(await within(dialog).findByText("7")).toBeInTheDocument();
-    expect(within(dialog).getByText("91,000 steps")).toBeInTheDocument();
-    expect(within(dialog).getByText("13,000 steps")).toBeInTheDocument();
-    expect(within(dialog).queryByRole("table")).not.toBeInTheDocument();
+    expect(await within(results).findByText("7")).toBeInTheDocument();
+    expect(within(results).getByText("91,000 steps")).toBeInTheDocument();
+    expect(within(results).getByText("13,000 steps")).toBeInTheDocument();
+    expect(within(results).queryByRole("table")).not.toBeInTheDocument();
   });
 
   it("says a released total was held back when too few logged anything", async () => {
@@ -843,11 +961,11 @@ describe("results", () => {
         note: "Totals appear once at least 3 people have logged something.",
       },
     });
-    const dialog = await openResults();
+    const results = await openResults();
 
-    expect((await within(dialog).findAllByText("Held back")).length).toBe(2);
+    expect((await within(results).findAllByText("Held back")).length).toBe(2);
     expect(
-      within(dialog).getByText(/at least 3 people have logged something/),
+      within(results).getByText(/at least 3 people have logged something/),
     ).toBeInTheDocument();
   });
 
@@ -879,13 +997,13 @@ describe("results", () => {
         ],
       },
     });
-    const dialog = await openResults();
+    const results = await openResults();
 
-    expect(await within(dialog).findByText("Platform")).toBeInTheDocument();
-    expect(within(dialog).getByText("40,000 steps")).toBeInTheDocument();
-    expect(within(dialog).getAllByText("Held back")).toHaveLength(2);
+    expect(await within(results).findByText("Platform")).toBeInTheDocument();
+    expect(within(results).getByText("40,000 steps")).toBeInTheDocument();
+    expect(within(results).getAllByText("Held back")).toHaveLength(2);
     /* Two teams of 4 and 3 would sum to a participant count; there is none. */
-    expect(within(dialog).queryByText("7")).not.toBeInTheDocument();
+    expect(within(results).queryByText("7")).not.toBeInTheDocument();
   });
 
   it("shows the API's refusal if somebody without the right opens it", async () => {
@@ -896,10 +1014,10 @@ describe("results", () => {
         "Only an administrator can see a challenge's results.",
       ),
     );
-    const dialog = await openResults();
+    const results = await openResults();
 
     expect(
-      await within(dialog).findByText(/Only an administrator can see/),
+      await within(results).findByText(/Only an administrator can see/),
     ).toBeInTheDocument();
   });
 });

@@ -24,31 +24,34 @@ export const ATTENDANCE_IMPORT_SURFACE: ImportSurface = {
   home: { href: "/people/attendance", label: "See the timesheet" },
   prerequisites: {
     people: {
-      title: "Some staff numbers match nobody",
-      consequence:
-        "will be skipped. If these are your terminal's own user numbers, they have to be mapped to people first: a staff number is the only id this import can match on.",
-      action: { href: "/people", label: "Check your staff list" },
+      one: "staff number matches nobody",
+      many: "staff numbers match nobody",
+      otherwise:
+        "If these are your terminal's own user numbers, type the staff number each one belongs to.",
+      action: { href: "/people", label: "Open Employees" },
     },
     workLocations: {
-      title: "Some offices do not exist yet",
-      consequence:
-        "will be skipped. An office is never created from a spreadsheet, because it carries the geofence that decides whether a clock-in is accepted.",
-      action: { href: "/settings/locations", label: "Add the offices" },
+      one: "office is not set up yet",
+      many: "offices are not set up yet",
+      otherwise:
+        "An office is added in Settings, because its map area decides which clock-ins are accepted.",
+      action: { href: "/settings/locations", label: "Open Offices" },
     },
   },
+  sameForMany: ["location", "date"],
   refusalWithoutApi: DEMO_ENABLED
     ? "This is demo mode. The file has been read and checked as far as a browser can, and that is where it stops: payroll prorates a salary against these days, so writing a month of attendance into this browser would put figures behind a payslip that no payroll run will ever see."
     : "",
   linkedStats: [
     {
       key: "corrected",
-      label: "Days corrected",
-      hint: "already on file, and changed rather than added",
+      one: "day already on file changed",
+      many: "days already on file changed",
     },
     {
       key: "openShifts",
-      label: "Open shifts",
-      hint: "added with a clock-in and no clock-out",
+      one: "day has no clock-out",
+      many: "days have no clock-out",
     },
   ],
 };

@@ -223,6 +223,8 @@ export type PayrollRun = {
   sequence?: number;
   /** People with a payslip. Not the headcount — see `excludedCount`. */
   employeeCount: number;
+  /** How many of them are paid something. Absent from an older API. */
+  paidCount?: number;
   /**
    * People in the period deliberately left off it, with a reason recorded.
    *
@@ -268,6 +270,8 @@ export type PayslipLine = {
   kind: PayslipLineKind;
   label: string;
   amountKobo: number;
+  /** What was due, when pay ran out before all of it. `amountKobo` is what was taken. */
+  dueAmountKobo?: number;
   taxable: boolean;
 };
 
@@ -315,6 +319,23 @@ export type Payslip = {
   employeeId: string;
   employeeNo: string;
   name: string;
+  /** Sent with one payslip and with a run's list. Absent means not sent. */
+  jobTitle?: string | null;
+  department?: string | null;
+  /**
+   * The account this payslip was paid to, from the payment itself. Null until it
+   * has been paid; the staff record then says where it is going.
+   */
+  paidTo?: { bankName: string | null; accountNumber: string | null } | null;
+  /**
+   * The person and the company as they were when the payslip was approved. What a payslip prints:
+   * a new job title or a new address afterwards does not rewrite one already given out. Null
+   * before approval and on a payslip older than this.
+   */
+  issuedAs?: {
+    taxState: string | null;
+    company: { name: string; rcNumber: string | null; address: string };
+  } | null;
   grossKobo: number;
   basicKobo: number;
   housingKobo: number;
@@ -423,6 +444,8 @@ export type Payslip = {
   otherDeductionsKobo: number;
   netKobo: number;
   unpaidDays: number;
+  /** "Not employed 14–30 Nov" for a joiner or a leaver, else null. */
+  notEmployed?: string | null;
   proratedDeductionKobo: number;
   /**
    * Days worked, when somebody entered them by hand so this person is paid by
@@ -508,6 +531,23 @@ export type OvertimeOverrideChange = {
   setAt: string;
   run: PreparedRun;
 };
+
+/** What somebody's month is made of, so a number of days can be priced as it is typed. */
+export type DayRate = {
+  workingDays: number;
+  /** The amounts that shrink with the days: the contract, then each monthly allowance. */
+  partsKobo: number[];
+  /** Paid whatever the days: a bonus, overtime. */
+  besidesKobo: number;
+};
+
+/** Gross pay for that many days, rounded part by part as the payslip rounds it. */
+export const grossForDays = (rate: DayRate, days: number): number =>
+  rate.partsKobo.reduce(
+    (total, part) =>
+      total + Math.round((part * days) / Math.max(1, rate.workingDays)),
+    rate.besidesKobo,
+  );
 
 export type DaysWorkedChange = {
   employeeId: string;
@@ -794,6 +834,8 @@ export type PayrollRunDetail = PayrollRun & {
   approval?: RunApproval | null;
   preparedByName?: string | null;
   approvedByName?: string | null;
+  /** Whose records moved after the figures were worked out. Null when nobody's did. */
+  changedSince?: { count: number; names: string[] } | null;
   payslips: Payslip[];
   exceptions: RunException[];
   exclusions: RunExclusion[];
@@ -1185,6 +1227,7 @@ type ApiRun = {
   label: string | null;
   sequence?: number;
   employeeCount: number;
+  paidCount?: number;
   excludedCount: number;
   totalGross: Decimalish;
   totalNet: Decimalish;
@@ -1207,7 +1250,15 @@ type ApiPayslip = {
   id: string;
   employeeId: string;
   loans?: PayslipLoan[];
-  employee: { employeeNo: string; firstName: string; lastName: string };
+  paidTo?: Payslip["paidTo"];
+  issuedAs?: Payslip["issuedAs"];
+  employee: {
+    employeeNo: string;
+    firstName: string;
+    lastName: string;
+    jobTitle?: string | null;
+    department?: { name: string } | null;
+  };
   gross: Decimalish;
   basic: Decimalish;
   housing: Decimalish;
@@ -1245,6 +1296,7 @@ type ApiPayslip = {
   otherDeductions: Decimalish;
   net: Decimalish;
   unpaidDays: number;
+  notEmployed?: string | null;
   proratedDeduction: Decimalish;
   /** Optional on the wire: an older API answers without them. */
   daysWorked?: number | null;
@@ -1257,11 +1309,13 @@ type ApiPayslip = {
     kind: PayslipLineKind;
     label: string;
     amount: Decimalish;
+    dueAmount?: Decimalish | null;
     taxable: boolean;
   }[];
 };
 
 type ApiRunDetail = ApiRun & {
+  changedSince?: { count: number; names: string[] } | null;
   payslips: ApiPayslip[];
   exceptions: {
     id: string;
@@ -1411,6 +1465,7 @@ function toRun(row: ApiRun): PayrollRun {
     label: row.label,
     sequence: row.sequence ?? 1,
     employeeCount: row.employeeCount,
+    ...(row.paidCount === undefined ? {} : { paidCount: row.paidCount }),
     excludedCount: row.excludedCount,
     grossKobo,
     netKobo: koboFromDecimal(row.totalNet),
@@ -1442,6 +1497,10 @@ function toPayslip(row: ApiPayslip): Payslip {
     employeeId: row.employeeId,
     employeeNo: row.employee.employeeNo,
     name: `${row.employee.firstName} ${row.employee.lastName}`,
+    jobTitle: row.employee.jobTitle ?? null,
+    department: row.employee.department?.name ?? null,
+    ...(row.paidTo ? { paidTo: row.paidTo } : {}),
+    ...(row.issuedAs ? { issuedAs: row.issuedAs } : {}),
     grossKobo: koboFromDecimal(row.gross),
     basicKobo: koboFromDecimal(row.basic),
     housingKobo: koboFromDecimal(row.housing),
@@ -1474,6 +1533,7 @@ function toPayslip(row: ApiPayslip): Payslip {
     otherDeductionsKobo: koboFromDecimal(row.otherDeductions),
     netKobo: koboFromDecimal(row.net),
     unpaidDays: row.unpaidDays,
+    notEmployed: row.notEmployed ?? null,
     proratedDeductionKobo: koboFromDecimal(row.proratedDeduction),
     daysWorked: row.daysWorked ?? null,
     workingDays: row.workingDays ?? null,
@@ -1485,6 +1545,9 @@ function toPayslip(row: ApiPayslip): Payslip {
       kind: line.kind,
       label: line.label,
       amountKobo: koboFromDecimal(line.amount),
+      ...(line.dueAmount != null
+        ? { dueAmountKobo: koboFromDecimal(line.dueAmount) }
+        : {}),
       taxable: line.taxable,
     })),
   };
@@ -1613,6 +1676,7 @@ export const payrollApi = {
       ...(row.approval !== undefined ? { approval: row.approval } : {}),
       preparedByName: row.preparedByName ?? null,
       approvedByName: row.approvedByName ?? null,
+      changedSince: row.changedSince ?? null,
     };
   },
 
@@ -1685,13 +1749,23 @@ export const payrollApi = {
      * mean somebody adding a bonus silently overwrites a settlement.
      */
     offCycle?: boolean;
+    /** With `offCycle`: who it is for. Nobody else is on it. */
+    employeeIds?: string[];
     /** Work on a specific run in the month. 1 is the regular payroll. */
     runSequence?: number;
   }) => request<PreparedRun>("/payroll/runs", { method: "POST", body }),
 
-  /** The one-way door. Freezes the settings and settles loans and claims. */
-  approve: (id: string) =>
-    request<ApprovedRun>(`/payroll/runs/${id}/approve`, { method: "POST" }),
+  /**
+   * The one-way door. Freezes the settings and settles loans and claims.
+   *
+   * `netKobo` is the figure on the button. If the payroll moved since it was read, in another
+   * tab or by somebody else, the API refuses rather than approving a figure nobody saw.
+   */
+  approve: (id: string, seen: { netKobo?: number } = {}) =>
+    request<ApprovedRun>(`/payroll/runs/${id}/approve`, {
+      method: "POST",
+      body: seen,
+    }),
 
   cancel: (id: string) =>
     request<{ id: string }>(`/payroll/runs/${id}/cancel`, { method: "POST" }),
@@ -1902,6 +1976,12 @@ export const payrollApi = {
     request<DaysWorkedChange>(`/payroll/runs/${id}/days-worked`, {
       method: "POST",
       body,
+    }),
+
+  /** What their month is made of on this payroll, before any day is typed. */
+  dayRate: (id: string, employeeId: string, signal?: AbortSignal) =>
+    request<DayRate>(`/payroll/runs/${id}/days-worked/${employeeId}`, {
+      ...(signal ? { signal } : {}),
     }),
 
   /** Takes the typed days off, so the person is paid the whole month again. */
@@ -2162,8 +2242,13 @@ export function headcountLabel(run: {
  * should be allowed to be rewritten. The totals panel's badge already says
  * "43 of 47, 4 excluded", so no sentence repeats it.
  */
-export function paidPeopleLabel(run: { employeeCount: number }): string {
-  return `${String(run.employeeCount)} ${run.employeeCount === 1 ? "person" : "people"}`;
+export function paidPeopleLabel(run: {
+  employeeCount: number;
+  paidCount?: number;
+}): string {
+  /* Somebody whose pay all went to deductions has a payslip and is not paid. */
+  const paid = run.paidCount || run.employeeCount;
+  return `${String(paid)} ${paid === 1 ? "person" : "people"}`;
 }
 
 /**

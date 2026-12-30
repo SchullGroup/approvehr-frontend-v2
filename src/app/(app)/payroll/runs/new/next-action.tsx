@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, ButtonLink } from "@/components/ui";
-import { formatKobo, type RunApproval } from "@/lib/api/payroll";
+import type { RunApproval } from "@/lib/api/payroll";
 import type { RunStage } from "@/lib/payroll/run-stage";
 
 /** What the toast says once the server has told the approvers. */
@@ -28,17 +28,19 @@ function remindLabel(approval?: RunApproval | null): string {
   return first ? `Remind ${first}` : "Remind them";
 }
 
+export const sortOutLabel = (people: number): string =>
+  `Sort out ${String(people)} ${people === 1 ? "person" : "people"}`;
+
 /**
  * The one button for whoever is looking at an open payroll.
  *
- * Fix, send, remind or approve: never two of them, and never an Approve the
+ * Sort out, send, remind or approve: never two of them, and never an Approve the
  * API would refuse. `runStage` decides which; this only draws it.
  */
 export function NextAction({
   stage,
   approval,
-  netKobo,
-  blockers,
+  people,
   canPrepare,
   canSend,
   busy,
@@ -49,8 +51,8 @@ export function NextAction({
 }: {
   stage: RunStage;
   approval?: RunApproval | null | undefined;
-  netKobo: number;
-  blockers: number;
+  /** How many people have something missing that holds it up. */
+  people: number;
   canPrepare: boolean;
   /** There is an API to send it through. */
   canSend: boolean;
@@ -64,7 +66,7 @@ export function NextAction({
   if (stage === "fix") {
     return canPrepare ? (
       <Button variant="accent" onClick={onFix}>
-        {blockers === 1 ? "Fix 1 thing" : `Fix ${String(blockers)} things`}
+        {people === 0 ? "Check the figures" : sortOutLabel(people)}
       </Button>
     ) : null;
   }
@@ -77,7 +79,7 @@ export function NextAction({
         disabled={disabled || busy !== null}
         onClick={onApprove}
       >
-        Approve {formatKobo(netKobo)}
+        Approve payroll
       </Button>
     );
   }

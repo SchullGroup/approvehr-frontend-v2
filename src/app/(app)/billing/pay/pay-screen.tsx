@@ -1,19 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, CheckCircle2, Copy, CreditCard } from "lucide-react";
+import { Check, Copy, CreditCard } from "lucide-react";
 import {
   Button,
   ButtonLink,
-  Callout,
-  Card,
-  DescriptionList,
   EmptyState,
-  RadioCard,
   SegmentedControl,
+  SkeletonText,
+  SuccessMoment,
   formatMoney,
   useToast,
 } from "@/components/ui";
+import { Fact, Facts, StatusLine } from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { usePermissions } from "@/lib/permissions";
 import { refreshSession, useOrgTimezone } from "@/lib/store/session";
@@ -291,28 +290,24 @@ export function PayScreen({
   let body: React.ReactNode;
   if (!canPay) {
     body = (
-      <Card>
-        <EmptyState
-          plain
-          icon={<CreditCard aria-hidden="true" />}
-          title="Ask your administrator to subscribe."
-        />
-      </Card>
+      <EmptyState
+        plain
+        icon={<CreditCard aria-hidden="true" />}
+        title="Ask your administrator to subscribe."
+      />
     );
   } else if (notSetUp) {
     body = (
-      <Card>
-        <EmptyState
-          plain
-          icon={<CreditCard aria-hidden="true" />}
-          title="Online payment isn't available yet, contact support to subscribe."
-          action={
-            <Button variant="secondary" onClick={() => setNotSetUp(false)}>
-              Back to plans
-            </Button>
-          }
-        />
-      </Card>
+      <EmptyState
+        plain
+        icon={<CreditCard aria-hidden="true" />}
+        title="Online payment isn't available yet, contact support to subscribe."
+        action={
+          <Button variant="outline" onClick={() => setNotSetUp(false)}>
+            Back to plans
+          </Button>
+        }
+      />
     );
   } else if (effectiveStep === "done" && billing) {
     body = <DoneStep billing={billing} timeZone={timeZone} />;
@@ -376,56 +371,76 @@ function ChooseStep({
   checkoutError: string | null;
 }) {
   /* Nothing to configure without a price list, so a failed or still-loading
-     `plans` gets its own, smaller screen rather than a Length picker and a
+     `plans` gets its own, smaller screen rather than a length picker and a
      Continue button with nothing to act on. A successful `plans` with a
      `loadError` (the open-order check failed, independently — see
      `Promise.allSettled` in `PayScreen`) still shows the ordinary form, with
-     the error inline rather than blocking it. */
+     the error said quietly above it. */
   if (!plans) {
-    return (
-      <div className="flex max-w-2xl flex-col gap-4">
-        {loadError ? (
-          <>
-            <Callout tone="danger">{loadError}</Callout>
-            <div>
-              <Button variant="secondary" size="sm" onClick={onRetry}>
-                Try again
-              </Button>
-            </div>
-          </>
-        ) : (
-          <p className="text-body-sm text-muted">Loading plans…</p>
-        )}
+    return loadError ? (
+      <div className="flex flex-col items-start gap-4">
+        <p role="alert" className="text-ink">
+          {loadError}
+        </p>
+        <Button variant="outline" onClick={onRetry}>
+          Try again
+        </Button>
+      </div>
+    ) : (
+      <div className="max-w-2xl" role="status" aria-label="Loading plans…">
+        <SkeletonText lines={6} />
       </div>
     );
   }
 
   const selectedPlan = plans.find((p) => p.id === selectedPlanId) ?? null;
+  const length = `${String(months)} month${months === 1 ? "" : "s"}`;
 
   return (
-    <div className="flex max-w-2xl flex-col gap-6">
-      {loadError && <Callout tone="danger">{loadError}</Callout>}
+    <div className="flex max-w-2xl flex-col gap-10">
+      {loadError && (
+        <p role="alert" className="text-body-sm text-ink">
+          {loadError}
+        </p>
+      )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {plans.map((plan) => (
-          <RadioCard
-            key={plan.id}
-            name="plan"
-            value={plan.id}
-            checked={plan.id === selectedPlanId}
-            onChange={() => onSelectPlan(plan.id)}
-            label={plan.name}
-            description={`${formatMoney(nairaOf(plan.priceKobo))} / month · ${plan.modules
-              .map((m) => MODULE_LABEL[m] ?? m)
-              .join(", ")}`}
-          />
-        ))}
-      </div>
+      <fieldset>
+        <legend className="font-semibold text-ink">Choose a plan</legend>
+        <div className="mt-3 divide-y divide-line border-y border-line">
+          {plans.map((plan) => (
+            <label
+              key={plan.id}
+              className="group flex cursor-pointer items-start gap-3.5 py-4"
+            >
+              <input
+                type="radio"
+                name="plan"
+                value={plan.id}
+                checked={plan.id === selectedPlanId}
+                onChange={() => onSelectPlan(plan.id)}
+                className="mt-1 size-4 shrink-0 accent-accent"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium text-ink">{plan.name}</span>
+                <span className="mt-0.5 block text-body-sm text-muted">
+                  {plan.modules.map((m) => MODULE_LABEL[m] ?? m).join(", ")}
+                </span>
+              </span>
+              <span className="tabular shrink-0 text-right font-medium text-ink">
+                {formatMoney(nairaOf(plan.priceKobo))}
+                <span className="block text-body-sm font-normal text-muted">
+                  a month
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
 
       <div>
-        <p className="mb-2 text-body-sm font-medium text-ink">Length</p>
+        <p className="mb-3 font-semibold text-ink">For how long</p>
         <SegmentedControl
-          label="Length"
+          label="For how long"
           value={String(months)}
           onChange={(value) =>
             onSelectMonths(Number(value) as (typeof CHECKOUT_MONTHS)[number])
@@ -437,25 +452,34 @@ function ChooseStep({
         />
       </div>
 
-      {selectedPlan && (
-        <p className="text-body-sm text-ink">
-          {`${formatMoney(nairaOf(selectedPlan.priceKobo))} × ${months} month${
-            months === 1 ? "" : "s"
-          } = ${formatMoney(nairaOf(selectedPlan.priceKobo * months))}`}
-        </p>
-      )}
-
-      {checkoutError && <Callout tone="danger">{checkoutError}</Callout>}
-
-      <div>
-        <Button
-          variant="accent"
-          disabled={!selectedPlan}
-          loading={submitting}
-          onClick={onContinue}
-        >
-          Continue
-        </Button>
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-t border-line pt-5">
+        <div aria-live="polite">
+          {selectedPlan && (
+            <>
+              <p className="tabular text-h3 text-ink">
+                {formatMoney(nairaOf(selectedPlan.priceKobo * months))}
+              </p>
+              <p className="text-body-sm text-muted">
+                {`${formatMoney(nairaOf(selectedPlan.priceKobo))} × ${length}`}
+              </p>
+            </>
+          )}
+        </div>
+        <div className="flex flex-col items-end gap-2">
+          <Button
+            variant="accent"
+            disabled={!selectedPlan}
+            loading={submitting}
+            onClick={onContinue}
+          >
+            Continue
+          </Button>
+          {checkoutError && (
+            <p role="alert" className="text-body-sm text-ink">
+              {checkoutError}
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -473,34 +497,19 @@ function TransferStep({
   const amount = formatMoney(nairaOf(checkout.order.amountKobo));
 
   return (
-    <div className="flex max-w-2xl flex-col gap-5">
-      <Card className="p-5">
-        <p className="text-body-sm text-ink">
-          Transfer exactly <strong className="font-semibold">{amount}</strong>{" "}
-          to:
-        </p>
-        <DescriptionList
-          layout="rows"
-          className="mt-4"
-          items={[
-            { term: "Bank", value: checkout.account.bankName },
-            {
-              term: "Account number",
-              value: (
-                <CopyAccountNumber
-                  accountNumber={checkout.account.accountNumber}
-                />
-              ),
-            },
-            { term: "Account name", value: checkout.account.accountName },
-          ]}
-        />
-      </Card>
+    <div className="flex max-w-md flex-col gap-6">
+      <div>
+        <p className="text-body-sm text-muted">Transfer exactly</p>
+        <p className="tabular mt-1 text-h1 text-ink">{amount}</p>
+      </div>
 
-      <p className="text-body-sm text-muted">
-        This account belongs to your company. We&apos;ll switch you on as soon
-        as the money arrives, usually within a minute.
-      </p>
+      <Facts>
+        <Fact label="Bank">{checkout.account.bankName}</Fact>
+        <Fact label="Account number">
+          <CopyAccountNumber accountNumber={checkout.account.accountNumber} />
+        </Fact>
+        <Fact label="Account name">{checkout.account.accountName}</Fact>
+      </Facts>
 
       {unappliedKobo > 0 ? (
         <p className="text-body-sm text-ink">
@@ -509,13 +518,18 @@ function TransferStep({
           )} so far, which doesn't cover this order. Our team will be in touch.`}
         </p>
       ) : (
-        <p className="text-body-sm text-muted">
-          Paid a different amount? Contact support.
-        </p>
+        <div className="flex flex-col gap-1.5">
+          <StatusLine tone="moving" strong>
+            Waiting for your transfer
+          </StatusLine>
+          <p className="text-body-sm text-muted">
+            Usually within a minute. Paid a different amount? Contact support.
+          </p>
+        </div>
       )}
 
       <div>
-        <Button variant="ghost" size="sm" onClick={onChangePlan}>
+        <Button variant="outline" size="sm" onClick={onChangePlan}>
           Change plan
         </Button>
       </div>
@@ -533,7 +547,6 @@ function CopyAccountNumber({ accountNumber }: { accountNumber: string }) {
     try {
       await navigator.clipboard.writeText(accountNumber);
       setCopied(true);
-      toast.push({ title: "Account number copied", tone: "success" });
     } catch {
       /* Clipboard access can be refused — see invite-link.tsx's own note.
          The number is on screen and selectable either way. */
@@ -547,7 +560,7 @@ function CopyAccountNumber({ accountNumber }: { accountNumber: string }) {
 
   return (
     <span className="inline-flex items-center gap-2">
-      <span className="font-mono">{accountNumber}</span>
+      <span>{accountNumber}</span>
       <Button
         variant="ghost"
         size="sm"
@@ -574,20 +587,18 @@ function DoneStep({
 }) {
   const planName = billing.plan?.name ?? "your plan";
   return (
-    <Card className="max-w-2xl p-5">
-      <EmptyState
-        plain
-        icon={<CheckCircle2 aria-hidden="true" />}
-        title={`Payment received, you're on ${planName} until ${formatDate(
-          billing.currentPeriodEnd,
-          timeZone,
-        )}.`}
-        action={
-          <ButtonLink href="/dashboard" variant="accent">
-            Go to dashboard
-          </ButtonLink>
-        }
-      />
-    </Card>
+    <SuccessMoment
+      title="Payment received"
+      headingLevel={2}
+      lead={`You're on ${planName} until ${formatDate(
+        billing.currentPeriodEnd,
+        timeZone,
+      )}.`}
+      actions={
+        <ButtonLink href="/dashboard" variant="accent">
+          Go to Home
+        </ButtonLink>
+      }
+    />
   );
 }

@@ -10,8 +10,7 @@ import { GoHomeWhenOff } from "@/components/portal/go-home-when-off";
  * What a Projects route shows when the company has not switched Projects on.
  *
  * Plain on purpose: the module is off by default, so most people who land here
- * followed a link a colleague sent. It says what is true and where the switch is.
- * Somebody who can switch it on sees where; everybody else is sent to the
+ * followed a link a colleague sent. Somebody who can switch it on sees where; everybody else is sent to the
  * dashboard (a page that can only say "you can't" is not shown to them).
  */
 export function ProjectsOff() {
@@ -25,20 +24,11 @@ export function ProjectsOff() {
           plain
           icon={<FolderKanban />}
           title="Projects is not switched on"
-          description={
-            canSwitch
-              ? "Your company has not turned Projects on yet. You can switch it on in Settings."
-              : "Your company has not turned Projects on yet. An administrator can switch it on in Settings, under Features."
+          action={
+            <ButtonLink variant="accent" href="/settings/features">
+              Open Features
+            </ButtonLink>
           }
-          {...(canSwitch
-            ? {
-                action: (
-                  <ButtonLink variant="primary" href="/settings/features">
-                    Open Features in Settings
-                  </ButtonLink>
-                ),
-              }
-            : {})}
         />
       </PageBody>
     </>

@@ -1,28 +1,28 @@
 "use client";
 
-import { BackHome } from "@/components/portal/require-permission";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, RefreshCw, Trash2, Webhook, XCircle } from "lucide-react";
+import { ListChecks, Power, RefreshCw, Send, Trash2 } from "lucide-react";
 import {
-  Badge,
   Button,
   ButtonLink,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   ConfirmDialog,
-  DescriptionList,
   EmptyState,
+  Fact,
+  Facts,
   Modal,
+  RowActions,
   Skeleton,
-  Tag,
-  useToast,
 } from "@/components/ui";
+import { useOpened } from "@/components/payroll/use-opened";
+import { failureMessage } from "@/components/portal/load-failure";
+import { NoAccess } from "@/components/portal/require-permission";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import { ApiError } from "@/lib/api/client";
-import { hostOf, retryWindowLabel } from "@/lib/api/webhooks";
+import {
+  hostOf,
+  retryWindowLabel,
+  type ApiWebhookDetail,
+} from "@/lib/api/webhooks";
 import { fullStamp } from "@/lib/audit/language";
 import { usePermissions } from "@/lib/permissions";
 import { useOrgTimezone } from "@/lib/store/session";
@@ -31,23 +31,30 @@ import {
   useWebhook,
   useWebhookActions,
   useWebhookCatalogue,
+  type CatalogueView,
 } from "@/lib/store/webhooks";
-import { CodeBlock, CopyButton } from "../code";
+import { DialogActions, refusalText } from "../../setting-rows";
 import { EventPicker } from "../add-webhook";
+import { CodeBlock, CopyButton } from "../code";
+import { EndpointState, gaveUp, switchQuestion } from "../endpoint-state";
 import { SignatureDoc } from "../signature-doc";
 import { DeliveryLog, type LogFilters } from "./log";
-import { TestPanel } from "./test-panel";
-import { failureMessage } from "@/components/portal/load-failure";
+import { TestDrawer } from "./test-panel";
+
+const TRAIL = [
+  { href: "/settings", label: "Settings" },
+  { href: "/settings/webhooks", label: "Webhooks" },
+];
 
 /**
  * One endpoint: send a test, read the log, fix it, document it.
  *
  * ## The order on the page is the order somebody needs it
  *
- * Test first, because the question that brings anybody here is "why is my server
- * not hearing anything". Then what it is subscribed to, then every attempt with
- * its error, then the secret, then how to verify a signature. A person setting up
- * a receiver reads it top to bottom; a person debugging one stops at the log.
+ * Testing it is the main button, because the question that brings anybody here is
+ * "why is my server not hearing anything". Then what it is, then every attempt with
+ * its error, then how to verify a signature. A person setting up a receiver reads it
+ * top to bottom; a person debugging one stops at the log.
  *
  * ## Nothing on this page claims a delivery happened
  *
@@ -58,48 +65,18 @@ import { failureMessage } from "@/components/portal/load-failure";
 export function WebhookDetailScreen({ id }: { id: string }) {
   const { can, loading } = usePermissions();
 
-  if (loading) {
-    return (
-      <>
-        <PageHeader
-          title="Endpoint"
-          breadcrumb={[
-            { href: "/settings", label: "Settings" },
-            { href: "/settings/webhooks", label: "Webhooks" },
-          ]}
-        />
-        <PageBody>
-          <Skeleton className="h-40 w-full" />
-          <span className="sr-only">Loading this endpoint</span>
-        </PageBody>
-      </>
-    );
-  }
+  if (loading) return <Loading />;
 
   if (!can("MANAGE_SETTINGS")) {
     return (
       <>
-        <PageHeader
-          title="Endpoint"
-          breadcrumb={[
-            { href: "/settings", label: "Settings" },
-            { href: "/settings/webhooks", label: "Webhooks" },
-          ]}
-        />
+        <PageHeader title="Endpoint" breadcrumb={TRAIL} />
         <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<Webhook aria-hidden="true" />}
-              title="You cannot manage webhooks"
-              /* The sibling screen (`webhooks-screen.tsx`) has said who to ask
-                 since it was written; this one stated the reason and stopped.
-                 A refusal that explains itself and names nobody leaves the
-                 reader exactly where an unexplained one does. */
-              description="A delivery log contains payroll data that was sent to another server, so it is kept to the people who manage company settings. Ask whoever handles access to add that permission to your role."
-              action={<BackHome />}
-            />
-          </Card>
+          <NoAccess
+            title="Webhooks are not part of your access"
+            what="Reading what was sent to another server"
+            permission="MANAGE_SETTINGS"
+          />
         </PageBody>
       </>
     );
@@ -108,9 +85,22 @@ export function WebhookDetailScreen({ id }: { id: string }) {
   return <Endpoint id={id} />;
 }
 
+function Loading() {
+  return (
+    <>
+      <PageHeader title="Endpoint" breadcrumb={TRAIL} />
+      <PageBody>
+        <Skeleton className="h-64 w-full" />
+        <span className="sr-only">Loading this endpoint</span>
+      </PageBody>
+    </>
+  );
+}
+
+type Asking = "switch" | "rotate" | "delete";
+
 function Endpoint({ id }: { id: string }) {
   const router = useRouter();
-  const toast = useToast();
   const timeZone = useOrgTimezone();
 
   const webhook = useWebhook(id);
@@ -126,327 +116,187 @@ function Endpoint({ id }: { id: string }) {
   const log = useDeliveryLog(id, filters);
 
   const [showSecret, setShowSecret] = useState(false);
-  const [rotating, setRotating] = useState(false);
-  const [confirmRotate, setConfirmRotate] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [editingEvents, setEditingEvents] = useState<string[] | null>(null);
-  const [savingEvents, setSavingEvents] = useState(false);
+  const testing = useOpened<true>();
+  const choosing = useOpened<string[]>();
+  const asking = useOpened<Asking>();
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const detail = webhook.detail;
 
-  const fail = (error: unknown) =>
-    toast.push({
-      title: "That did not work",
-      tone: "danger",
-      detail:
-        error instanceof ApiError
-          ? error.message
-          : "Something went wrong. Try again.",
-    });
-
-  if (webhook.loading) {
-    return (
-      <>
-        <PageHeader
-          title="Endpoint"
-          breadcrumb={[
-            { href: "/settings", label: "Settings" },
-            { href: "/settings/webhooks", label: "Webhooks" },
-          ]}
-        />
-        <PageBody>
-          <Skeleton className="h-64 w-full" />
-          <span className="sr-only">Loading this endpoint</span>
-        </PageBody>
-      </>
-    );
-  }
+  if (webhook.loading) return <Loading />;
 
   if (!detail) {
     return (
       <>
-        <PageHeader
-          title="Endpoint"
-          breadcrumb={[
-            { href: "/settings", label: "Settings" },
-            { href: "/settings/webhooks", label: "Webhooks" },
-          ]}
-        />
+        <PageHeader title="Endpoint" breadcrumb={TRAIL} />
         <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<Webhook aria-hidden="true" />}
-              title="This endpoint is not here"
-              description={
-                webhook.error
-                  ? failureMessage(webhook.error, "this endpoint")
-                  : "It may have been deleted, or the link may belong to another company."
-              }
-              action={
-                <ButtonLink href="/settings/webhooks" variant="accent">
-                  Back to webhooks
-                </ButtonLink>
-              }
-            />
-          </Card>
+          <EmptyState
+            plain
+            title="This endpoint is not here"
+            description={
+              webhook.error
+                ? failureMessage(webhook.error, "this endpoint")
+                : "It may have been deleted, or the link may belong to another company."
+            }
+            action={
+              <ButtonLink href="/settings/webhooks" variant="accent">
+                Back to webhooks
+              </ButtonLink>
+            }
+          />
         </PageBody>
       </>
     );
   }
 
-  const gaveUp =
-    !detail.active &&
-    detail.disabledReason !== null &&
-    detail.disabledReason !== "Switched off in Settings.";
-
-  const setActive = async (active: boolean) => {
-    try {
-      await update(id, { active });
-      webhook.reload();
-      toast.push({
-        title: active ? "Switched back on" : "Switched off",
-        tone: active ? "success" : "info",
-        ...(active
-          ? {
-              detail: "Send a test event to check it before the next real one.",
-            }
-          : { detail: "Events raised from now on are not queued for it." }),
-      });
-    } catch (error) {
-      fail(error);
-    }
+  const ask = (what: Asking) => {
+    setRefused(null);
+    asking.show(what);
   };
 
-  const saveEvents = async (chosen: string[]) => {
-    setSavingEvents(true);
+  const confirm = async () => {
+    setBusy(true);
+    setRefused(null);
     try {
-      await update(id, { events: chosen });
+      if (asking.about === "delete") {
+        await remove(id);
+        router.push("/settings/webhooks");
+        return;
+      }
+      if (asking.about === "rotate") {
+        await rotateSecret(id);
+        setShowSecret(true);
+      } else {
+        await update(id, { active: !detail.active });
+      }
       webhook.reload();
-      setEditingEvents(null);
-      toast.push({ title: "Events updated", tone: "success" });
-    } catch (error) {
-      fail(error);
+      asking.close();
+    } catch (caught) {
+      setRefused(refusalText(caught));
     } finally {
-      setSavingEvents(false);
+      setBusy(false);
     }
   };
 
-  const rotate = async () => {
-    setRotating(true);
-    try {
-      const result = await rotateSecret(id);
-      webhook.reload();
-      setShowSecret(true);
-      setConfirmRotate(false);
-      toast.push({
-        title: "New signing secret",
-        tone: "success",
-        detail:
-          result.queuedWithOldSecret > 0
-            ? `${result.queuedWithOldSecret} queued deliveries were signed with the old one and will be rejected.`
-            : "Put it in your server before the next event.",
-      });
-    } catch (error) {
-      fail(error);
-    } finally {
-      setRotating(false);
-    }
-  };
-
-  const destroy = async () => {
-    setDeleting(true);
-    try {
-      await remove(id);
-      toast.push({ title: "Endpoint deleted", tone: "info" });
-      router.push("/settings/webhooks");
-    } catch (error) {
-      fail(error);
-      setDeleting(false);
-    }
-  };
-
-  const retry = async (deliveryId: string) => {
-    try {
-      const result = await retryDelivery(deliveryId);
-      log.reload();
-      webhook.reload();
-      toast.push({
-        title: result.ok ? "It landed this time" : "Still not delivered",
-        tone: result.ok ? "success" : "warning",
-        detail: result.ok
-          ? `HTTP ${result.delivery.statusCode ?? 200}.`
-          : (result.delivery.error ??
-            `HTTP ${result.delivery.statusCode ?? "no response"}.`),
-      });
-    } catch (error) {
-      fail(error);
-    }
-  };
+  const host = hostOf(detail.url);
+  const { health } = detail;
 
   return (
     <>
       <PageHeader
-        title={hostOf(detail.url)}
-        breadcrumb={[
-          { href: "/settings", label: "Settings" },
-          { href: "/settings/webhooks", label: "Webhooks" },
-        ]}
-        meta={
-          detail.active ? (
-            <Badge tone="success">On</Badge>
-          ) : (
-            <Badge tone="neutral">Off</Badge>
-          )
+        title={host}
+        breadcrumb={TRAIL}
+        subline={
+          <>
+            <EndpointState webhook={detail} />
+            <span>
+              {health.delivered} delivered, {health.failed} given up on
+            </span>
+          </>
         }
         action={
           editable ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {detail.active ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void setActive(false)}
-                >
-                  Turn off
-                </Button>
-              ) : (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void setActive(true)}
-                >
-                  Turn back on
-                </Button>
-              )}
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => setConfirmDelete(true)}
-              >
-                <Trash2 aria-hidden="true" className="size-4" />
-                Delete
+            <div className="flex items-center gap-2">
+              <Button variant="accent" onClick={() => testing.show(true)}>
+                <Send aria-hidden="true" className="size-4" />
+                Send a test event
               </Button>
+              <RowActions
+                label="More on this endpoint"
+                items={[
+                  {
+                    label: "Change events",
+                    icon: <ListChecks />,
+                    onSelect: () => choosing.show(detail.events),
+                  },
+                  {
+                    label: "Replace secret",
+                    icon: <RefreshCw />,
+                    onSelect: () => ask("rotate"),
+                  },
+                  {
+                    label: detail.active ? "Turn off" : "Turn on",
+                    icon: <Power />,
+                    onSelect: () => ask("switch"),
+                  },
+                  "separator",
+                  {
+                    label: "Delete",
+                    icon: <Trash2 />,
+                    tone: "danger",
+                    onSelect: () => ask("delete"),
+                  },
+                ]}
+              />
             </div>
           ) : undefined
         }
       />
 
-      <PageBody className="flex flex-col gap-6">
-        {gaveUp && detail.disabledReason && (
-          <Callout
-            tone="danger"
-            title="This endpoint switched itself off"
-            icon={<XCircle aria-hidden="true" />}
-          >
-            <p>{detail.disabledReason}</p>
+      <PageBody className="flex flex-col gap-10">
+        {gaveUp(detail) && (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm text-ink">
+            {detail.disabledReason}
             {editable && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void setActive(true)}
-                >
-                  Turn back on
-                </Button>
-              </div>
+              <Button variant="outline" size="sm" onClick={() => ask("switch")}>
+                Turn it back on
+              </Button>
             )}
-          </Callout>
+          </p>
         )}
 
-        <TestPanel
-          webhookId={id}
-          catalogue={catalogue}
-          events={detail.events}
-          editable={editable}
-          onSent={() => {
-            log.reload();
-            webhook.reload();
-          }}
-        />
-
-        <Card>
-          <CardHeader
-            title="This endpoint"
-            level={2}
-            action={
-              editable ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setEditingEvents(detail.events)}
-                >
-                  Change events
-                </Button>
-              ) : undefined
-            }
-          />
-          <CardBody className="flex flex-col gap-4">
-            <DescriptionList
-              columns={2}
-              items={[
-                {
-                  term: "URL",
-                  value: <span className="break-all">{detail.url}</span>,
-                },
-                {
-                  term: "Events",
-                  value: (
-                    <span className="flex flex-wrap gap-1.5">
-                      {detail.events.map((event) => (
-                        <Tag key={event}>{event}</Tag>
-                      ))}
-                    </span>
-                  ),
-                },
-                {
-                  term: "Delivered",
-                  value: String(detail.health.delivered),
-                },
-                {
-                  term: "Waiting to retry",
-                  value: String(detail.health.pending),
-                },
-                {
-                  term: "Given up on",
-                  value: String(detail.health.failed),
-                },
-                {
-                  term: "Last delivered",
-                  value: detail.health.lastDeliveredAt
-                    ? fullStamp(detail.health.lastDeliveredAt, timeZone)
-                    : "Never",
-                },
-                {
-                  term: "Retries",
-                  value: catalogue
-                    ? detail.delivery.retriesRunning
-                      ? `Automatic: ${catalogue.retries.attempts} attempts over ${retryWindowLabel(catalogue.retries.backoffMinutes)}`
-                      : "Manual only (press Retry on a delivery)"
-                    : detail.delivery.retriesRunning
-                      ? "Automatic"
-                      : "Manual only (press Retry on a delivery)",
-                },
-                {
-                  term: "Added",
-                  value: fullStamp(detail.createdAt, timeZone),
-                },
-              ]}
-            />
-
+        <div className="max-w-3xl">
+          <Facts>
+            <Fact label="URL">
+              <span className="break-all">{detail.url}</span>
+            </Fact>
+            <Fact label="Events">
+              <span className="font-mono text-meta break-words">
+                {detail.events.join(", ")}
+              </span>
+            </Fact>
             {detail.notRaisedYet.length > 0 && (
-              <p className="text-body-sm text-body">
-                {detail.notRaisedYet.join(", ")}{" "}
-                {detail.notRaisedYet.length === 1 ? "is" : "are"} not raised by
-                anything yet. Your endpoint stays quiet for{" "}
-                {detail.notRaisedYet.length === 1 ? "it" : "them"} until the
-                module that raises{" "}
-                {detail.notRaisedYet.length === 1 ? "it" : "them"} ships.
-              </p>
+              <Fact label="Not sent by anything yet">
+                <span className="font-mono text-meta break-words">
+                  {detail.notRaisedYet.join(", ")}
+                </span>
+              </Fact>
             )}
-          </CardBody>
-        </Card>
+            <Fact label="Last delivered">
+              {health.lastDeliveredAt
+                ? fullStamp(health.lastDeliveredAt, timeZone)
+                : "Never"}
+            </Fact>
+            <Fact label="Retries">{retriesLine(detail, catalogue)}</Fact>
+            <Fact label="Added">{fullStamp(detail.createdAt, timeZone)}</Fact>
+            <Fact label="Signing secret">
+              <span className="flex flex-wrap items-center justify-end gap-2">
+                <span className="font-mono text-body-sm break-all">
+                  {detail.secretHint}
+                </span>
+                {detail.secret && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-expanded={showSecret}
+                    onClick={() => setShowSecret((was) => !was)}
+                  >
+                    {showSecret ? "Hide" : "Show secret"}
+                  </Button>
+                )}
+              </span>
+            </Fact>
+          </Facts>
+          {detail.secret && showSecret && (
+            <div className="mt-3 flex flex-col gap-2">
+              <CodeBlock className="whitespace-pre-wrap break-all">
+                {detail.secret}
+              </CodeBlock>
+              <CopyButton value={detail.secret} label="Copy secret" />
+            </div>
+          )}
+        </div>
 
         <DeliveryLog
           log={log}
@@ -455,135 +305,156 @@ function Endpoint({ id }: { id: string }) {
           events={detail.events}
           editable={editable}
           retriesRunning={detail.delivery.retriesRunning}
-          onRetry={retry}
+          onRetry={async (deliveryId) => {
+            await retryDelivery(deliveryId);
+            log.reload();
+            webhook.reload();
+          }}
           timeZone={timeZone}
         />
-
-        <Card>
-          <CardHeader title="Signing secret" level={2} />
-          <CardBody className="flex flex-col gap-3">
-            {detail.secret ? (
-              <>
-                {showSecret ? (
-                  <>
-                    <CodeBlock className="whitespace-pre-wrap break-all">
-                      {detail.secret}
-                    </CodeBlock>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <CopyButton value={detail.secret} label="Copy secret" />
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setShowSecret(false)}
-                      >
-                        <EyeOff aria-hidden="true" className="size-4" />
-                        Hide
-                      </Button>
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="font-mono text-body-sm text-ink">
-                      {detail.secretHint}
-                    </span>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setShowSecret(true)}
-                    >
-                      <Eye aria-hidden="true" className="size-4" />
-                      Show secret
-                    </Button>
-                  </div>
-                )}
-              </>
-            ) : (
-              <p className="font-mono text-body-sm text-ink">
-                {detail.secretHint}
-              </p>
-            )}
-
-            {editable && (
-              <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setConfirmRotate(true)}
-                >
-                  <RefreshCw aria-hidden="true" className="size-4" />
-                  Replace secret
-                </Button>
-                <span className="text-body-sm text-body">
-                  The old one stops working immediately.
-                </span>
-              </div>
-            )}
-          </CardBody>
-        </Card>
 
         {catalogue && <SignatureDoc catalogue={catalogue} />}
       </PageBody>
 
-      <ConfirmDialog
-        open={confirmRotate}
-        onClose={() => setConfirmRotate(false)}
-        onConfirm={() => void rotate()}
-        loading={rotating}
-        tone="danger"
-        title="Replace the signing secret?"
-        confirmLabel="Replace it"
-        body={
-          detail.health.pending > 0
-            ? `Every request from now on is signed with the new secret, so update your server first. ${detail.health.pending} deliveries are already queued with the old one and your server will reject them.`
-            : "Every request from now on is signed with the new secret. Any server still checking against the old one will reject them."
-        }
-      />
-
-      <ConfirmDialog
-        open={confirmDelete}
-        onClose={() => setConfirmDelete(false)}
-        onConfirm={() => void destroy()}
-        loading={deleting}
-        tone="danger"
-        title="Delete this endpoint?"
-        confirmLabel="Delete it"
-        body="The URL and its delivery log go with it. Nothing about your payroll or your people is affected: a webhook is only a line of configuration."
-      />
-
-      <Modal
-        open={editingEvents !== null}
-        onClose={() => setEditingEvents(null)}
-        title="Change events"
-        size="lg"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setEditingEvents(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="accent"
-              loading={savingEvents}
-              disabled={(editingEvents ?? []).length === 0}
-              onClick={() => void saveEvents(editingEvents ?? [])}
-            >
-              Save events
-            </Button>
-          </>
-        }
-      >
-        <EventPicker
+      {testing.about && (
+        <TestDrawer
+          key={testing.key}
+          open={testing.open}
+          onClose={testing.close}
+          webhookId={id}
           catalogue={catalogue}
-          chosen={editingEvents ?? []}
-          onToggle={(name) =>
-            setEditingEvents((current) => {
-              const chosen = current ?? [];
-              return chosen.includes(name)
-                ? chosen.filter((item) => item !== name)
-                : [...chosen, name];
-            })
-          }
+          events={detail.events}
+          onSent={() => {
+            log.reload();
+            webhook.reload();
+          }}
         />
-      </Modal>
+      )}
+
+      {choosing.about && (
+        <ChangeEvents
+          key={choosing.key}
+          open={choosing.open}
+          current={choosing.about}
+          catalogue={catalogue}
+          onClose={choosing.close}
+          onSave={async (events) => {
+            await update(id, { events });
+            webhook.reload();
+          }}
+        />
+      )}
+
+      {asking.about && (
+        <ConfirmDialog
+          key={asking.key}
+          open={asking.open}
+          onClose={asking.close}
+          onConfirm={() => void confirm()}
+          loading={busy}
+          {...(refused ? { notice: refused } : {})}
+          {...(asking.about === "switch"
+            ? {
+                tone: "primary" as const,
+                ...switchQuestion(host, !detail.active),
+              }
+            : asking.about === "rotate"
+              ? {
+                  tone: "danger" as const,
+                  title: "Replace the signing secret?",
+                  confirmLabel: "Replace it",
+                  body:
+                    health.pending > 0
+                      ? `The old one stops working immediately, so update your server first. ${String(health.pending)} deliveries are already queued with the old one and your server will reject them.`
+                      : "The old one stops working immediately. Any server still checking against it will reject what we send.",
+                }
+              : {
+                  tone: "danger" as const,
+                  title: `Delete ${host}?`,
+                  confirmLabel: "Delete it",
+                  body: "The address, its signing secret and its delivery log are gone for good, and nothing more is sent to it.",
+                })}
+        />
+      )}
     </>
+  );
+}
+
+/** Whether we try again on our own, and for how long. */
+function retriesLine(
+  detail: ApiWebhookDetail,
+  catalogue: CatalogueView | null,
+): string {
+  if (!detail.delivery.retriesRunning) return "Only when you press Retry now";
+  return catalogue
+    ? `Automatic, ${String(catalogue.retries.attempts)} attempts over ${retryWindowLabel(catalogue.retries.backoffMinutes)}`
+    : "Automatic";
+}
+
+function ChangeEvents({
+  open,
+  current,
+  catalogue,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  current: string[];
+  catalogue: CatalogueView | null;
+  onClose: () => void;
+  /** Throws what the API said. */
+  onSave: (events: string[]) => Promise<unknown>;
+}) {
+  const [chosen, setChosen] = useState(current);
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  const save = async () => {
+    setTried(true);
+    if (chosen.length === 0) return;
+    setBusy(true);
+    setRefused(null);
+    try {
+      await onSave(chosen);
+      onClose();
+    } catch (caught) {
+      setRefused(refusalText(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Change events"
+      size="lg"
+      footer={
+        <DialogActions
+          refused={refused}
+          busy={busy}
+          label="Save events"
+          onCancel={onClose}
+          onSave={() => void save()}
+        />
+      }
+    >
+      <EventPicker
+        catalogue={catalogue}
+        chosen={chosen}
+        error={
+          tried && chosen.length === 0 ? "Choose at least one." : undefined
+        }
+        onToggle={(name) =>
+          setChosen((was) =>
+            was.includes(name)
+              ? was.filter((item) => item !== name)
+              : [...was, name],
+          )
+        }
+      />
+    </Modal>
   );
 }

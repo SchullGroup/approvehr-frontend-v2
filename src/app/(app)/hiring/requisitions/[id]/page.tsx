@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { REQUISITIONS, requisitionById } from "@/lib/mock/hiring";
-import { RequisitionScreen } from "./requisition-screen";
+import { JobScreen } from "./job-screen";
 
 /**
  * `/hiring/requisitions/[id]`
  *
- * A shell. `MANAGE_HIRING` is a client-side fact — see `requisition-screen.tsx`
- * for the gate and everything the role renders once it has been confirmed.
+ * A shell. Who may open a job is a client-side fact, so `job-screen.tsx` holds
+ * the gate and the page. The address keeps the API's own word for the record.
  *
  * `generateStaticParams` covers the seeded requisitions so the demo's pages are
  * prerendered. Every other id renders on demand, which is the normal case
@@ -23,7 +23,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const req = requisitionById(id);
-  return { title: req ? `${req.title} · Hiring` : "Requisition" };
+  return { title: req ? req.title : "Job" };
 }
 
 export default async function RequisitionPage({
@@ -32,5 +32,5 @@ export default async function RequisitionPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <RequisitionScreen id={id} />;
+  return <JobScreen id={id} />;
 }

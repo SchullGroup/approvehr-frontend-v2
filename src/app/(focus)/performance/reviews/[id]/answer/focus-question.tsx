@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import { FileField, RadioCard, RatingScale } from "@/components/ui";
 import type { ApiFormQuestion, ApiRatingScale } from "@/lib/api/performance";
 import {
   AttachedEvidence,
-  waitingForRating,
   type Draft,
 } from "@/app/(app)/performance/review-parts";
 import type { InlineFile } from "@/lib/api/uploads";
@@ -172,6 +171,62 @@ function KeyBadge({ children }: { children: string }) {
 }
 
 /**
+ * The numbered buttons with each name over its own number, where there is room
+ * for the names in one line; in a narrow place, the same names as the usual
+ * legend. The names were one running line over the buttons, and a person had to
+ * count along both to know what they were pressing.
+ */
+function NamedScale({
+  levels,
+  value,
+  ...rest
+}: {
+  name: string;
+  label?: string;
+  levels: { level: number; label: string }[];
+  value: number | null;
+  onChange: (level: number) => void;
+}) {
+  return (
+    <div className="@container flex flex-col gap-2">
+      {/* The usual legend, kept from breaking between a number and its name. */}
+      <p className="text-body-sm text-muted @lg:hidden">
+        {levels.map((one, at) => (
+          <Fragment key={one.level}>
+            <span className="inline-block">{`${String(one.level)} ${one.label}${at < levels.length - 1 ? " ·" : ""}`}</span>{" "}
+          </Fragment>
+        ))}
+      </p>
+      <div
+        aria-hidden="true"
+        className="hidden items-end gap-2 @lg:grid"
+        style={{
+          gridTemplateColumns: `repeat(${String(levels.length)}, minmax(0, 1fr))`,
+        }}
+      >
+        {levels.map((one) => (
+          <span
+            key={one.level}
+            className={`text-center text-body-sm text-balance ${value === one.level ? "font-medium text-ink" : "text-muted"}`}
+          >
+            {one.label}
+          </span>
+        ))}
+      </div>
+      {/* A hairline is too faint an edge for something to press, in dark most
+          of all, so these take the form-field line. */}
+      <RatingScale
+        legend={false}
+        levels={levels}
+        value={value}
+        className="[&_label]:border-control-line"
+        {...rest}
+      />
+    </div>
+  );
+}
+
+/**
  * Options as large cards, with their keys.
  *
  * `RadioCard` is the shared choice card, so a checked option looks the same
@@ -194,7 +249,7 @@ export function PickList({
      same everywhere somebody grades (owner, 24 Nov 2026). */
   if (options.length > 0 && options.every((o) => o.level !== undefined)) {
     return (
-      <RatingScale
+      <NamedScale
         name={name}
         levels={options.map((o) => ({
           level: o.level as number,
@@ -208,7 +263,7 @@ export function PickList({
   return (
     <div
       role="radiogroup"
-      className={columns === 2 ? "grid gap-3 sm:grid-cols-2" : "grid gap-3"}
+      className={`grid gap-3 [&_label]:border-control-line${columns === 2 ? " sm:grid-cols-2" : ""}`}
     >
       {options.map((option) => (
         <RadioCard
@@ -237,11 +292,14 @@ export function WriteBox({
   onChange,
   labelledBy,
   placeholder = "Type your answer here",
+  limit = TEXT_LIMIT,
 }: {
   value: string;
   onChange: (next: string) => void;
   labelledBy: string;
   placeholder?: string;
+  /** The most the server takes in this box. */
+  limit?: number;
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
 
@@ -263,7 +321,7 @@ export function WriteBox({
      person who had written past it would have had nothing save, and no way to
      see why. The box stops at the limit, and says how close they are once they
      are near it. */
-  const nearLimit = value.length >= TEXT_LIMIT - 500;
+  const nearLimit = value.length >= limit * 0.9;
 
   return (
     <div>
@@ -271,18 +329,18 @@ export function WriteBox({
         ref={box}
         rows={2}
         value={value}
-        maxLength={TEXT_LIMIT}
+        maxLength={limit}
         aria-labelledby={labelledBy}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className="block max-h-[60dvh] min-h-24 w-full resize-none overflow-y-auto border-0 border-b-2 border-line bg-transparent px-0 py-2 text-lead text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+        className="block max-h-[60dvh] min-h-24 w-full resize-none overflow-y-auto border-0 border-b-2 border-control-line bg-transparent px-0 py-2 text-lead text-ink placeholder:text-muted focus:border-accent focus:outline-none"
       />
       {nearLimit && (
         <p
-          className={`mt-1.5 text-meta ${value.length >= TEXT_LIMIT ? "font-medium text-warning-text" : "text-muted"}`}
+          className={`mt-1.5 text-meta ${value.length >= limit ? "font-medium text-warning-text" : "text-muted"}`}
         >
           {value.length.toLocaleString("en-GB")} of{" "}
-          {TEXT_LIMIT.toLocaleString("en-GB")} characters
+          {limit.toLocaleString("en-GB")} characters
         </p>
       )}
     </div>
@@ -430,8 +488,7 @@ export function FocusQuestion({
  * The rating that goes with a written answer: the company's own rating names, numbered, under the words.
  *
  * A change here is a change to the draft like typing is and not a pick: the page does not move on when a
- * rating is chosen, because the words may still be coming. A required question says what is left once
- * there are words and no rating, in the same plain way a missing answer is said.
+ * rating is chosen, because the words may still be coming. Next says so when one is still needed.
  */
 function RatingBesideWords({
   question,
@@ -448,25 +505,19 @@ function RatingBesideWords({
     level: option.level as number,
     label: option.label,
   }));
-  const needed = waitingForRating(question, held) && question.required;
   return (
     <section
       aria-label="Your rating of this answer"
       className="flex flex-col gap-2"
     >
-      <p className="text-meta font-medium text-muted">Your rating</p>
-      <RatingScale
+      <p className="text-body-sm font-semibold text-ink">Your rating</p>
+      <NamedScale
         name={`question-${question.id}-rating`}
         label="Your rating of this answer"
         levels={levels}
         value={held.rating === undefined ? null : Number(held.rating)}
         onChange={(level) => onChange({ rating: String(level) })}
       />
-      {needed && (
-        <p className="text-meta text-muted">
-          Give it a rating as well as your words to go on.
-        </p>
-      )}
     </section>
   );
 }

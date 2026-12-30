@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
-import { Button, ButtonLink, Callout, Field, Input } from "@/components/ui";
+import { Button, Field, Input, TextLink } from "@/components/ui";
 import { account, passwordAccepted } from "@/lib/api/account";
 import { stashPendingVerification } from "@/lib/pending-email-verification";
 import { markSignedIn } from "@/lib/store/session";
+import {
+  AuthFoot,
+  AuthRefusal,
+  AuthTitle,
+} from "@/components/portal/auth-parts";
 import { PasswordField } from "@/components/portal/password-field";
 
 /**
@@ -60,6 +63,8 @@ export function RegisterScreen() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+  /** Pressed with something missing: each empty box says so. */
+  const [missing, setMissing] = useState(false);
 
   const ready =
     companyName.trim() !== "" &&
@@ -68,8 +73,15 @@ export function RegisterScreen() {
     email.trim() !== "" &&
     passwordAccepted(password);
 
+  const blank = (value: string, say: string) =>
+    missing && value.trim() === "" ? say : undefined;
+
   async function submit() {
-    if (!ready || busy) return;
+    if (busy) return;
+    if (!ready) {
+      setMissing(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -111,44 +123,22 @@ export function RegisterScreen() {
 
   return (
     <>
-      <h1 className="text-h2 text-ink">Create your account</h1>
+      <AuthTitle>Create your account</AuthTitle>
 
-      {taken && (
-        <Callout
-          tone="danger"
-          title="That email already has an account"
-          className="mt-5"
-        >
-          <ButtonLink
-            href="/dashboard"
-            variant="secondary"
-            size="sm"
-            className="mt-2"
-          >
-            Sign in instead
-          </ButtonLink>
-        </Callout>
-      )}
-
-      {banner && (
-        <Callout
-          tone="danger"
-          title={
-            banner.code === "rate_limited"
-              ? "Too many attempts"
-              : "That did not work"
-          }
-          className="mt-5"
-        >
-          {banner.message}
-        </Callout>
-      )}
-
-      <div className="mt-6 flex flex-col gap-4">
+      <form
+        noValidate
+        className="mt-8 flex flex-col gap-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
         <Field
           label="Company name"
-          required
-          error={error?.messageFor("companyName")}
+          error={
+            error?.messageFor("companyName") ??
+            blank(companyName, "Enter your company's name.")
+          }
         >
           <Input
             autoComplete="organization"
@@ -163,8 +153,10 @@ export function RegisterScreen() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
             label="First name"
-            required
-            error={error?.messageFor("firstName")}
+            error={
+              error?.messageFor("firstName") ??
+              blank(firstName, "Enter your first name.")
+            }
           >
             <Input
               autoComplete="given-name"
@@ -177,8 +169,10 @@ export function RegisterScreen() {
           </Field>
           <Field
             label="Last name"
-            required
-            error={error?.messageFor("lastName")}
+            error={
+              error?.messageFor("lastName") ??
+              blank(lastName, "Enter your last name.")
+            }
           >
             <Input
               autoComplete="family-name"
@@ -191,7 +185,12 @@ export function RegisterScreen() {
           </Field>
         </div>
 
-        <Field label="Work email" required error={error?.messageFor("email")}>
+        <Field
+          label="Work email"
+          error={
+            error?.messageFor("email") ?? blank(email, "Enter your work email.")
+          }
+        >
           <Input
             type="email"
             autoComplete="username"
@@ -208,30 +207,29 @@ export function RegisterScreen() {
           autoComplete="new-password"
           value={password}
           onChange={setPassword}
-          error={error?.messageFor("password")}
-          onEnter={() => void submit()}
+          error={
+            error?.messageFor("password") ??
+            (missing && !passwordAccepted(password)
+              ? "Use at least 8 characters."
+              : undefined)
+          }
         />
 
-        <Button
-          variant="accent"
-          disabled={!ready}
-          loading={busy}
-          onClick={() => void submit()}
-        >
-          {busy ? "Creating your account…" : "Create account"}
-          {!busy && <ArrowRight aria-hidden="true" className="size-4" />}
+        <AuthRefusal error={banner} />
+        {taken && (
+          <p role="alert" className="text-body-sm text-ink">
+            That email already has an account.{" "}
+            <TextLink href="/dashboard">Sign in instead</TextLink>
+          </p>
+        )}
+        <Button type="submit" variant="accent" loading={busy}>
+          Create account
         </Button>
-      </div>
+      </form>
 
-      <p className="mt-7 text-body-sm text-muted">
-        Already have an account?{" "}
-        <Link
-          href="/dashboard"
-          className="font-medium text-accent-text underline underline-offset-2 transition-colors hover:text-ink"
-        >
-          Sign in
-        </Link>
-      </p>
+      <AuthFoot>
+        Already have an account? <TextLink href="/dashboard">Sign in</TextLink>
+      </AuthFoot>
     </>
   );
 }

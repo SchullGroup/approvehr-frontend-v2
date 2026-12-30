@@ -117,10 +117,7 @@ describe("a section's overall rating on its section's page", () => {
         selector: "p.break-words",
       })
       .closest("li") as HTMLElement;
-    expect(within(row).queryByRole("button", { name: "Edit" })).toBeNull();
-    expect(within(row).queryByRole("button", { name: "Move up" })).toBeNull();
-    expect(within(row).queryByRole("button", { name: "Move down" })).toBeNull();
-    expect(within(row).queryByRole("button", { name: /^Remove/ })).toBeNull();
+    expect(within(row).queryAllByRole("button")).toHaveLength(0);
   });
 
   it("leaves every one of those on an ordinary question beside it", async () => {
@@ -132,10 +129,7 @@ describe("a section's overall rating on its section's page", () => {
       within(row).getByRole("button", { name: "Edit" }),
     ).toBeInTheDocument();
     expect(
-      within(row).getByRole("button", { name: "Move up" }),
-    ).toBeInTheDocument();
-    expect(
-      within(row).getByRole("button", { name: /^Remove/ }),
+      within(row).getByRole("button", { name: /^More for/ }),
     ).toBeInTheDocument();
     expect(within(row).queryByText(/Overall rating of the section/)).toBeNull();
   });

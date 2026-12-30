@@ -1,121 +1,94 @@
 import { describe, expect, it } from "vitest";
 import {
-  claimApprovedCopy,
-  claimDeclinedToast,
+  claimApprovedTitle,
   claimSentCopy,
-  expenseTypeSavedTitle,
+  claimStatus,
+  receiptText,
 } from "@/app/(app)/payroll/expenses/expense-moments-copy";
 
 /**
- * What is said when an expense claim is sent, approved or declined.
- *
- * Tested because the sentences are the feature: each has to be true of the
- * thing that just happened. The two easiest to get wrong are saying "your claim"
- * when somebody filed it for a colleague, and closing an approval on a line that
- * reads as though the money had moved.
+ * What is said about a claim has to be true of it. The easiest to get wrong are
+ * saying "your claim" when somebody filed it for a colleague, and an approval
+ * that reads as though the money had moved.
  */
 
-const claim = {
-  amount: 4500,
-  type: "Fuel",
-  incurredOn: "2026-10-12",
-};
+const claim = { type: "Fuel", incurredOn: "2026-10-12" };
 
 describe("a claim that was just sent", () => {
-  const copy = claimSentCopy(claim);
-
-  it("says what happened, about the claim", () => {
-    expect(copy.title).toBe("Your claim is sent for approval");
+  it("says what happened, the kind and the day", () => {
+    expect(claimSentCopy(claim)).toEqual({
+      title: "Your claim is sent for approval",
+      line: "Fuel, spent 12 Oct 2026",
+    });
   });
 
-  it("carries the figure, the kind and the day", () => {
-    expect(copy.lead).toBe("₦4,500.00 under Fuel, spent 12 Oct.");
+  it("is about them when it was filed for somebody else", () => {
+    const copy = claimSentCopy({ ...claim, forName: "Chidi Nwosu" });
+    expect(copy.title).toBe("Chidi Nwosu's claim is sent for approval");
+    expect(copy.title).not.toMatch(/\byour\b/i);
   });
 
-  it("says what is not true yet, and what can still be done", () => {
-    expect(copy.details).toEqual([
-      "Nothing is owed to you until somebody approves it.",
-      "You can change it while it is waiting for a decision.",
-    ]);
+  it("is the reader's own when no name is given", () => {
+    for (const forName of ["  ", null]) {
+      expect(claimSentCopy({ ...claim, forName }).title).toBe(
+        "Your claim is sent for approval",
+      );
+    }
   });
 
   it("never says anybody has been told", () => {
-    const all = [copy.title, copy.lead, ...copy.details].join(" ");
-    expect(all).not.toMatch(/told|notified|informed|alerted/i);
-    expect(all).not.toMatch(/!/);
-  });
-
-  it("keeps the kobo", () => {
-    expect(claimSentCopy({ ...claim, amount: 1234.5 }).lead).toBe(
-      "₦1,234.50 under Fuel, spent 12 Oct.",
-    );
-  });
-});
-
-describe("a claim filed for somebody else", () => {
-  const copy = claimSentCopy({ ...claim, forName: "Chidi Nwosu" });
-
-  it("is about them, not about you", () => {
-    expect(copy.title).toBe("Chidi Nwosu's claim is sent for approval");
-    expect(copy.details).toEqual([
-      "Nothing is owed to Chidi until somebody approves it.",
-      "It can be changed while it is waiting for a decision.",
-    ]);
-    expect([copy.title, ...copy.details].join(" ")).not.toMatch(
-      /\byou\b|\byour\b/i,
-    );
-  });
-
-  it("reads as your own when the name is empty", () => {
-    expect(claimSentCopy({ ...claim, forName: "  " }).title).toBe(
-      "Your claim is sent for approval",
-    );
-    expect(claimSentCopy({ ...claim, forName: null }).title).toBe(
-      "Your claim is sent for approval",
-    );
+    const { title, line } = claimSentCopy(claim);
+    expect(`${title} ${line}`).not.toMatch(/told|notified|informed|alerted/i);
   });
 });
 
 describe("a claim an approver just approved", () => {
-  const copy = claimApprovedCopy({ ...claim, employeeName: "Chidi Nwosu" });
-
-  it("names whose claim, and says approved", () => {
-    expect(copy.title).toBe("Chidi Nwosu's expense claim is approved");
-    expect(copy.lead).toBe("₦4,500.00 under Fuel, spent 12 Oct.");
-  });
-
-  it("says it is owed, not paid", () => {
-    expect(copy.details[0]).toBe(
-      "₦4,500.00 is now owed to Chidi until it is paid.",
-    );
-    expect(copy.details.join(" ")).not.toMatch(
-      /\b(has been|was|already) paid\b/,
-    );
-  });
-
-  it("says how it gets paid, as two ways and not a promise of timing", () => {
-    expect(copy.details[1]).toBe(
-      "It can be paid through payroll, or marked paid once you have sent it.",
+  it("names whose, and does not read as paid", () => {
+    expect(claimApprovedTitle({ employeeName: "Chidi Nwosu" })).toBe(
+      "Chidi Nwosu's claim is approved, not paid yet",
     );
   });
 });
 
-describe("a claim that was declined", () => {
-  it("names whose, and says where the reason is read", () => {
-    expect(claimDeclinedToast({ employeeName: "Chidi Nwosu" })).toEqual({
-      title: "Declined Chidi Nwosu's claim",
-      detail: "They can read your reason on the claim.",
-    });
+describe("where a claim stands", () => {
+  it("calls an approved claim owed, not approved", () => {
+    expect(claimStatus({ status: "APPROVED", settledThrough: null })).toEqual([
+      "moving",
+      "Owed",
+    ]);
+  });
+
+  it("says how a paid one was paid", () => {
+    expect(claimStatus({ status: "PAID", settledThrough: "payroll" })[1]).toBe(
+      "Paid with payroll",
+    );
+    expect(claimStatus({ status: "PAID", settledThrough: "direct" })[1]).toBe(
+      "Paid separately",
+    );
+  });
+
+  it("only ever calls a paid claim done", () => {
+    for (const status of ["SUBMITTED", "APPROVED", "DECLINED"] as const) {
+      expect(claimStatus({ status, settledThrough: null })[0]).not.toBe("good");
+    }
   });
 });
 
-describe("an expense type that was saved", () => {
-  it("says which one", () => {
-    expect(expenseTypeSavedTitle("Fuel")).toBe("Fuel saved");
+describe("the receipt", () => {
+  it("shows what somebody typed", () => {
+    expect(receiptText({ receiptKey: "Total, no. 0912" }, true)).toBe(
+      "Total, no. 0912",
+    );
   });
 
-  it("does not say 'undefined saved' when the name is not to hand", () => {
-    expect(expenseTypeSavedTitle(undefined)).toBe("Expense type saved");
-    expect(expenseTypeSavedTitle("  ")).toBe("Expense type saved");
+  it("never shows a storage path", () => {
+    expect(
+      receiptText({ receiptKey: "receipts/AHR-0003/2026-10-12.pdf" }, true),
+    ).toBe("Receipt attached");
+  });
+
+  it("says one is missing only when one was needed", () => {
+    expect(receiptText({ receiptKey: null }, true)).toBe("No receipt");
+    expect(receiptText({ receiptKey: null }, false)).toBeNull();
   });
 });

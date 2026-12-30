@@ -90,15 +90,18 @@ describe("no pay on the org chart", () => {
 });
 
 /**
- * The chart view is two more files, and the rule has to cover them or the
+ * The views are more files, and the rule has to cover them or the
  * "pay is one import away" argument above simply moves house. They are read the
  * same way and for the same reason, and each is checked for the code it is
  * supposed to contain so a path that stops resolving cannot pass on nothing.
  */
-describe("no pay in the reporting chart either", () => {
+describe("no pay in the parts of it either", () => {
   const files: [string, RegExp][] = [
     ["reporting-chart.tsx", /export function ReportingChart/],
     ["tree-layout.ts", /export function layoutChart/],
+    ["reporting-outline.tsx", /export function ReportingOutline/],
+    ["departments-tree.tsx", /export function DepartmentTree/],
+    ["arrange-dialog.tsx", /export function ArrangeDialog/],
   ];
 
   for (const [file, marker] of files) {

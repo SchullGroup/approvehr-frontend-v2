@@ -425,7 +425,7 @@ export function useOvertime({
 
     void (async () => {
       try {
-        const result = await overtimeApi.list(
+        const result = await overtimeApi.month(
           {
             from: range.from,
             to: range.to,
@@ -652,11 +652,26 @@ export function useOvertime({
     reload: useCallback(() => setAttempt((n) => n + 1), []),
     workOut,
     approve: useCallback((id: string) => decide(id, true), [decide]),
-    approveMany: useCallback(async (ids: readonly string[]) => {
-      const { refused } = await overtimeApi.approveMany(ids);
-      setAttempt((n) => n + 1);
-      return [...new Set(refused.map((row) => row.why))];
-    }, []),
+    approveMany: useCallback(
+      async (ids: readonly string[]) => {
+        if (!isConnected) {
+          const why = new Set<string>();
+          for (const id of ids) {
+            try {
+              await decide(id, true);
+            } catch (caught) {
+              if (!(caught instanceof ApiError)) throw caught;
+              why.add(caught.message);
+            }
+          }
+          return [...why];
+        }
+        const { refused } = await overtimeApi.approveMany(ids);
+        setAttempt((n) => n + 1);
+        return [...new Set(refused.map((row) => row.why))];
+      },
+      [isConnected, decide],
+    ),
     decline: useCallback(
       (id: string, reason: string) => decide(id, false, reason),
       [decide],

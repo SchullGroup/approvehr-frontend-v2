@@ -33,7 +33,8 @@ vi.mock("@/lib/store/performance", async (original) => ({
   }),
 }));
 
-const { ScoringSettingsBody } = await import("@/app/(app)/performance/now");
+const { ScoringSettingsBody } =
+  await import("@/app/(app)/performance/overview/how-scores");
 
 const group = (
   appraisal: ApiAppraisalGroup["appraisal"],
@@ -51,7 +52,7 @@ const group = (
 const COMPANY_GROUPS: ApiAppraisalGroup[] = [
   group("RESULTS", "Results", ["OBJECTIVES"], 5000),
   group("MANAGER", "Manager appraisal", ["CORE_COMPETENCY"], 3000),
-  group("SELF", "Self appraisal", ["SELF_ASSESSMENT"], 2000),
+  group("SELF", "Self-appraisal", ["SELF_ASSESSMENT"], 2000),
 ];
 
 const company = (withGroups: boolean): ApiScoringWeights => ({
@@ -104,7 +105,7 @@ const FROZEN: NonNullable<ApiCycle["weights"]> = {
       ["CORE_COMPETENCY", "LEADERSHIP"],
       4000,
     ),
-    group("SELF", "Self appraisal", [], 0),
+    group("SELF", "Self-appraisal", [], 0),
   ],
 };
 
@@ -122,7 +123,7 @@ const termsIn = (element: HTMLElement) =>
 
 describe("the Overview's How a score is made, under the three appraisals", () => {
   it("lists the company's parts under their appraisals, with the server's figure", () => {
-    render(<ScoringSettingsBody canManage={false} period={undefined} />);
+    render(<ScoringSettingsBody period={undefined} />);
     expect(
       screen
         .getAllByRole("group")
@@ -139,18 +140,18 @@ describe("the Overview's How a score is made, under the three appraisals", () =>
       ["Core competencies", "30%"],
     ]);
     expect(
-      within(groupNamed("Self appraisal")).getByRole("heading").parentElement,
+      within(groupNamed("Self-appraisal")).getByRole("heading").parentElement,
     ).toHaveTextContent("20%");
   });
 
   it("uses the period's own groups, not the company's, when the period has weights", () => {
-    render(<ScoringSettingsBody canManage={false} period={cycle(FROZEN)} />);
+    render(<ScoringSettingsBody period={cycle(FROZEN)} />);
     expect(termsIn(groupNamed("Manager appraisal"))).toEqual([
       ["Core competencies", "20%"],
       ["Leadership", "20%"],
     ]);
     // An appraisal none of the period's parts is in is not drawn.
-    expect(screen.queryByRole("group", { name: "Self appraisal" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Self-appraisal" })).toBeNull();
     expect(
       within(groupNamed("Manager appraisal")).getByRole("heading")
         .parentElement,
@@ -159,7 +160,7 @@ describe("the Overview's How a score is made, under the three appraisals", () =>
 
   it("is the flat list it always was from a server that sent no groups", () => {
     store.weights = company(false);
-    render(<ScoringSettingsBody canManage={false} period={undefined} />);
+    render(<ScoringSettingsBody period={undefined} />);
     expect(screen.queryAllByRole("group")).toHaveLength(0);
     expect(screen.getByText("Delivery against objectives")).toBeInTheDocument();
     expect(screen.getByText("Their own rating")).toBeInTheDocument();
@@ -168,9 +169,7 @@ describe("the Overview's How a score is made, under the three appraisals", () =>
   it("is flat when a period has weights but the server sent it no groups", () => {
     const withoutGroups = { ...FROZEN };
     delete withoutGroups.appraisals;
-    render(
-      <ScoringSettingsBody canManage={false} period={cycle(withoutGroups)} />,
-    );
+    render(<ScoringSettingsBody period={cycle(withoutGroups)} />);
     expect(screen.queryAllByRole("group")).toHaveLength(0);
     expect(screen.getByText("Leadership")).toBeInTheDocument();
   });

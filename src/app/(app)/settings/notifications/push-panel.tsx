@@ -1,18 +1,11 @@
 "use client";
 
-import { formatDay } from "@/lib/time";
-import { BellRing, Monitor } from "lucide-react";
-import {
-  Badge,
-  Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
-  Skeleton,
-} from "@/components/ui";
-import { usePush } from "@/lib/store/push";
+import { Button, Skeleton, StatusLine } from "@/components/ui";
+import { InfoTooltip } from "@/components/ui/field";
+import { LedgerSection } from "@/components/ui/ledger";
 import type { ApiPushDevice } from "@/lib/api/push";
+import { usePush } from "@/lib/store/push";
+import { formatDay } from "@/lib/time";
 
 /**
  * Browser notifications for this device.
@@ -41,108 +34,80 @@ export function PushPanel() {
   const push = usePush();
 
   return (
-    <Card>
-      <CardHeader
-        level={2}
-        title="Notifications on this device"
-        description="A buzz when something needs you. The inbox still has everything either way."
-        action={
-          push.state === "on" ? (
-            <Badge tone="success" size="sm" dot>
-              On here
-            </Badge>
-          ) : undefined
-        }
-      />
-      <CardBody className="flex flex-col gap-4">
+    <LedgerSection title="On this device">
+      <div className="flex max-w-3xl flex-col gap-3 border-t border-line pt-4 text-body-sm">
         {push.state === "loading" ? (
-          <Skeleton className="h-16 w-full" />
-        ) : push.state === "unsupported" ? (
-          <Callout tone="info" title="This browser cannot show them">
-            Notifications need a browser with push support. On an iPhone, add
-            ApproveHR to your home screen first. Safari only allows them for an
-            installed app.
-          </Callout>
-        ) : push.state === "unconfigured" ? (
-          <Callout tone="info" title="Not switched on for this company yet">
-            Browser notifications need a key set on the server. Ask whoever runs
-            your ApproveHR deployment to set <code>VAPID_PUBLIC_KEY</code>,{" "}
-            <code>VAPID_PRIVATE_KEY</code> and <code>VAPID_SUBJECT</code>.
-            Everything else about notifications works without it.
-          </Callout>
-        ) : push.state === "blocked" ? (
-          <Callout tone="warning" title="This browser is blocking them">
-            You have blocked notifications for ApproveHR, and a button here
-            cannot undo that, the browser will not ask again. Allow
-            notifications for this site in your browser&rsquo;s own settings,
-            then come back.
-          </Callout>
+          <Skeleton className="h-10 w-full" />
         ) : (
-          <>
-            <p className="text-body-sm text-muted">
-              A notification says what needs you, &ldquo;a payroll needs
-              approving&rdquo;, and never a figure. It is drawn by your
-              operating system, so it may appear on a locked screen.
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <p className="min-w-0 flex-1 basis-64 text-muted">
+              {push.state === "unsupported" ? (
+                "This browser cannot show notifications. On an iPhone, add ApproveHR to your home screen first."
+              ) : push.state === "unconfigured" ? (
+                <>
+                  Not switched on for this company yet.{" "}
+                  <span className="ml-1 inline-flex align-middle">
+                    <InfoTooltip
+                      label="What the server needs"
+                      text="Whoever runs your ApproveHR server has to set VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT."
+                    />
+                  </span>
+                </>
+              ) : push.state === "blocked" ? (
+                "This browser is blocking them. Allow notifications for this site in the browser\u2019s own settings, then come back."
+              ) : (
+                "It says what needs you and never a figure, and can show on a locked screen."
+              )}
             </p>
-            <div>
-              {push.state === "on" ? (
+            {push.state === "on" && (
+              <span className="flex items-center gap-4">
+                <StatusLine tone="good">On</StatusLine>
                 <Button
-                  variant="secondary"
+                  variant="outline"
                   loading={push.busy}
                   onClick={() => void push.disable()}
                 >
-                  Turn them off here
+                  Turn off
                 </Button>
-              ) : (
-                <Button
-                  variant="accent"
-                  loading={push.busy}
-                  onClick={() => void push.enable()}
-                >
-                  <BellRing aria-hidden="true" className="size-4" />
-                  Turn them on here
-                </Button>
-              )}
-            </div>
-          </>
+              </span>
+            )}
+            {push.state === "off" && (
+              <Button
+                variant="outline"
+                loading={push.busy}
+                onClick={() => void push.enable()}
+              >
+                Turn on
+              </Button>
+            )}
+          </div>
         )}
 
         {push.error && (
-          <Callout tone="danger" title="That did not work">
+          <p role="alert" className="text-ink">
             {push.error}
-          </Callout>
+          </p>
         )}
 
         {push.devices.length > 0 && (
-          <div className="flex flex-col gap-2 border-t border-line pt-4">
-            <p className="text-body-sm font-medium text-body">
-              Browsers you have allowed
-            </p>
-            <ul className="flex flex-col gap-1">
-              {push.devices.map((device) => (
-                <Device key={device.id} device={device} />
-              ))}
-            </ul>
-          </div>
+          <ul className="flex flex-col gap-1 text-muted">
+            {push.devices.map((device) => (
+              <Device key={device.id} device={device} />
+            ))}
+          </ul>
         )}
-      </CardBody>
-    </Card>
+      </div>
+    </LedgerSection>
   );
 }
 
 function Device({ device }: { device: ApiPushDevice }) {
   return (
-    <li className="flex flex-wrap items-center gap-2 text-meta">
-      <Monitor aria-hidden="true" className="size-3.5 text-faint" />
-      <span className="text-body">{browserName(device.userAgent)}</span>
-      <span className="text-faint">added {formatDay(device.createdAt)}</span>
+    <li>
+      {browserName(device.userAgent)}, since {formatDay(device.createdAt)}
       {/* Shown rather than quietly dropped: "why did I stop getting these"
           otherwise has no answer on any screen. */}
-      {device.gone && (
-        <Badge tone="neutral" size="sm">
-          Stopped receiving
-        </Badge>
-      )}
+      {device.gone && ". Stopped receiving"}
     </li>
   );
 }

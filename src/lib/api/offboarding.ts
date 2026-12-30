@@ -178,6 +178,13 @@ export type ApiExit = {
   statusLabel: string;
   managerApprovedByName: string | null;
   managerApprovedAt: string | null;
+  /** The manager it was released for, when somebody else did it for them. */
+  managerApprovedForName?: string | null;
+  /**
+   * The manager's release is still owed. Not the same as `AWAITING_MANAGER`: an exit HR
+   * starts goes straight to its checklist and still needs it before it can close.
+   */
+  awaitingRelease?: boolean;
   hrApprovedByName: string | null;
   hrApprovedAt: string | null;
   declinedReason: string | null;
@@ -282,6 +289,12 @@ export type ApiExitFinalPay = {
   outstandingLoanKobo: number;
   /** Days never taken, per type. Whether it is payable is company policy. */
   untakenLeave: { leaveType: string; days: number }[];
+  /** Annual leave left on the last day and what it is worth. Null when there is none, or no pay to price it at. */
+  annualLeave?: {
+    days: number;
+    dailyRateKobo: number;
+    valueKobo: number;
+  } | null;
   /** What the register values the kit they still hold at, in kobo. */
   heldValueKobo: number;
   /** True once a "Final pay" line has been ticked off. */
@@ -445,11 +458,14 @@ export const offboardingApi = {
   start: (body: StartExitBody) =>
     request<ApiExit>("/offboarding", { method: "POST", body }),
 
-  /** The manager releasing somebody. `APPROVE_LEAVE_ALL`, and never yourself. */
-  managerApprove: (id: string) =>
+  /**
+   * The manager releasing somebody, and never yourself. `onBehalf` is HR doing it for
+   * the manager, which has to be said and is recorded with both names.
+   */
+  managerApprove: (id: string, onBehalf = false) =>
     request<ApiExit>(`/offboarding/${id}/manager-approve`, {
       method: "POST",
-      body: {},
+      body: onBehalf ? { onBehalf: true } : {},
     }),
 
   /** HR opening the checklist up. `EDIT_RECORDS`. */

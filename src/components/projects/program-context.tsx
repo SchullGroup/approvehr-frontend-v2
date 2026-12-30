@@ -9,9 +9,8 @@ import type { People } from "@/lib/store/project-session";
  * What a view of a program is handed.
  *
  * The program screen loads one program and provides it here, so every view of
- * it (Overview, Projects, Board, Tasks, Workload, Timeline, People & access,
- * Settings) is a component with **no props** that calls `useProgram()`. A new
- * view needs a registry entry in `app/(app)/projects/programs/[id]/program-views.tsx`
+ * it (Overview, Tasks, Timeline, People) is a component with **no props** that
+ * calls `useProgram()`. A new view needs a registry entry in `app/(app)/projects/programs/[id]/program-views.tsx`
  * and nothing else, as a project's views do (`project-context.tsx`).
  *
  * - `program` is the card the API sent for this person: its `access`,

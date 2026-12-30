@@ -458,24 +458,24 @@ describe("the company's choices and the limits the server gave", () => {
       {
         field: "nudge.first",
         message:
-          "The first nudge goes at least 1 hour after the interview ends.",
+          "The first reminder goes at least 1 hour after the interview ends.",
       },
     ]);
     draft.nudge.first = "49";
     expect(check(draft).problems[0]?.message).toBe(
-      "The first nudge goes at most 2 days after the interview ends.",
+      "The first reminder goes at most 2 days after the interview ends.",
     );
     draft.nudge.first = "24";
     draft.nudge.second = "24";
     expect(check(draft).problems).toEqual([
       {
         field: "nudge.second",
-        message: "The second nudge has to come after the first.",
+        message: "The second reminder has to come after the first.",
       },
     ]);
     draft.nudge.second = "73";
     expect(check(draft).problems[0]?.message).toBe(
-      "The second nudge goes at most 3 days after the interview ends. Switch it off for no second nudge.",
+      "The second reminder goes at most 3 days after the interview ends. Switch it off for no second reminder.",
     );
     draft.nudge.second = "1.5";
     expect(check(draft).problems[0]?.message).toBe("Hours are a whole number.");

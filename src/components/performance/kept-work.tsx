@@ -10,7 +10,7 @@ import { useOrgTimezone } from "@/lib/store/session";
 import { useKeptWork } from "@/lib/store/kept-work";
 import { formatDateShort } from "@/lib/time";
 import { useFlagging } from "./work-flags";
-import { WORK_LEFT_OUT, WorkList } from "./work-list";
+import { PROJECTS_WORK_LABEL, WORK_LEFT_OUT, WorkList } from "./work-list";
 import { WorkRow } from "./work-row";
 import { WorkThisCycle } from "./work-this-cycle";
 
@@ -182,7 +182,7 @@ function KeptRecord({
   const period = `${dayLabel(record.period.start)} to ${dayLabel(record.period.end)}`;
   const flagged = flagging.countIn(items.map((item) => item.id));
   const lead = [
-    `${String(summary.finished)} finished`,
+    `${String(summary.finished)} finished in Projects`,
     record.truncated ? `newest ${String(items.length)} kept` : null,
     flagged,
   ]
@@ -192,6 +192,7 @@ function KeptRecord({
   return (
     <WorkList
       framed
+      label={PROJECTS_WORK_LABEL}
       lead={lead}
       note={[
         `Finished on the project boards, ${period}, as it stood on ${formatDateShort(record.frozenAt, timeZone)}, when the rating was made final. It does not change if tasks are reopened or removed later, and it does not change the score.`,

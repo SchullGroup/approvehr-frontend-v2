@@ -44,7 +44,7 @@ export type RejectChoice = {
 /** What the decline-email tick says. Absent, there is no tick. */
 export type EmailOffer = {
   label: string;
-  description: string;
+  description?: string;
   /** Why an email asked for now would not be sent, as sentences. */
   blockedBy: readonly string[];
 };
@@ -60,7 +60,7 @@ export function RejectDialog({
   extra,
   emailOffer = null,
   title,
-  confirmLabel = "Reject",
+  confirmLabel = "Turn down",
 }: {
   open: boolean;
   onClose: () => void;
@@ -103,8 +103,7 @@ export function RejectDialog({
       open={open}
       onClose={onClose}
       size="md"
-      title={title ?? `Reject ${subject}?`}
-      description="The decision is yours and is recorded under your name, with the reason you choose."
+      title={title ?? `Turn down ${subject}?`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
@@ -169,7 +168,9 @@ export function RejectDialog({
           <div className="flex flex-col gap-2 rounded-md border border-line p-3">
             <Checkbox
               label={emailOffer.label}
-              description={emailOffer.description}
+              {...(emailOffer.description
+                ? { description: emailOffer.description }
+                : {})}
               checked={sendEmail}
               onChange={(event) => setSendEmail(event.target.checked)}
             />
@@ -182,7 +183,7 @@ export function RejectDialog({
                   ))}
                 </ul>
                 <p className="mt-1">
-                  The rejection is still recorded, and the email is recorded as
+                  The decision is still recorded, and the email is recorded as
                   not sent.
                 </p>
               </div>

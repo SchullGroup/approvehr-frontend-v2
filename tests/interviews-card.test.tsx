@@ -163,6 +163,25 @@ function show(
   };
 }
 
+/** What is in the interview's own menu, opened. */
+async function choices(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: /^More for/ }));
+  const items = await screen.findAllByRole("menuitem");
+  return items.map((item) => item.textContent);
+}
+const choose = async (
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+) => {
+  await user.click(screen.getByRole("button", { name: /^More for/ }));
+  await user.click(await screen.findByRole("menuitem", { name }));
+};
+/** The section the emails are listed in. */
+const emails = () =>
+  screen
+    .getByRole("button", { name: /Emails and reminders/ })
+    .closest("li") as HTMLElement;
+
 beforeEach(() => {
   readiness.data = READY;
   gateway.current = fake();
@@ -171,18 +190,16 @@ beforeEach(() => {
 describe("what an interview card says", () => {
   it("gives the time on the company's clock, with the clock named, the link and who scores it", () => {
     show([view()]);
-    expect(screen.getByText(/Tue 20 Oct, 10:00/)).toHaveTextContent(
-      "Tue 20 Oct, 10:00 · Lagos time (WAT) · 60 mins",
-    );
+    const row = screen.getByRole("listitem");
+    expect(row).toHaveTextContent("Tue 20 Oct, 10:00");
+    expect(row).toHaveTextContent("Lagos time (WAT) · 60 mins");
     const link = screen.getByRole("link", { name: /Join the call/ });
     expect(link).toHaveAttribute(
       "href",
       "https://meet.google.com/abc-defg-hij",
     );
     expect(link).toHaveAttribute("target", "_blank");
-    expect(screen.getByText(/Invited to score it/)).toHaveTextContent(
-      "Chidi Nwosu (waiting)",
-    );
+    expect(row).toHaveTextContent("With Chidi Nwosu (waiting)");
   });
 
   it("writes an interview booked on another clock on that clock", () => {
@@ -209,7 +226,7 @@ describe("what an interview card says", () => {
         ],
       }),
     ]);
-    const list = screen.getByText("Emails about this interview").parentElement!;
+    const list = emails();
     expect(within(list).getByText("Sent")).toBeInTheDocument();
     expect(within(list).getByText("Skipped")).toBeInTheDocument();
     expect(list).toHaveTextContent("Mail not configured.");
@@ -237,7 +254,9 @@ describe("what an interview card says", () => {
     expect(screen.getByText(/No email has been asked for/)).toBeInTheDocument();
     unmount();
     show([view({ notices: null })]);
-    expect(screen.queryByText("Emails about this interview")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Emails and reminders/ }),
+    ).toBeNull();
     expect(screen.queryByText(/No email has been asked for/)).toBeNull();
   });
 
@@ -246,7 +265,7 @@ describe("what an interview card says", () => {
     expect(screen.getByText("Nothing scheduled.")).toBeInTheDocument();
   });
 
-  it("offers booking, rescheduling and cancelling to people who manage hiring, and not to anybody else", () => {
+  it("offers booking, rescheduling and cancelling to people who manage hiring, and not to anybody else", async () => {
     const { unmount } = render(
       <ToastProvider>
         <InterviewsCard
@@ -262,9 +281,10 @@ describe("what an interview card says", () => {
         />
       </ToastProvider>,
     );
-    expect(screen.queryByRole("button", { name: "Schedule" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Reschedule" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Schedule interview" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /^More for/ })).toBeNull();
     /* The calendar is anybody's who can see the interview. */
     expect(
       screen.getByRole("button", { name: /Add to calendar/ }),
@@ -272,17 +292,19 @@ describe("what an interview card says", () => {
     unmount();
     show([view()]);
     expect(
-      screen.getByRole("button", { name: "Schedule" }),
+      screen.getByRole("button", { name: "Schedule interview" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Reschedule" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    expect(await choices(userEvent.setup())).toEqual([
+      "Change the time or place",
+      "They did not come",
+      "Cancel the interview",
+    ]);
   });
 });
 
 describe("sending an invitation that was not sent", () => {
-  it("is offered for an interview nobody has been invited to, and not otherwise", () => {
+  it("is offered for an interview nobody has been invited to, and not otherwise", async () => {
+    const user = userEvent.setup();
     const { unmount } = render(
       <ToastProvider>
         <InterviewsCard
@@ -298,21 +320,17 @@ describe("sending an invitation that was not sent", () => {
         />
       </ToastProvider>,
     );
-    expect(
-      screen.getByRole("button", { name: "Send the invitation" }),
-    ).toBeInTheDocument();
+    expect(await choices(user)).toContain("Send the invitation");
     unmount();
     show([view({ notices: [notice({ status: "SENT" })] })]);
-    expect(
-      screen.queryByRole("button", { name: "Send the invitation" }),
-    ).toBeNull();
+    expect(await choices(user)).not.toContain("Send the invitation");
   });
 
-  it("is not offered when this server does not say what was sent, or does not send mail", () => {
+  it("is not offered when this server does not say what was sent, or does not send mail", async () => {
     show([view({ notices: null })]);
-    expect(
-      screen.queryByRole("button", { name: "Send the invitation" }),
-    ).toBeNull();
+    expect(await choices(userEvent.setup())).not.toContain(
+      "Send the invitation",
+    );
   });
 
   it("asks first, says who it goes to and from whom, and sends only on the button that says so", async () => {
@@ -326,30 +344,25 @@ describe("sending an invitation that was not sent", () => {
     }));
     gateway.current = fake({ notify });
     const props = show([view({ notices: [notice({ status: "NOT_ASKED" })] })]);
-    await user.click(
-      screen.getByRole("button", { name: "Send the invitation" }),
-    );
+    await choose(user, "Send the invitation");
     const dialog = await screen.findByRole("dialog", {
       name: "Send the invitation?",
     });
     expect(dialog).toHaveTextContent(
       "Technical with Chioma Aduba, Tue 20 Oct, 10:00",
     );
-    expect(dialog).toHaveTextContent(
-      "Nothing is sent unless you press the button.",
-    );
     expect(dialog).toHaveTextContent("From: Schull Technologies via ApproveHR");
     expect(notify).not.toHaveBeenCalled();
     await user.click(
       within(dialog).getByRole("button", {
-        name: "Send the invitation with a calendar file",
+        name: "Send the invitation",
       }),
     );
     await waitFor(() => expect(notify).toHaveBeenCalled());
     const done = await screen.findByRole("dialog", {
       name: "Invitation asked for",
     });
-    expect(done).toHaveTextContent("Queued is not sent");
+    expect(done).toHaveTextContent("queued, not sent yet");
     expect(props.onChanged).toHaveBeenCalled();
   });
 
@@ -358,9 +371,7 @@ describe("sending an invitation that was not sent", () => {
     const notify = vi.fn();
     gateway.current = fake({ notify });
     show([view({ notices: [notice({ status: "NOT_ASKED" })] })]);
-    await user.click(
-      screen.getByRole("button", { name: "Send the invitation" }),
-    );
+    await choose(user, "Send the invitation");
     const dialog = await screen.findByRole("dialog", {
       name: "Send the invitation?",
     });
@@ -373,7 +384,7 @@ describe("sending an invitation that was not sent", () => {
 
 describe("a change shows at once, and is put back when it is refused", () => {
   const cancelling = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await choose(user, "Cancel the interview");
     const dialog = await screen.findByRole("dialog", {
       name: "Cancel this interview?",
     });
@@ -419,7 +430,8 @@ describe("a change shows at once, and is put back when it is refused", () => {
       await screen.findByRole("dialog", { name: "Interview cancelled" }),
     ).toBeInTheDocument();
     expect(props.onChanged).toHaveBeenCalled();
-    expect(screen.getByText(/Cancelled: Role on hold/)).toBeInTheDocument();
+    expect(screen.getByRole("listitem")).toHaveTextContent("Cancelled");
+    expect(screen.getByText("Why: Role on hold")).toBeInTheDocument();
   });
 
   it("puts the card back and shows the API's own sentence when the cancel is refused", async () => {
@@ -439,11 +451,9 @@ describe("a change shows at once, and is put back when it is refused", () => {
         "That interview has already taken place.",
       ),
     ).toBeInTheDocument();
-    const card = screen
-      .getByText("Technical")
-      .closest("[aria-busy], div.rounded-md") as HTMLElement;
+    const card = screen.getByText("Technical").closest("li") as HTMLElement;
     expect(within(card).queryByText("Saving")).toBeNull();
-    expect(within(card).getByText("scheduled")).toBeInTheDocument();
+    expect(within(card).getByText("Scheduled")).toBeInTheDocument();
     expect(
       within(card).getByRole("button", { name: /Add to calendar/ }),
     ).toBeInTheDocument();
@@ -466,22 +476,22 @@ describe("a change shows at once, and is put back when it is refused", () => {
 
   /* UAT 23 Nov, U91 / PERF-30: an interview two days away was marked
      complete. */
-  it("does not offer Mark complete before the interview has started", () => {
+  it("does not offer It took place before the interview has started", async () => {
     gateway.current = fake();
     show([view()]);
-    expect(screen.queryByRole("button", { name: "Mark complete" })).toBeNull();
-    expect(screen.getByRole("button", { name: "No-show" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "It took place" })).toBeNull();
+    expect(await choices(userEvent.setup())).toContain("They did not come");
   });
 
   it("offers it once the start time has come", () => {
     gateway.current = fake({ now: () => "2026-10-20T09:05:00.000Z" });
     show([view()]);
     expect(
-      screen.getByRole("button", { name: "Mark complete" }),
+      screen.getByRole("button", { name: "It took place" }),
     ).toBeInTheDocument();
   });
 
-  it("puts a refused 'Mark complete' back and says the API's sentence", async () => {
+  it("puts a refused 'It took place' back and says the API's sentence", async () => {
     const user = userEvent.setup();
     const complete = vi.fn(async () => {
       throw new ApiError(
@@ -494,13 +504,13 @@ describe("a change shows at once, and is put back when it is refused", () => {
     gateway.current = fake({ complete, now: () => "2026-10-20T10:30:00.000Z" });
     const onNotice = vi.fn();
     show([view()], { onNotice });
-    await user.click(screen.getByRole("button", { name: "Mark complete" }));
+    await user.click(screen.getByRole("button", { name: "It took place" }));
     await waitFor(() =>
       expect(onNotice).toHaveBeenCalledWith(
         "danger",
         "You need the following to do that: Hire.",
       ),
     );
-    expect(screen.getByText("scheduled")).toBeInTheDocument();
+    expect(screen.getByText("Scheduled")).toBeInTheDocument();
   });
 });

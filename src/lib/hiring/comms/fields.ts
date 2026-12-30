@@ -357,7 +357,7 @@ export const KINDS: readonly Omit<EmailKindInfo, "defaultTemplateId">[] = [
   {
     kind: "DECLINE",
     label: "Not taking them forward",
-    when: "Sent when somebody is rejected and the person doing it asks for it to be sent.",
+    when: "Sent when somebody is turned down and the person doing it asks for it to be sent.",
     audience: "CANDIDATE",
     fields: [...COMMON, "stage_name", "reference", "recruiter_name"],
     builtIn: {

@@ -1,15 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  LoadState,
-  Select,
-  useToast,
-} from "@/components/ui";
+import { Button, LoadState, Select, useToast } from "@/components/ui";
+import { LedgerSection } from "@/components/ui/ledger";
 import { ApiError } from "@/lib/api/client";
 import type { ApiQuestion, ApiSection } from "@/lib/api/performance";
 import {
@@ -99,34 +92,31 @@ export function SectionChoices({
   if (!loading && error === null && rows.length === 0) return null;
 
   return (
-    <Card>
-      <CardHeader title="Overall ratings" />
-      <CardBody>
-        <LoadState
-          loading={loading}
-          error={error}
-          subject="the sections"
-          onRetry={reload}
-          hasData={rows.length > 0}
-          skeleton="list"
-        >
-          <ul className="flex flex-col divide-y divide-line">
-            {rows.map((section) => (
-              <SectionRow
-                key={section.id}
-                cycleId={cycleId}
-                section={section}
-                saved={askedChoiceOf(askedOf.get(section.id))}
-                onChanged={() => {
-                  reload();
-                  onChanged();
-                }}
-              />
-            ))}
-          </ul>
-        </LoadState>
-      </CardBody>
-    </Card>
+    <LedgerSection title="Overall ratings">
+      <LoadState
+        loading={loading}
+        error={error}
+        subject="the sections"
+        onRetry={reload}
+        hasData={rows.length > 0}
+        skeleton="list"
+      >
+        <ul className="divide-y divide-line border-y border-line">
+          {rows.map((section) => (
+            <SectionRow
+              key={section.id}
+              cycleId={cycleId}
+              section={section}
+              saved={askedChoiceOf(askedOf.get(section.id))}
+              onChanged={() => {
+                reload();
+                onChanged();
+              }}
+            />
+          ))}
+        </ul>
+      </LoadState>
+    </LedgerSection>
   );
 }
 
@@ -224,23 +214,18 @@ function SectionRow({
 export function SectionAskedList({ questions }: { questions: ApiQuestion[] }) {
   if (questions.length === 0) return null;
   return (
-    <Card>
-      <CardHeader title="Overall ratings" />
-      <CardBody>
-        <ul className="flex flex-col gap-2">
-          {questions.map((q) => (
-            <li
-              key={q.id}
-              className="flex items-center justify-between gap-3 rounded-md border border-line p-3 text-body-sm text-ink"
-            >
-              <span>{q.sectionName ?? q.prompt}</span>
-              <span className="shrink-0 text-meta text-muted">
-                {whoIsAsked(q.askedOf)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </CardBody>
-    </Card>
+    <LedgerSection title="Overall ratings">
+      <ul className="divide-y divide-line border-y border-line">
+        {questions.map((q) => (
+          <li
+            key={q.id}
+            className="flex items-baseline justify-between gap-6 py-3 text-body-sm text-ink"
+          >
+            <span>{q.sectionName ?? q.prompt}</span>
+            <span className="shrink-0 text-muted">{whoIsAsked(q.askedOf)}</span>
+          </li>
+        ))}
+      </ul>
+    </LedgerSection>
   );
 }

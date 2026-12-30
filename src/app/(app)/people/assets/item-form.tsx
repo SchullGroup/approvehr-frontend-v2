@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Button,
   Callout,
@@ -9,8 +9,10 @@ import {
   Input,
   Modal,
   Picker,
+  SearchPicker,
   Select,
   Textarea,
+  type PickerOption,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -24,43 +26,23 @@ import {
   type ItemPatch,
 } from "@/lib/store/assets";
 import { useDepartments } from "@/lib/store/departments";
-import { useEmployeeDirectory } from "@/lib/store/employees-api";
+import { useEmployeeSearch } from "@/lib/store/employees-api";
 import { useOrgTimezone } from "@/lib/store/session";
 import { useWorkLocations } from "@/lib/store/work-locations";
 
 /**
  * Add or edit one piece of equipment.
  *
- * ## Two required fields, and the rest optional
+ * What it is and its tag are all it needs. The rest is under "More details", so
+ * an owner with thirty laptops does not give up on the first one.
  *
- * The tag and what it is. Everything a stock-take or a departmental cost
- * report needs — location, department, make, model, serial, what it cost — can
- * be filled in later, because the alternative is an owner with thirty laptops
- * abandoning the form on the first one. A tag that is already on something is
- * refused by name: "Tag AHR-LT-01 is already on MacBook Air". Those fields sit
- * behind "More details", closed by default, so the form somebody actually
- * fills in — register it, say who has it — is five fields, not twelve.
- *
- * ## Assigning it here is the hand-over flow, run once, at creation
- *
- * "Assign to" only appears while adding: creating and handing over is one
- * click, not two screens, for the ordinary case of a laptop bought for a named
- * person. It calls the exact same write `HandOverDialog` does, which is why
- * editing an *existing* item still uses that dialog rather than a second copy
- * of an assignee field here — reassigning something already on the register is
- * a decision with a "who has it now" history behind it, which belongs on the
- * item panel where that history is visible.
- *
- * ## Why status is not on this form
- *
- * "Where it is" is not a fact somebody types. It follows from what has happened
- * to the thing: handing it over makes it assigned, taking it back makes it
- * available, a repair makes it a workshop item. The three changes a person
- * genuinely decides — it is lost, it turned up, it is written off — are buttons
- * on the item panel, where each one says what it does.
+ * "Who has it" is only here while adding, and makes the same write as
+ * `HandOverDialog`. Moving something that already has a history happens on the
+ * item, where that history can be seen. Where it stands is never typed: it
+ * follows from handing over, taking back and fixing.
  */
 export function ItemForm({
-  item: itemProp,
+  item,
   open,
   kinds,
   onCreateKind,
@@ -68,58 +50,28 @@ export function ItemForm({
   onCreate,
   onSave,
 }: {
-  /** Absent or null means "add". Present means "edit this one" — `null`
-   *  while the edit call site is closed, see the freeze below for why. */
+  /** Left out to add one. */
   item?: EquipmentItem | null;
   open: boolean;
   kinds: EquipmentKind[];
-  /**
-   * Opens the add-a-kind dialog over this form.
-   *
-   * Optional: where it is absent the picker has no create row, which is right
-   * for a reader who may not change the company's list.
-   */
+  /** Opens the add-a-kind dialog over this form, which keeps what was typed. */
   onCreateKind?: () => void;
   onClose: () => void;
   onCreate?: (
     input: ItemInput,
-    assignTo?: { employeeId: string },
+    assignTo?: { employeeId: string; name: string },
   ) => Promise<void>;
   onSave?: (patch: ItemPatch) => Promise<void>;
 }) {
-  /* Remembers the last real item: the edit call site clears its prop to null
-     the instant it closes this, but the modal has to stay mounted with real
-     content so `Modal` below can animate its own close off the real `open`.
-     The add call site never passes a truthy item at all, so this never
-     fires for that instance and `item` stays undefined throughout. */
-  const [item, setItem] = useState(itemProp);
-  if (itemProp && itemProp !== item) setItem(itemProp);
-
   const editing = item != null;
   const timeZone = useOrgTimezone();
-
   const departments = useDepartments();
   const locations = useWorkLocations();
-  /* Fetched the same way regardless of create/edit, same as departments and
-     locations above — a directory read is no heavier than either of those. */
-  const { employees, loading: peopleLoading } = useEmployeeDirectory({
-    pageSize: 200,
-  });
-  const colleagues = useMemo(
-    () =>
-      employees
-        .map((employee) => ({
-          id: employee.id,
-          name: `${employee.firstName} ${employee.lastName}`,
-          detail: `${employee.employeeNo} · ${employee.jobTitle}`,
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [employees],
-  );
+  const search = useEmployeeSearch();
 
   const [tag, setTag] = useState(item?.tag ?? "");
   const [name, setName] = useState(item?.name ?? "");
-  const [assigneeId, setAssigneeId] = useState("");
+  const [person, setPerson] = useState<PickerOption | null>(null);
   const [kindId, setKindId] = useState(item?.kindId ?? "");
   const [departmentId, setDepartmentId] = useState(item?.departmentId ?? "");
   const [workLocationId, setWorkLocationId] = useState(
@@ -139,9 +91,7 @@ export function ItemForm({
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
-  /* Naira in the box, kobo on the wire — and the conversion happens in the
-     store, not here. An empty box means "nobody knows", which is different
-     from zero and is why this is a string until the moment it is sent. */
+  /* An empty box means "nobody knows", which is not zero. */
   const costNumber = cost.trim() === "" ? null : Number(cost);
   const costInvalid =
     costNumber !== null && (Number.isNaN(costNumber) || costNumber < 0);
@@ -186,7 +136,7 @@ export function ItemForm({
             condition,
             ...(notes.trim() ? { notes: notes.trim() } : {}),
           },
-          assigneeId ? { employeeId: assigneeId } : undefined,
+          person ? { employeeId: person.value, name: person.label } : undefined,
         );
       }
       onClose();
@@ -201,145 +151,70 @@ export function ItemForm({
     }
   }
 
+  const conditionField = (
+    <Field label="Condition">
+      <Select
+        value={condition}
+        onChange={(event) => setCondition(event.target.value as AssetCondition)}
+      >
+        {CONDITIONS.map((value) => (
+          <option key={value} value={value}>
+            {CONDITION_LABEL[value]}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      size="lg"
       title={item ? `Edit ${item.name}` : "Add equipment"}
-      description={
-        editing
-          ? undefined
-          : "A tag, what it is, and who has it if you already know. Everything else can wait."
-      }
       footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button
             variant="accent"
-            disabled={!ready || busy}
+            loading={busy}
+            disabled={!ready}
             onClick={() => void submit()}
           >
-            {busy ? "Saving…" : editing ? "Save" : "Add it"}
+            {editing ? "Save" : "Add it"}
           </Button>
-        </div>
+        </>
       }
     >
       <div className="flex flex-col gap-4">
-        {refusal && (
-          <Callout tone="warning" title="Not saved">
-            {refusal}
-          </Callout>
-        )}
-
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            label="Tag"
-            required
-            help="The label you would read off the case."
-          >
-            <Input
-              value={tag}
-              autoFocus={!editing}
-              placeholder="AHR-LT-06"
-              onChange={(e) => {
-                const value = e.target.value;
-                setTag(value);
-              }}
-            />
-          </Field>
-
-          <Field label="What it is" required>
+          <Field label="What it is">
             <Input
               value={name}
+              autoFocus={!editing}
               placeholder="HP ProBook 450"
-              onChange={(e) => {
-                const value = e.target.value;
-                setName(value);
-              }}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </Field>
+          <Field label="Tag" help="The label you would read off the case.">
+            <Input
+              value={tag}
+              placeholder="LAP-012"
+              onChange={(event) => setTag(event.target.value)}
             />
           </Field>
         </div>
 
-        {!editing && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {/* Only while adding — see the header on why reassigning an
-                existing item stays on `HandOverDialog` instead of here. */}
-            <Field
-              label="Assign to"
-              optional
-              help={peopleLoading ? "Loading the staff list." : undefined}
-            >
-              <Select
-                value={assigneeId}
-                placeholder="Leave it in the store room"
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setAssigneeId(value);
-                }}
-              >
-                {colleagues.map((person) => (
-                  <option key={person.id} value={person.id}>
-                    {person.name} — {person.detail}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            <Field label="What state it is in">
-              <Select
-                value={condition}
-                onChange={(e) => {
-                  const value = e.target.value as AssetCondition;
-                  setCondition(value);
-                }}
-              >
-                {CONDITIONS.map((value) => (
-                  <option key={value} value={value}>
-                    {CONDITION_LABEL[value]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-        )}
-
-        {editing && (
-          <Field label="What state it is in">
-            <Select
-              value={condition}
-              onChange={(e) => {
-                const value = e.target.value as AssetCondition;
-                setCondition(value);
-              }}
-            >
-              {CONDITIONS.map((value) => (
-                <option key={value} value={value}>
-                  {CONDITION_LABEL[value]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
-
         <Field
           label="Kind"
+          optional
           help="Decides whether it must be handed back when somebody leaves."
         >
-          {/*
-            `Picker`, not a native `<Select>`. The native one rendered the
-            platform's own wheel on a phone and, more to the point, had
-            nowhere to put "add a new kind" — so somebody with a kind of kit
-            the list did not cover had to abandon a half-filled form, find the
-            Kinds tab, add it, and start again. The create row is last in the
-            list, which is where the rest of the app puts it.
-          */}
           <Picker
             value={kindId}
             onChange={setKindId}
-            placeholder="Not sorted into a kind"
+            placeholder="Choose a kind"
             options={kinds.map((kind) => ({
               value: kind.id,
               label: kind.returnRequired
@@ -354,126 +229,116 @@ export function ItemForm({
           />
         </Field>
 
+        {editing ? (
+          conditionField
+        ) : (
+          <Field label="Who has it" optional>
+            <SearchPicker
+              selected={person}
+              onSelect={(option) =>
+                setPerson(option.value === "" ? null : option)
+              }
+              onQueryChange={search.search}
+              /* The way back, once somebody has been chosen. */
+              options={
+                person
+                  ? [{ value: "", label: "Nobody yet" }, ...search.options]
+                  : search.options
+              }
+              pending={search.pending}
+              failed={search.failed}
+              onRetry={search.retry}
+              more={search.more}
+              placeholder="Nobody yet"
+            />
+          </Field>
+        )}
+
         <Disclosure
           title="More details"
-          hint="Location, department, make, model, serial, what it cost."
           keepMounted
           region={false}
+          panelClassName="flex flex-col gap-4"
         >
-          <div className="flex flex-col gap-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              {/* Where it lives, and whose budget it is on — independent of
-                  each other and of who is holding it (that's the handover
-                  flow above). What a stock-take and a departmental cost
-                  report read. */}
-              <Field label="Work location" optional>
-                <Picker
-                  value={workLocationId}
-                  onChange={setWorkLocationId}
-                  placeholder="Not set"
-                  loading={locations.loading}
-                  options={locations.locations.map((l) => ({
-                    value: l.id,
-                    label: l.name,
-                  }))}
-                />
-              </Field>
-
-              <Field label="Department" optional>
-                <Picker
-                  value={departmentId}
-                  onChange={setDepartmentId}
-                  placeholder="Not assigned"
-                  loading={departments.loading}
-                  options={departments.flat.map((d) => ({
-                    value: d.id,
-                    label: d.name,
-                  }))}
-                />
-              </Field>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Make">
-                <Input
-                  value={make}
-                  placeholder="HP"
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setMake(value);
-                  }}
-                />
-              </Field>
-              <Field label="Model">
-                <Input
-                  value={model}
-                  placeholder="ProBook 450 G9"
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setModel(value);
-                  }}
-                />
-              </Field>
-              <Field label="Serial number">
-                <Input
-                  value={serialNumber}
-                  placeholder="5CD1207QZK"
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setSerialNumber(value);
-                  }}
-                />
-              </Field>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Bought on">
-                <Input
-                  type="date"
-                  value={purchasedOn}
-                  max={today(timeZone)}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setPurchasedOn(value);
-                  }}
-                />
-              </Field>
-
-              <Field
-                optional
-                label="What it cost, in naira"
-                {...(costInvalid
-                  ? { error: "Enter a figure like 780000." }
-                  : {})}
-              >
-                <Input
-                  inputMode="decimal"
-                  value={cost}
-                  placeholder="780000"
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setCost(value);
-                  }}
-                />
-              </Field>
-            </div>
-
+          <div className="grid gap-4 sm:grid-cols-2">
+            {!editing && conditionField}
+            <Field label="Serial number">
+              <Input
+                value={serialNumber}
+                placeholder="5CD1207QZK"
+                onChange={(event) => setSerialNumber(event.target.value)}
+              />
+            </Field>
+            <Field label="Make">
+              <Input
+                value={make}
+                placeholder="HP"
+                onChange={(event) => setMake(event.target.value)}
+              />
+            </Field>
+            <Field label="Model">
+              <Input
+                value={model}
+                placeholder="ProBook 450 G9"
+                onChange={(event) => setModel(event.target.value)}
+              />
+            </Field>
+            <Field label="Bought on">
+              <Input
+                type="date"
+                value={purchasedOn}
+                max={today(timeZone)}
+                onChange={(event) => setPurchasedOn(event.target.value)}
+              />
+            </Field>
             <Field
-              label="Notes"
-              help="Where it lives, what came with it. Optional."
+              label="Cost in naira"
+              {...(costInvalid ? { error: "Enter a figure like 780000." } : {})}
             >
-              <Textarea
-                rows={3}
-                value={notes}
-                placeholder="Kept at the Ikeja office. Charger and sleeve included."
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setNotes(value);
-                }}
+              <Input
+                inputMode="decimal"
+                value={cost}
+                placeholder="780000"
+                onChange={(event) => setCost(event.target.value)}
+              />
+            </Field>
+            {/* Where it lives and whose budget it is on. Neither follows from
+                who is holding it. */}
+            <Field label="Kept at">
+              <Picker
+                value={workLocationId}
+                onChange={setWorkLocationId}
+                placeholder="Choose an office"
+                loading={locations.loading}
+                options={locations.locations.map((place) => ({
+                  value: place.id,
+                  label: place.name,
+                }))}
+              />
+            </Field>
+            <Field label="Department">
+              <Picker
+                value={departmentId}
+                onChange={setDepartmentId}
+                placeholder="Choose a department"
+                loading={departments.loading}
+                options={departments.flat.map((unit) => ({
+                  value: unit.id,
+                  label: unit.name,
+                }))}
               />
             </Field>
           </div>
+          <Field label="Notes">
+            <Textarea
+              rows={2}
+              value={notes}
+              placeholder="Charger and sleeve included."
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          </Field>
         </Disclosure>
+        {refusal && <Callout tone="danger">{refusal}</Callout>}
       </div>
     </Modal>
   );

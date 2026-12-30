@@ -177,10 +177,10 @@ describe("the table", () => {
       .getByRole("button", { name: "Chidi Eze" })
       .closest("tr")!;
     expect(within(chidi).getByTitle("The mean of 2 ratings")).toHaveTextContent(
-      "3.0 of 5",
+      /^3\.0$/,
     );
     expect(within(chidi).getByTitle("The mean of 2 scores")).toHaveTextContent(
-      "3.5 of 5",
+      /^3\.5$/,
     );
     const femi = within(table())
       .getByRole("button", { name: "Femi Ola" })
@@ -208,11 +208,11 @@ describe("the table", () => {
         .filter((b) => /Chidi|Femi/.test(b.textContent ?? ""))
         .map((b) => b.textContent);
     await user.click(
-      within(table()).getByRole("button", { name: /Average overall rating/ }),
+      within(table()).getByRole("button", { name: /Average rating given/ }),
     );
     expect(order()).toEqual(["Chidi Eze", "Femi Ola"]);
     await user.click(
-      within(table()).getByRole("button", { name: /Average overall rating/ }),
+      within(table()).getByRole("button", { name: /Average rating given/ }),
     );
     expect(order()).toEqual(["Chidi Eze", "Femi Ola"]);
   });
@@ -261,8 +261,8 @@ describe("one appraiser's people", () => {
     expect(
       within(drawer).getByRole("link", { name: "Ada Obi" }),
     ).toHaveAttribute("href", "/performance/periods/c1/people/e1");
-    expect(within(drawer).getByText("Exceeds")).toBeInTheDocument();
-    expect(within(drawer).getByText("Partly")).toBeInTheDocument();
+    expect(within(drawer).getByText("Rated Exceeds")).toBeInTheDocument();
+    expect(within(drawer).getByText("Rated Partly")).toBeInTheDocument();
     expect(
       within(drawer).getAllByText(/Meets Expectations|4/).length,
     ).toBeGreaterThan(0);
@@ -276,7 +276,7 @@ describe("one appraiser's people", () => {
     );
     const drawer = await screen.findByRole("dialog");
     const open = within(drawer).getByRole("link", {
-      name: "Open, review of Ada Obi by Chidi Eze",
+      name: "Open Chidi Eze's appraisal of Ada Obi",
     });
     expect(open).toHaveAttribute("href", "/performance/reviews/r1");
   });
@@ -287,8 +287,8 @@ describe("one appraiser's people", () => {
     await user.click(within(table()).getByRole("button", { name: "Femi Ola" }));
     const drawer = await screen.findByRole("dialog");
     expect(within(drawer).getByText("Not sent")).toBeInTheDocument();
-    expect(within(drawer).queryByText("Overall rating given")).toBeNull();
-    expect(within(drawer).getByText("Not recorded")).toBeInTheDocument();
+    expect(within(drawer).queryByText(/^Rated/)).toBeNull();
+    expect(within(drawer).queryByText(/^Scored/)).toBeNull();
   });
 });
 

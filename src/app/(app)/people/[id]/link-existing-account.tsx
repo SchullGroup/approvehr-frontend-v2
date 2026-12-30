@@ -1,10 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Link2 } from "lucide-react";
 import {
   Button,
-  Callout,
   Field,
   Modal,
   Select,
@@ -25,19 +23,20 @@ import { invitesApi, type UnlinkedUser } from "@/lib/api/invites";
  * this is the screen that closes it: their own record, picked from the
  * directory like anyone else's, with this dialog reachable from it.
  */
-function LinkExistingAccount({
+export function LinkExistingAccount({
   open,
   employeeId,
   employeeName,
   onClose,
 }: {
-  /* Controlled by `LinkExistingAccountButton`. Stays mounted at all times so
+  /* Controlled by the record page. Stays mounted at all times so
      its own exit animation can run when `open` goes false, instead of the
      button unmounting the whole subtree the instant it does. */
   open: boolean;
   employeeId: string;
   employeeName: string;
-  onClose: () => void;
+  /** `linked` once a sign-in has been put on this record. */
+  onClose: (linked: boolean) => void;
 }) {
   const toast = useToast();
   const [candidates, setCandidates] = useState<UnlinkedUser[] | null>(null);
@@ -72,7 +71,7 @@ function LinkExistingAccount({
         title: `${linked.name}'s sign-in is now ${employeeName}`,
         tone: "success",
       });
-      onClose();
+      onClose(true);
     } catch (caught) {
       setFailed(
         caught instanceof ApiError
@@ -87,11 +86,11 @@ function LinkExistingAccount({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => onClose(false)}
       title={`Link a sign-in to ${employeeName}`}
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="ghost" onClick={() => onClose(false)}>
             Cancel
           </Button>
           <Button
@@ -111,14 +110,12 @@ function LinkExistingAccount({
         </div>
       ) : candidates.length === 0 ? (
         <p className="text-body-sm leading-relaxed text-muted">
-          Every sign-in in your company already has a personnel file, or there
-          is only one account and it is already linked. There is nothing to link
-          here yet.
+          Every sign-in in your company already belongs to somebody.
         </p>
       ) : (
         <Field
           label="Sign-in"
-          help="Whoever this is will see this record's documents, leave and payslips as their own."
+          help="They will see this record's documents, leave and payslips as their own."
         >
           <Select value={userId} onChange={(e) => setUserId(e.target.value)}>
             <option value="">Choose one</option>
@@ -132,35 +129,10 @@ function LinkExistingAccount({
       )}
 
       {failed && (
-        <Callout tone="danger" title="That did not work" className="mt-4">
+        <p role="alert" className="mt-4 text-body-sm text-ink">
           {failed}
-        </Callout>
+        </p>
       )}
     </Modal>
-  );
-}
-
-export function LinkExistingAccountButton({
-  employeeId,
-  employeeName,
-}: {
-  employeeId: string;
-  employeeName: string;
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <Button variant="secondary" size="sm" block onClick={() => setOpen(true)}>
-        <Link2 aria-hidden="true" className="size-3.5" />
-        Link an existing sign-in
-      </Button>
-      <LinkExistingAccount
-        open={open}
-        employeeId={employeeId}
-        employeeName={employeeName}
-        onClose={() => setOpen(false)}
-      />
-    </>
   );
 }

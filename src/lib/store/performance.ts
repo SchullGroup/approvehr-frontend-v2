@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import type { BadgeTone } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
   FULL_WEIGHT_BP,
@@ -21,6 +20,7 @@ import {
   type FairnessPeriods,
   type ApiCompetency,
   type ApiCycle,
+  type ApiCycleFinalised,
   type ApiCycleParticipants,
   type ApiSection,
   type ApiEmployeeScore,
@@ -58,10 +58,7 @@ import {
   type ApiScoringWeights,
   type ScoringPartInput,
   type ApiScoringWeightsSaved,
-  type ApiTask,
-  type ApiTaskGrade,
   type ApiTaskForGrading,
-  type ScoreBand,
   type ScoreComponent,
   type WeightSet,
   type AnswerBody,
@@ -190,42 +187,6 @@ import {
 
 /* ------------------------------------------------------------------- labels */
 
-export const GOAL_STATUS_LABEL: Record<GoalStatus, string> = {
-  ON_TRACK: "On track",
-  AT_RISK: "At risk",
-  OFF_TRACK: "Off track",
-  DONE: "Done",
-};
-
-export const GOAL_STATUS_TONE: Record<GoalStatus, BadgeTone> = {
-  ON_TRACK: "info",
-  AT_RISK: "warning",
-  OFF_TRACK: "danger",
-  /* Not `success`: green is the approval colour in this design system, and a
-     finished goal is not an approval. */
-  DONE: "neutral",
-};
-
-/**
- * The tone of each rung of the agreement lifecycle. **No label map beside it.**
- *
- * `ApiGoal.approvalLabel` carries the wording, so a second copy here would be a
- * second answer to the same question. A tone is a design decision this side owns
- * and the API has no business sending.
- *
- * `AGREED` is `success` — green, which this design system reserves for the
- * approval act, and agreeing an objective is exactly that. Waiting is `warning`
- * rather than `info`: somebody owes an answer, and it is the one state on this
- * axis that is a job rather than a fact.
- */
-export const APPROVAL_TONE: Record<ObjectiveApproval, BadgeTone> = {
-  DRAFT: "neutral",
-  AWAITING_APPROVAL: "warning",
-  AGREED: "success",
-  NEEDS_REVISION: "info",
-  REJECTED: "danger",
-};
-
 /**
  * Whether this objective can be sent for agreement at all.
  *
@@ -240,11 +201,6 @@ export function mayBeSubmitted(goal: ApiGoal): boolean {
   if (goal.approval !== "DRAFT" && goal.approval !== "NEEDS_REVISION")
     return false;
   return goal.reviewCycleId !== null || goal.dueQuarter !== null;
-}
-
-/** What a measure is asking of you, in three words. Direction included. */
-export function measureDirection(measure: ApiKeyResult): string {
-  return measure.lowerIsBetter ? "Lower is better" : "Higher is better";
 }
 
 /* ------------------------------------------------------------- the cascade */
@@ -1312,7 +1268,7 @@ function demoReview(
     periodStart: cycle.periodStart,
     periodEnd: cycle.periodEnd,
     kind,
-    kindLabel: kind === "SELF" ? "Self-review" : "Manager review",
+    kindLabel: kind === "SELF" ? "Self-appraisal" : "Manager review",
     anonymous: false,
     subjectId,
     subjectName: subject ? `${subject.firstName} ${subject.lastName}` : "You",
@@ -1343,7 +1299,7 @@ function demoReview(
 /**
  * The three sign-off facts for one demo review.
  *
- * Only a **manager** review is ever finalised: a self-review is not a rating of
+ * Only a **manager** review is ever finalised: a self-appraisal is not a rating of
  * record and peer feedback is an aggregate nobody signs, so finalising either
  * would invent a rating out of something that never was one. The API refuses
  * both, and so does this.
@@ -1512,13 +1468,9 @@ export type Source = "api" | "demo";
 /** Which cascade you are looking at. One route, three readings of it. */
 export type KpiScope = "mine" | "team" | "company";
 
-export const SCOPE_LABEL: Record<KpiScope, string> = {
-  mine: "My objectives",
-  team: "My team",
-  company: "Whole company",
-};
-
 const PAGE = 200;
+/** Two thousand objectives, so a wrong `hasMore` cannot ask for ever. */
+const COMPANY_PAGES = 10;
 
 /**
  * The cascade, for one scope.
@@ -1549,8 +1501,18 @@ export function useKpis(
   const load = useCallback(
     async (signal: AbortSignal): Promise<ApiGoal[]> => {
       if (scope === "company") {
-        const page = await performanceApi.goals({ pageSize: PAGE }, signal);
-        return page.data;
+        /* Every page: the list counts, searches and sorts what it holds, so
+           one page of a bigger company would answer all three wrongly. */
+        const all: ApiGoal[] = [];
+        for (let page = 1; page <= COMPANY_PAGES; page += 1) {
+          const answer = await performanceApi.goals(
+            { pageSize: PAGE, page },
+            signal,
+          );
+          all.push(...answer.data);
+          if (!answer.meta?.hasMore) break;
+        }
+        return all;
       }
       /* `allSettled`, for the reason `useAppraisals` records at length: the
          scoped read refuses for a sign-in with no linked staff record, and a
@@ -2252,7 +2214,7 @@ export function useAppraisals(): {
  *
  * Empty, and that is not a gap. The demo never gives anybody a manager review to
  * write about somebody else — `demoMyReviews`'s `toComplete` is that person's own
- * self-review and nothing else — so there is no sent review for this to lose. A
+ * self-appraisal and nothing else — so there is no sent review for this to lose. A
  * refusal here would be explaining the absence of a thing that cannot exist.
  */
 export function useReviewsIWrote(
@@ -3416,6 +3378,28 @@ export function useCycleMutations() {
       [guard],
     ),
 
+    /**
+     * One-way. Every score in the period that can be made final, however many batches it takes.
+     * Somebody left in one batch is tried again in the next, so the last answer about them stands.
+     */
+    finaliseAll: useCallback(
+      async (id: string) => {
+        guard("Making scores final needs the API. It cannot be undone.");
+        const left = new Map<string, ApiCycleFinalised["left"][number]>();
+        const notTold: string[] = [];
+        let finalised = 0;
+        for (;;) {
+          const batch = await performanceApi.finaliseCycle(id);
+          finalised += batch.finalised;
+          notTold.push(...batch.notTold);
+          for (const one of batch.left) left.set(one.employeeId, one);
+          if (batch.remaining === 0 || batch.finalised === 0) break;
+        }
+        return { finalised, notTold, left: [...left.values()] };
+      },
+      [guard],
+    ),
+
     /** One-way. Every manager's review becomes readable by its subject. */
     publish: useCallback(
       async (id: string) => {
@@ -3527,70 +3511,6 @@ export function useTasksForGrading(): {
     loading: isConnected ? fetched.loading : false,
     error: isConnected ? fetched.error : null,
     reload: fetched.reload,
-  };
-}
-
-/**
- * Everything logged against one objective, newest first.
- *
- * No demo simulation for the same reason `useTasksForGrading` has none: a
- * manager reads what their report logs here, so state one browser invented
- * would never reach the person grading it.
- */
-export function useGoalTasks(goalId: string | null): {
-  tasks: ApiTask[];
-  loading: boolean;
-  error: ApiError | null;
-  reload: () => void;
-} {
-  const { isConnected } = useSession();
-  const active = goalId !== null && isConnected;
-
-  const load = useCallback(
-    async (signal: AbortSignal) => performanceApi.tasks(goalId ?? "", signal),
-    [goalId],
-  );
-
-  const fetched = useFetched<ApiTask[]>(
-    `goal-tasks|${goalId ?? "none"}`,
-    active,
-    load,
-  );
-
-  return {
-    tasks: active ? (fetched.data ?? []) : [],
-    loading: active ? fetched.loading : false,
-    error: active ? fetched.error : null,
-    reload: fetched.reload,
-  };
-}
-
-const TASK_OFFLINE =
-  "The task log needs the API: a manager grading a report's task is " +
-  "state they both then read, and this browser cannot hold it for them.";
-
-export function useTaskActions() {
-  const { isConnected } = useSession();
-
-  return {
-    editable: isConnected,
-    submitTask: useCallback(
-      async (
-        goalId: string,
-        body: { keyResultId?: string; description: string },
-      ) => {
-        if (!isConnected) offline(TASK_OFFLINE);
-        return performanceApi.submitTask(goalId, body);
-      },
-      [isConnected],
-    ),
-    gradeTask: useCallback(
-      async (id: string, grade: ApiTaskGrade, note?: string) => {
-        if (!isConnected) offline(TASK_OFFLINE);
-        return performanceApi.gradeTask(id, grade, note);
-      },
-      [isConnected],
-    ),
   };
 }
 
@@ -4189,7 +4109,7 @@ export function useEmployeeScore(
  *
  * `ApiCycleParticipants` answers it per person per form; this collapses it into
  * the sentence a cycle owner actually needs — "Grace has not sent her
- * self-review", "Tunde has not written Musa's". A row appears **only** when
+ * self-appraisal", "Tunde has not written Musa's". A row appears **only** when
  * something is genuinely missing, so an empty list means everybody is in rather
  * than that the read failed.
  *
@@ -4219,7 +4139,7 @@ export function outstandingIn(
       rows.push({
         employeeId: person.employeeId,
         employeeName: person.employeeName,
-        what: `${person.employeeName} has not sent their self-review`,
+        what: `${person.employeeName} has not sent their self-appraisal`,
         reviewId: person.self.reviewId,
       });
     }
@@ -4242,26 +4162,6 @@ export function outstandingIn(
 /* ==========================================================================
  * How much each part counts: the scoring weights
  * ======================================================================== */
-
-/**
- * Which tone a band carries. **A frontend-only mapping, on purpose.**
- *
- * The band itself, its label, its meaning and its edges all come from the API —
- * a screen must never decide where "meets expectations" starts. What the API
- * cannot send is a colour, so this is the one thing about a band that lives here,
- * and it is keyed by the union so `tsc` refuses to build if a sixth band appears.
- *
- * Neutral for the middle band deliberately. Delivering what was agreed is the
- * ordinary outcome and colouring most of a company amber or green teaches people
- * to read the colour as the verdict rather than the words beside it.
- */
-export const BAND_TONE: Record<ScoreBand, BadgeTone> = {
-  OUTSTANDING: "success",
-  EXCEEDS: "accent",
-  MEETS: "neutral",
-  PARTIALLY_MEETS: "warning",
-  BELOW: "danger",
-};
 
 const WEIGHTS_SAVE_OFFLINE =
   "Saving the weights needs the API. They decide how everybody's score is put " +
@@ -4302,11 +4202,11 @@ const DEMO_WEIGHTS: ApiScoringWeights = {
     },
     { component: "LEADERSHIP", label: "Leadership", weightBp: 1_500 },
     { component: "MANAGER_APPRAISAL", label: "Manager appraisal", weightBp: 0 },
-    { component: "SELF_ASSESSMENT", label: "Self-assessment", weightBp: 0 },
+    { component: "SELF_ASSESSMENT", label: "Self-appraisal", weightBp: 0 },
   ],
   totalBp: FULL_WEIGHT_BP,
   selfAssessmentNote:
-    "Self-assessment is weighted at 0%. It is collected and shown beside the " +
+    "Self-appraisal is weighted at 0%. It is collected and shown beside the " +
     "manager's rating, and it does not change the score.",
 };
 

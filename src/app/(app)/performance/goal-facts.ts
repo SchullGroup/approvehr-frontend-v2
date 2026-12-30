@@ -16,25 +16,6 @@ import type { DirectoryPerson } from "@/lib/types";
  */
 
 /**
- * Which rung of the ladder this is, in words.
- *
- * From the API's own `level` rather than guessed. It used to read
- * `childCount > 0 ? "Team KPI"`, which labelled a **personal** KPI that
- * happened to have children as the team's — a guess that was wrong exactly
- * where the cascade matters. A department objective names its department,
- * because "Department objective" without saying which one is half a fact.
- */
-export function rungLabel(goal: ApiGoal): string {
-  if (goal.level === "company") return "Company objective";
-  if (goal.level === "department") {
-    return goal.departmentName
-      ? `${goal.departmentName} objective`
-      : "Department objective";
-  }
-  return "Personal objective";
-}
-
-/**
  * The status to draw beside an objective, or null when there is none to draw.
  *
  * `status` is a stored column that starts at ON_TRACK and is changed only when
@@ -72,7 +53,6 @@ export function takesReadings(goal: Pick<ApiGoal, "approval">): boolean {
 }
 
 export type GoalFacts = {
-  rung: string;
   progress: number;
   done: boolean;
   canShare: boolean;
@@ -91,7 +71,6 @@ export type GoalFacts = {
 export function goalFacts(goal: ApiGoal): GoalFacts {
   const done = goal.status === "DONE";
   return {
-    rung: rungLabel(goal),
     progress: goal.measuredProgress ?? goal.progress,
     done,
     canShare: goal.dueQuarter !== null && goal.keyResults.length > 0,

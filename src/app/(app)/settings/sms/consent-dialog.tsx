@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Button, Field, Input, Modal, Picker } from "@/components/ui";
+import { Refusal } from "@/components/settings/setting-rows";
 import { ApiError } from "@/lib/api/client";
 import {
   EVIDENCE_MAX,
@@ -15,36 +16,23 @@ import { useEmployeeDirectory } from "@/lib/store/employees-api";
 /**
  * HR records consent that a signed form backs.
  *
- * ## What is asked for, and why each part
+ * There is no verbal option on purpose: consent that cannot be shown later is
+ * not consent, so where the form is filed is required and is kept with it.
  *
- * - **Where the form is filed.** Required, five characters at least. There is no
- *   verbal option on purpose: consent that cannot be shown later is not consent,
- *   and this reference is what lets HR show it. It is kept with the consent
- *   record on the API; the people list does not show it back, which is a gap
- *   named in the handover note and not something this dialog can fix.
- * - **A number, optional.** Left empty, the number on the employee's record is
- *   used if it is a Nigerian mobile. A number typed here is the number texted,
- *   and the one the employee is taken to have agreed to.
- * - **Who.** From a row, the person is fixed. From the page, HR picks one, which
- *   is the only way to record a first consent for somebody with no row yet.
- *
- * ## What it cannot do
- *
- * It cannot undo an opt-out the employee made. The API refuses that with a 422 and
- * the row menu says so before it gets here; the sentence arrives in the dialog if
- * a person who is not on the list turns out to be one of them.
- *
- * Refusals are shown in the dialog in the API's own sentence, beside the field it
- * is about when it names one.
+ * It cannot undo an opt-out the employee made. The API refuses that, and the
+ * refusal is shown here in its own sentence, beside the field it is about when it
+ * names one.
  */
 
 export type ConsentTarget = { id: string; name: string };
 
 export function RecordConsentDialog({
+  open,
   target,
   onClose,
   onDone,
 }: {
+  open: boolean;
   /** Fixed when opened from a row, absent when HR is to choose. */
   target: ConsentTarget | null;
   onClose: () => void;
@@ -95,15 +83,15 @@ export function RecordConsentDialog({
 
   return (
     <Modal
-      open
+      open={open}
       onClose={onClose}
       title={
         target ? `Record written consent for ${target.name}` : "Record consent"
       }
       description="Only when you hold a signed form."
       footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+        <>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -114,7 +102,7 @@ export function RecordConsentDialog({
           >
             Record consent
           </Button>
-        </div>
+        </>
       }
     >
       <div className="flex flex-col gap-5">
@@ -122,7 +110,6 @@ export function RecordConsentDialog({
 
         <Field
           label="Where the signed form is filed"
-          required
           help="A form number or a folder, for example HR/TEXT/0042. It stays with the consent record."
           {...(evidenceError ? { error: evidenceError } : {})}
         >
@@ -148,11 +135,7 @@ export function RecordConsentDialog({
           />
         </Field>
 
-        {general && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {general}
-          </p>
-        )}
+        <Refusal>{general}</Refusal>
       </div>
     </Modal>
   );
@@ -187,7 +170,7 @@ function EmployeeField({
     [employees],
   );
   return (
-    <Field label="Employee" required>
+    <Field label="Employee">
       <Picker
         value={value}
         onChange={onChange}

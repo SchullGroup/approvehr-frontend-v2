@@ -4,32 +4,32 @@ import { useState } from "react";
 import { UserRoundPlus } from "lucide-react";
 import {
   Button,
-  Card,
-  CardBody,
-  CardHeader,
-  Checkbox,
+  ButtonLink,
   EmptyState,
+  Field,
   LoadState,
-  ProgressMeter,
-  Stat,
-  StatGrid,
-  TextLink,
+  Modal,
+  Textarea,
   useToast,
 } from "@/components/ui";
+import { useOpened } from "@/components/payroll/use-opened";
 import { ApiError } from "@/lib/api/client";
-import {
-  onboardingApi,
-  type ApiOnboardingRow,
-  type ApiOnboardingTask,
-} from "@/lib/api/onboarding";
+import { onboardingApi, type ApiOnboardingTask } from "@/lib/api/onboarding";
 import { useCan } from "@/lib/permissions";
 import { useFetched } from "@/lib/use-fetched";
+import { useHeld } from "@/lib/use-held";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
-import { formatDate, todayIn } from "@/lib/time";
+import { formatDate } from "@/lib/time";
+import { StarterList, type Starter, type StarterStep } from "./starters";
 
 /* Module-level, so `useFetched` sees the same loader on every render. */
 const loadOpen = (signal: AbortSignal) =>
   onboardingApi.list({ state: "open", pageSize: 100 }, signal);
+
+const said = (caught: unknown) =>
+  caught instanceof ApiError
+    ? caught.message
+    : "Something went wrong. Try again.";
 
 /**
  * Onboarding from the server's own checklists (U16, HR-2, HR-19).
@@ -43,166 +43,207 @@ const loadOpen = (signal: AbortSignal) =>
  */
 export function ServerOnboarding() {
   const { isConnected } = useSession();
-  const read = useFetched("onboarding-open", isConnected, loadOpen);
-  const rows = read.data?.data ?? [];
-  const total = rows.reduce((sum, row) => sum + row.progress.total, 0);
-  const done = rows.reduce((sum, row) => sum + row.progress.done, 0);
-
-  return (
-    <LoadState
-      loading={read.loading}
-      error={read.error}
-      subject="the onboarding checklists"
-      onRetry={read.reload}
-      skeleton="page"
-      hasData={rows.length > 0}
-    >
-      <div className="flex flex-col gap-6">
-        {rows.length > 0 && (
-          <StatGrid columns={2}>
-            <Stat label="In onboarding" value={String(rows.length)} />
-            <Stat
-              label="Steps complete"
-              value={total === 0 ? "None yet" : `${done} of ${total}`}
-            />
-          </StatGrid>
-        )}
-        {rows.length === 0 ? (
-          <Card>
-            <EmptyState
-              icon={<UserRoundPlus aria-hidden="true" />}
-              title="Nobody is onboarding right now"
-            />
-          </Card>
-        ) : (
-          <div className="grid gap-5 lg:grid-cols-2">
-            {rows.map((row) => (
-              <ChecklistCard key={row.id} row={row} onChanged={read.reload} />
-            ))}
-          </div>
-        )}
-      </div>
-    </LoadState>
-  );
-}
-
-function ChecklistCard({
-  row,
-  onChanged,
-}: {
-  row: ApiOnboardingRow;
-  onChanged: () => void;
-}) {
   const canEdit = useCan("EDIT_RECORDS");
   const timeZone = useOrgTimezone();
   const toast = useToast();
-  const [busyTask, setBusyTask] = useState<string | null>(null);
-  const [finishing, setFinishing] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const read = useFetched("onboarding-open", isConnected, loadOpen);
+  /* Kept while it is read again, so a tick does not close the panel it was made in. */
+  const listed = useHeld(read.data, read.data !== null);
+  const [busyStep, setBusyStep] = useState<string | null>(null);
+  const [finishing, setFinishing] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<{ id: string; text: string } | null>(
+    null,
+  );
+  const sending = useOpened<{ starter: Starter; step: StarterStep }>();
 
-  async function toggle(task: ApiOnboardingTask, completed: boolean) {
-    setBusyTask(task.id);
-    try {
-      await onboardingApi.updateTask(task.id, { completed });
-      onChanged();
-    } catch (caught) {
-      toast.push({
-        title: "That did not save",
-        tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-      });
-    } finally {
-      setBusyTask(null);
-    }
-  }
+  const starters: Starter[] = (listed?.data ?? []).map((row) => ({
+    id: row.id,
+    employeeId: row.employee.id,
+    name: row.employee.name,
+    role: [row.employee.jobTitle, row.employee.departmentName]
+      .filter(Boolean)
+      .join(" · "),
+    started: formatDate(row.employee.startDate.slice(0, 10), timeZone),
+    steps: [...row.tasks]
+      .sort((a, b) => a.order - b.order)
+      .map((task) => ({
+        id: task.id,
+        label: task.label,
+        done: task.completed,
+        fromRecord: task.derived,
+        ...noteFor(task),
+        canSendBack:
+          task.derivedFrom === "PROFILE_COMPLETE" && !task.sentBackAt,
+      })),
+  }));
 
-  async function finish() {
-    setFinishing(true);
+  async function toggle(starter: Starter, step: StarterStep, done: boolean) {
+    setBusyStep(step.id);
     setRefusal(null);
     try {
-      await onboardingApi.complete(row.id);
-      toast.push({
-        title: `${row.employee.name} has finished onboarding`,
-        tone: "success",
-      });
-      onChanged();
+      await onboardingApi.updateTask(step.id, { completed: done });
+      read.reload();
     } catch (caught) {
-      setRefusal(
-        caught instanceof ApiError
-          ? caught.message
-          : "Something went wrong. Try again.",
-      );
+      setRefusal({ id: starter.id, text: said(caught) });
     } finally {
-      setFinishing(false);
+      setBusyStep(null);
     }
   }
 
-  const { employee, progress } = row;
+  async function finish(starter: Starter) {
+    setFinishing(starter.id);
+    setRefusal(null);
+    try {
+      await onboardingApi.complete(starter.id);
+      toast.push({
+        title: `${starter.name} has finished onboarding`,
+        tone: "success",
+      });
+      read.reload();
+    } catch (caught) {
+      setRefusal({ id: starter.id, text: said(caught) });
+    } finally {
+      setFinishing(null);
+    }
+  }
+
   return (
-    <Card>
-      <CardHeader
-        title={
-          <TextLink href={`/people/${employee.id}`}>{employee.name}</TextLink>
-        }
-        description={[
-          employee.jobTitle,
-          employee.departmentName,
-          `${employee.startDate.slice(0, 10) > todayIn(timeZone) ? "starts" : "started"} ${formatDate(employee.startDate.slice(0, 10), timeZone)}`,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      />
-      <CardBody className="flex flex-col gap-4">
-        {/* A checklist with no steps has no progress to show: "0 of 0 done"
-            and a full bar say nothing. The card is then just who it is for
-            and the way to close it. */}
-        {progress.total > 0 && (
-          <ProgressMeter
-            value={progress.done}
-            max={progress.total}
-            label={`${progress.done} of ${progress.total} done`}
-            size="sm"
-            tone={progress.done === progress.total ? "success" : "accent"}
+    <>
+      <LoadState
+        loading={read.loading}
+        error={read.error}
+        subject="the onboarding checklists"
+        onRetry={read.reload}
+        skeleton="table"
+        hasData={starters.length > 0}
+      >
+        {starters.length === 0 ? (
+          <EmptyState
+            icon={<UserRoundPlus aria-hidden="true" />}
+            title="Nobody is onboarding right now"
+            action={
+              <ButtonLink href="/people/new" variant="outline" size="sm">
+                Add an employee
+              </ButtonLink>
+            }
+          />
+        ) : (
+          <StarterList
+            starters={starters}
+            canEdit={canEdit}
+            busyStep={busyStep}
+            finishing={finishing}
+            refusal={refusal}
+            onToggle={(starter, step, done) => void toggle(starter, step, done)}
+            onFinish={(starter) => void finish(starter)}
+            onSendBack={(starter, step) => sending.show({ starter, step })}
           />
         )}
-        <ul className="flex flex-col gap-2">
-          {[...row.tasks]
-            .sort((a, b) => a.order - b.order)
-            .map((task) => (
-              <li key={task.id}>
-                <Checkbox
-                  checked={task.completed}
-                  disabled={task.derived || !canEdit || busyTask === task.id}
-                  onChange={(event) => void toggle(task, event.target.checked)}
-                  label={task.label}
-                  {...(task.derived
-                    ? { description: "Read from their record." }
-                    : {})}
-                />
-              </li>
-            ))}
-        </ul>
-        {refusal && (
-          <p className="text-body-sm text-danger-text" role="alert">
-            {refusal}
+      </LoadState>
+      {sending.about && (
+        <SendBack
+          key={sending.key}
+          open={sending.open}
+          name={sending.about.starter.name}
+          taskId={sending.about.step.id}
+          onClose={sending.close}
+          onSent={() => {
+            sending.close();
+            read.reload();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** What a line says under its name: only what somebody would act on. */
+function noteFor(task: ApiOnboardingTask): { note?: string } {
+  if (task.sentBackAt) {
+    const said = task.sentBackNote?.trim();
+    return { note: said ? `Sent back: ${said}` : "Sent back to them" };
+  }
+  if (task.completed) return {};
+  const left = task.missing ?? [];
+  if (left.length > 0)
+    return { note: `Still to add: ${left.map((one) => one.label).join(", ")}` };
+  return task.derived
+    ? { note: "Ticks itself when it is on their record" }
+    : {};
+}
+
+/** HR's note to the new starter about their profile. Their own words, and optional. */
+function SendBack({
+  open,
+  name,
+  taskId,
+  onClose,
+  onSent,
+}: {
+  open: boolean;
+  name: string;
+  taskId: string;
+  onClose: () => void;
+  onSent: () => void;
+}) {
+  const first = name.split(" ")[0] ?? name;
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  async function send() {
+    if (busy) return;
+    setBusy(true);
+    setRefused(null);
+    try {
+      await onboardingApi.sendBack(taskId, note.trim());
+      onSent();
+    } catch (caught) {
+      setRefused(said(caught));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      title={`Send ${first}'s profile back?`}
+      size="sm"
+      footer={
+        <>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="accent" loading={busy} onClick={() => void send()}>
+            Send back
+          </Button>
+        </>
+      }
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send();
+        }}
+      >
+        <Field label="What should they change?" optional>
+          <Textarea
+            rows={3}
+            maxLength={1000}
+            value={note}
+            autoFocus
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </Field>
+        {refused && (
+          <p role="alert" className="mt-4 text-body-sm font-medium text-ink">
+            {refused}
           </p>
         )}
-        {canEdit && (
-          <div>
-            <Button
-              variant="secondary"
-              size="sm"
-              loading={finishing}
-              onClick={() => void finish()}
-            >
-              Finish onboarding
-            </Button>
-          </div>
-        )}
-      </CardBody>
-    </Card>
+      </form>
+    </Modal>
   );
 }

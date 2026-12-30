@@ -92,10 +92,16 @@ beforeEach(() => {
   directory = people;
 });
 
+/** The key and the board type are under More, already answered. */
+const openMore = () =>
+  userEvent.click(screen.getByRole("button", { name: /^More/ }));
+
 describe("a new project", () => {
   it("is a simple board unless somebody chooses cycles", async () => {
     renderDialog();
-    expect(screen.getByRole("radio", { name: "Simple board" })).toBeChecked();
+    expect(screen.getByRole("button", { name: /^More/ })).toHaveTextContent(
+      "Simple board",
+    );
     await userEvent.type(screen.getByLabelText(/^Name/), "Office move");
     await userEvent.selectOptions(screen.getByLabelText("Department"), "d-ops");
     await userEvent.click(
@@ -113,6 +119,7 @@ describe("a new project", () => {
     renderDialog();
     await userEvent.type(screen.getByLabelText(/^Name/), "Office move");
     await userEvent.selectOptions(screen.getByLabelText("Department"), "d-ops");
+    await openMore();
     await userEvent.click(
       screen.getByRole("radio", { name: "Board with cycles" }),
     );
@@ -122,8 +129,9 @@ describe("a new project", () => {
     expect(create.mock.calls[0]![0]).toMatchObject({ type: "SCRUM" });
   });
 
-  it("says what each board type means, under each", () => {
+  it("says what each board type means, under each", async () => {
     renderDialog();
+    await openMore();
     const group = screen.getByRole("group", { name: "Board type" });
     expect(group).toHaveTextContent(
       "Simple boardTasks go straight onto the board.",
@@ -131,5 +139,20 @@ describe("a new project", () => {
     expect(group).toHaveTextContent(
       "Board with cyclesPlan work in cycles. Tasks not in a cycle wait in Later.",
     );
+  });
+
+  it("says the key it will use, and opens More when that key is taken", async () => {
+    render(<NewProjectDialog open onClose={vi.fn()} takenKeys={["OM"]} />);
+    await userEvent.type(screen.getByLabelText(/^Name/), "Office move");
+    expect(screen.getByRole("button", { name: /^More/ })).toHaveTextContent(
+      "Key OM",
+    );
+    expect(screen.queryByRole("textbox", { name: /^Key/ })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText("Department"), "d-ops");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Create project" }),
+    );
+    expect(create).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: /^Key/ })).toBeInvalid();
   });
 });

@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2 } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
-import { Button, ButtonLink, Callout, Illustration } from "@/components/ui";
+import { Button, ButtonLink, SuccessMoment } from "@/components/ui";
 import { account, passwordAccepted } from "@/lib/api/account";
+import { AuthRefusal, AuthTitle } from "@/components/portal/auth-parts";
+import { signedOutLine } from "@/lib/signed-out-line";
 import { PasswordField } from "@/components/portal/password-field";
 
 /**
@@ -34,9 +35,15 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ sessionsRevoked: number } | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  /** Pressed before the password was long enough. */
+  const [missing, setMissing] = useState(false);
 
   async function submit() {
-    if (!token || !passwordAccepted(password) || busy) return;
+    if (!token || busy) return;
+    if (!passwordAccepted(password)) {
+      setMissing(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -57,7 +64,7 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
   if (!token) {
     return (
       <>
-        <h1 className="text-h2 text-ink">This link is incomplete</h1>
+        <AuthTitle>This link is incomplete</AuthTitle>
         <ButtonLink
           href="/forgot-password"
           variant="accent"
@@ -71,28 +78,17 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
 
   if (done) {
     return (
-      <>
-        <Illustration name="arms-crossed" height={128} className="mb-4" />
-        <h1 className="text-h2 text-ink">Password changed</h1>
-        <Callout
-          tone="success"
-          icon={<CheckCircle2 aria-hidden="true" />}
-          className="mt-5"
-        >
-          {done.sessionsRevoked > 0
-            ? `You were signed out on ${done.sessionsRevoked} ${
-                done.sessionsRevoked === 1 ? "device" : "devices"
-              }. Sign in again with your new password.`
-            : "Sign in with your new password."}
-        </Callout>
-        <ButtonLink
-          href="/dashboard"
-          variant="accent"
-          className="mt-6 self-start"
-        >
-          Sign in
-        </ButtonLink>
-      </>
+      <SuccessMoment
+        headingLevel={1}
+        focusHeading
+        title="Password changed"
+        lead={signedOutLine(done.sessionsRevoked)}
+        actions={
+          <ButtonLink href="/dashboard" variant="accent">
+            Sign in
+          </ButtonLink>
+        }
+      />
     );
   }
 
@@ -103,61 +99,52 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
       ? error
       : null;
 
+  if (deadLink) {
+    return (
+      <>
+        <AuthTitle lead={deadLink.message}>This link no longer works</AuthTitle>
+        <ButtonLink
+          href="/forgot-password"
+          variant="accent"
+          className="mt-6 self-start"
+        >
+          Send me a new link
+        </ButtonLink>
+      </>
+    );
+  }
+
   return (
     <>
-      <h1 className="text-h2 text-ink">Choose a new password</h1>
+      <AuthTitle>Choose a new password</AuthTitle>
 
-      {deadLink && (
-        <Callout
-          tone="danger"
-          title="This link no longer works"
-          className="mt-5"
-        >
-          <p>{deadLink.message}</p>
-          <ButtonLink
-            href="/forgot-password"
-            variant="secondary"
-            size="sm"
-            className="mt-3"
-          >
-            Send me a new link
-          </ButtonLink>
-        </Callout>
-      )}
-
-      {error && !deadLink && error.fieldErrors.length === 0 && (
-        <Callout
-          tone="danger"
-          title={
-            error.code === "rate_limited"
-              ? "Too many attempts"
-              : "That did not work"
-          }
-          className="mt-5"
-        >
-          {error.message}
-        </Callout>
-      )}
-
-      <div className="mt-6 flex flex-col gap-4">
+      <form
+        noValidate
+        className="mt-8 flex flex-col gap-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
         <PasswordField
           label="New password"
           autoComplete="new-password"
           value={password}
           onChange={setPassword}
-          error={error?.messageFor("newPassword")}
-          onEnter={() => void submit()}
+          error={
+            error?.messageFor("newPassword") ??
+            (missing && !passwordAccepted(password)
+              ? "Use at least 8 characters."
+              : undefined)
+          }
         />
-
-        <Button
-          variant="accent"
-          disabled={!passwordAccepted(password) || deadLink !== null}
-          loading={busy}
-          onClick={() => void submit()}
-        >
-          {busy ? "Saving…" : "Save new password"}
+        <AuthRefusal
+          error={error && error.fieldErrors.length === 0 ? error : null}
+        />
+        <Button type="submit" variant="accent" loading={busy}>
+          Save new password
         </Button>
-      </div>
+      </form>
     </>
   );
 }

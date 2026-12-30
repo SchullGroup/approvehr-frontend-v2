@@ -284,6 +284,21 @@ describe("the top level", () => {
     expect(labels()).toContain("Wellness");
   });
 
+  it("shows Borrow only once lender loans are on, and to whoever can switch them on", () => {
+    const has = (over: Partial<typeof admin.facts>, who = employee) =>
+      groupsFor({ ...who, facts: { ...who.facts, ...over } }).some((group) =>
+        group.items.some((item) => item.label === "Borrow"),
+      );
+
+    expect(has({ lending: true, lendingOn: true })).toBe(true);
+    expect(has({ lending: true, lendingOn: false })).toBe(false);
+    /* The administrator needs the way in, to switch it on. */
+    expect(has({ lending: true, lendingOn: false }, admin)).toBe(true);
+    /* Not until we have allowed it for the company, whoever asks. */
+    expect(has({ lending: false, lendingOn: false }, admin)).toBe(false);
+    expect(has({ lending: false, lendingOn: true }, admin)).toBe(false);
+  });
+
   it("is a labelled navigation landmark with Find in its own search landmark", () => {
     setup(admin);
     expect(
@@ -408,8 +423,25 @@ describe("knowing where you are", () => {
   });
 
   it("lights the longest match, not every ancestor", () => {
-    setup(admin, { pathname: "/hiring/postings/applications" });
-    expect(current()).toEqual(["Applications"]);
+    setup(admin, { pathname: "/hiring/settings/tags" });
+    expect(current()).toEqual(["Settings"]);
+  });
+
+  it("keeps a row lit on the pages it opens that live at another address", () => {
+    for (const [path, label] of [
+      ["/hiring/requisitions/job-1", "Jobs"],
+      ["/hiring/requisitions/new", "Jobs"],
+      ["/hiring/postings/advert-1", "Jobs"],
+      ["/hiring/candidates/person-1", "Candidates"],
+      ["/hiring/my-interviews", "Interviews"],
+      ["/hiring/hired", "Offers"],
+      ["/hiring/postings/settings", "Settings"],
+    ] as const) {
+      const { unmount } = setup(admin, { pathname: path });
+      expect(heading(), path).toBe("Recruitment");
+      expect(current(), path).toEqual([label]);
+      unmount();
+    }
   });
 
   it("opens a record page on the directory it belongs to", () => {
@@ -567,7 +599,7 @@ describe("Find", () => {
     const { user } = setup(hr);
     await user.type(findBox(), "hire");
     const found = options();
-    expect(found).toContain("Recruitment › Overview");
+    expect(found).toContain("Recruitment › Jobs");
     expect(found).toContain("Recruitment › Offers");
     /* Every Recruitment door ahead of the one Core HR screen that says "new hire". */
     const lastRecruitment = found

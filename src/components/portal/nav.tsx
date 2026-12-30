@@ -31,7 +31,6 @@ import {
   MessageSquareText,
   LayoutDashboard,
   LifeBuoy,
-  Megaphone,
   MessagesSquare,
   Network,
   FileChartColumn,
@@ -45,7 +44,6 @@ import {
   Target,
   Timer,
   TrendingUp,
-  UserCheck,
   UserRoundPlus,
   Users,
   UsersRound,
@@ -231,6 +229,8 @@ export type NavItem = {
    * itself, being a longer match that is not excluded.
    */
   activeExcept?: string[];
+  /** Other paths this item lights on, that are not under its own. */
+  activeAlso?: string[];
   /**
    * The small heading this row is filed under inside its level, for rows that
    * are made at run time (one per program) and so cannot be named in
@@ -297,6 +297,9 @@ export type NavItem = {
    */
   anyPermission?: PermissionKey[];
 
+  /** Hidden from whoever holds any of these: they have a fuller page for it. */
+  hideWithAny?: PermissionKey[];
+
   /**
    * Hidden unless the company has this capability switched on.
    *
@@ -339,12 +342,11 @@ export type NavItem = {
   hideWhenEarlyPayOff?: true;
 
   /**
-   * Lender loans. `"on"` is for staff and needs the company to have switched
-   * them on; `"allowed"` is for the company's own people (HR, payroll, the pilot
-   * reviewer) and needs only that we allow it, so they can set it up before it
-   * is on. Like `earlyPay`, neither is a question about the reader.
+   * Lender loans: hidden until the company has switched them on, as pay early
+   * is. Whoever can switch them on (`MANAGE_LENDING`) sees the row as soon as we
+   * allow it, because the switch is behind it.
    */
-  lending?: "on" | "allowed";
+  lending?: true;
 
   /**
    * Hidden unless the **rows** say this is the reader's.
@@ -874,12 +876,12 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
     },
     {
       /* Lender loans: a loan from a third-party lender, repaid from payslips. Separate from
-         the company's own "Loans" above, which keep their name. Visible to everyone, and the
-         screen says when the company has not switched it on. */
+         the company's own "Loans" above, which keep their name. */
       href: "/borrow",
       label: "Borrow",
       icon: <HandCoins aria-hidden="true" />,
       always: true,
+      lending: true,
     },
     {
       href: "/payroll/expenses",
@@ -899,7 +901,7 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
       href: "/payroll/payments",
       label: "Wallet",
       icon: <Wallet aria-hidden="true" />,
-      permission: "RUN_PAYROLL",
+      anyPermission: ["RUN_PAYROLL", "APPROVE_PAYROLL"],
     },
     {
       /* Money, not paperwork — "Payslips" above is the other half and the two
@@ -909,7 +911,7 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
       href: "/payroll/payments/history",
       label: "Payment history",
       icon: <History aria-hidden="true" />,
-      permission: "RUN_PAYROLL",
+      anyPermission: ["RUN_PAYROLL", "APPROVE_PAYROLL"],
     },
     {
       /* `statutory-screen.tsx` gates on `VIEW_SALARIES`, same reasoning as
@@ -923,41 +925,51 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
 
   /* The site calls this "Recruitment"; the routes are `/hiring/*` and the
      module id is `hiring`. The heading follows the site, the URLs do not
-     move — a live job advert's link is not worth a rename.
-     One item, not four: pipeline, job adverts, interviews and offers used
-     to be separate links, and every one of them opened onto the same
-     `ComingSoon` wall (`app/(app)/hiring/layout.tsx`) — four doors into one
-     room. `/hiring` now opens the room itself: a walkthrough of what each
-     of those four will do, built from the same copy the marketing site
-     already makes about this module. */
+     move — a live job advert's link is not worth a rename. */
   hiring: [
     {
+      /* A job's own page (`/hiring/requisitions/:id`) and its advert are reached
+         from here, so this row stays lit on them. */
       href: "/hiring",
-      label: "Overview",
-      activeExcept: ["/hiring/requisitions"],
+      label: "Jobs",
       icon: <BriefcaseBusiness aria-hidden="true" />,
       anyPermission: ["MANAGE_HIRING", "APPROVE_HIRING"],
       feature: "hiring",
     },
     {
-      href: "/hiring/requisitions/new",
-      label: "New role",
-      icon: <UserRoundPlus aria-hidden="true" />,
-      permission: "MANAGE_HIRING",
-      feature: "hiring",
-    },
-    {
-      href: "/hiring/postings",
-      label: "Job adverts",
-      icon: <Megaphone aria-hidden="true" />,
-      permission: "MANAGE_HIRING",
-      feature: "hiring",
-    },
-    {
-      href: "/hiring/postings/applications",
-      label: "Applications",
+      href: "/hiring/candidates",
+      label: "Candidates",
       icon: <Inbox aria-hidden="true" />,
       permission: "MANAGE_HIRING",
+      feature: "hiring",
+    },
+    {
+      href: "/hiring/interviews",
+      label: "Interviews",
+      activeAlso: ["/hiring/my-interviews"],
+      icon: <CalendarClock aria-hidden="true" />,
+      anyPermission: ["MANAGE_HIRING", "APPROVE_HIRING"],
+      feature: "hiring",
+    },
+    {
+      /* The narrow door: an employee on an interview panel sees the interviews
+         that are theirs and nothing else about hiring. No permission can say who
+         that is, so the rows are asked. Whoever has the full page finds their own
+         on it. */
+      href: "/hiring/my-interviews",
+      label: "My interviews",
+      icon: <CalendarCheck aria-hidden="true" />,
+      rows: "interviews",
+      hideWithAny: ["MANAGE_HIRING", "APPROVE_HIRING"],
+      feature: "hiring",
+    },
+    {
+      /* Where an accepted offer ends up is the other half of this page. */
+      href: "/hiring/offers",
+      label: "Offers",
+      activeAlso: ["/hiring/hired"],
+      icon: <FileCheck aria-hidden="true" />,
+      anyPermission: ["MANAGE_HIRING", "APPROVE_HIRING"],
       feature: "hiring",
     },
     {
@@ -968,42 +980,10 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
       feature: "hiring",
     },
     {
-      href: "/hiring/interviews",
-      label: "Interviews",
-      icon: <CalendarClock aria-hidden="true" />,
-      anyPermission: ["MANAGE_HIRING", "APPROVE_HIRING"],
-      feature: "hiring",
-    },
-    {
-      /* The narrow door: an employee on an interview panel, or hiring for a role,
-         sees the interviews that are theirs and nothing else about hiring. No
-         permission can say who that is, so the rows are asked (`rows`). */
-      href: "/hiring/my-interviews",
-      label: "My interviews",
-      icon: <CalendarCheck aria-hidden="true" />,
-      rows: "interviews",
-      feature: "hiring",
-    },
-    {
-      href: "/hiring/offers",
-      label: "Offers",
-      icon: <FileCheck aria-hidden="true" />,
-      anyPermission: ["MANAGE_HIRING", "APPROVE_HIRING"],
-      feature: "hiring",
-    },
-    {
-      /* Where an accepted offer lands. An employee is made from here, on request,
-         and only where the company has Core HR. */
-      href: "/hiring/hired",
-      label: "Hired",
-      icon: <UserCheck aria-hidden="true" />,
-      permission: "MANAGE_HIRING",
-      feature: "hiring",
-    },
-    {
-      href: "/hiring/settings/pipelines",
-      label: "Hiring settings",
+      href: "/hiring/settings",
+      label: "Settings",
       activePrefix: "/hiring/settings",
+      activeAlso: ["/hiring/postings/settings"],
       icon: <SlidersHorizontal aria-hidden="true" />,
       permission: "MANAGE_HIRING",
       feature: "hiring",
@@ -1407,13 +1387,19 @@ export function visibleNav(
         /* Both: switched on at the company means nothing if we have not
            allowed it. The API sends them that way already; this does not
            lean on it. */
-        if (item.lending === "on" && !(facts.lending && facts.lendingOn))
+        if (
+          item.lending &&
+          !(
+            facts.lending &&
+            (facts.lendingOn || permissions.has("MANAGE_LENDING"))
+          )
+        )
           return [];
-        if (item.lending === "allowed" && !facts.lending) return [];
         /* Before the permission checks, and before `always`, because it is a
            different question from all of them: `always` opts out of asking
            about the *reader*, and this is not about the reader. */
         if (item.rows !== undefined && !facts.rows[item.rows]) return [];
+        if (item.hideWithAny?.some((key) => permissions.has(key))) return [];
 
         /* Two destinations, one label. Resolved here rather than in the shell
            so every consumer of `visibleNav` — the sidebar, the mobile sheet,

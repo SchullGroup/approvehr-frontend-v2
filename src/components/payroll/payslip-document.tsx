@@ -125,7 +125,10 @@ export type PayslipRates = {
 export function carriedForwardKobo(slip: Payslip): number {
   const asked = slip.lines
     .filter((line) => line.kind === "DEDUCTION")
-    .reduce((total, line) => total + line.amountKobo, 0);
+    .reduce(
+      (total, line) => total + (line.dueAmountKobo ?? line.amountKobo),
+      0,
+    );
   return Math.max(0, asked - slip.otherDeductionsKobo);
 }
 
@@ -340,10 +343,12 @@ export function PayslipDocument({
     ...(slip.transportKobo !== 0
       ? [{ label: "Transport allowance", kobo: slip.transportKobo }]
       : []),
-    ...allowances.map((line) => ({
-      label: displayLabel(line.label),
-      kobo: line.amountKobo,
-    })),
+    ...allowances
+      .filter((line) => line.amountKobo !== 0)
+      .map((line) => ({
+        label: displayLabel(line.label),
+        kobo: line.amountKobo,
+      })),
   ];
 
   /* Pension and NHF come off before PAYE, so they are printed before it. The
@@ -484,20 +489,18 @@ export function PayslipDocument({
         <Detail label="Payment date" value={payDate} />
       </section>
 
-      {/* Unpaid days, when there are any. This is the figure an employee
-          queries first, so it is stated before the columns rather than left to
-          be inferred from a gross that looks wrong. */}
-      {slip.unpaidDays > 0 && (
-        <section className="mt-5 rounded-md border border-warning-line bg-warning-soft p-4">
-          <p className="text-body-sm font-medium text-ink">
-            {slip.unpaidDays} unpaid {slip.unpaidDays === 1 ? "day" : "days"}{" "}
-            this month
-          </p>
-          <p className="mt-1 text-meta leading-relaxed text-body">
-            {formatKobo(slip.proratedDeductionKobo)} was taken off the
-            contractual salary before anything below was worked out.
-          </p>
-        </section>
+      {/* Unpaid days, when there are any. This is the figure an employee queries
+          first, so it is said before the columns. A joiner or a leaver was not
+          employed on theirs, which is a different thing and is named so. */}
+      {(slip.notEmployed ?? slip.unpaidDays > 0) && (
+        <p className="border-b border-line py-4 text-body-sm text-body">
+          <span className="font-medium text-ink">
+            {slip.notEmployed ??
+              `${String(slip.unpaidDays)} unpaid ${slip.unpaidDays === 1 ? "day" : "days"}`}
+          </span>
+          {slip.proratedDeductionKobo > 0 &&
+            `, ${formatKobo(slip.proratedDeductionKobo)} less than a full month`}
+        </p>
       )}
 
       {/* Earnings and deductions */}
@@ -556,7 +559,7 @@ export function PayslipDocument({
       </section>
 
       {/* Net */}
-      <section className="flex items-baseline justify-between gap-4 border-y-2 border-ink py-4">
+      <section className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-y-2 border-ink py-4">
         <p className="text-h4 text-ink">Net pay</p>
         <p className="tabular text-h2 text-ink">{formatKobo(slip.netKobo)}</p>
       </section>

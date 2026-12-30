@@ -35,17 +35,12 @@ vi.mock("@/lib/store/job-roles", () => ({
   useJobRoles: () => ({ roles: [] }),
 }));
 vi.mock("@/lib/store/teams", () => ({ useTeams: () => ({ teams: [] }) }));
-vi.mock("@/app/(app)/performance/periods/[id]/period-details", () => ({
-  PeriodDatesCard: () => null,
-  PeriodMessageCard: () => null,
-  PeriodReminderCard: () => null,
-}));
 vi.mock("@/app/(app)/performance/periods/[id]/period-weights-section", () => ({
   PeriodWeightsSection: () => null,
 }));
 
 const { PeriodSettings } =
-  await import("@/app/(app)/performance/periods/[id]/period-screen");
+  await import("@/app/(app)/performance/periods/[id]/period-settings");
 const { ToastProvider } = await import("@/components/ui");
 
 const period = (over: Partial<ApiCycle> = {}): ApiCycle =>
@@ -85,9 +80,12 @@ beforeEach(() => {
 });
 
 describe("on a draft", () => {
-  it("is a checkbox that is off, with one line about what a comment is", () => {
+  it("is a checkbox that is off, and says what a comment is when asked", async () => {
     mount({ allowAnswerComments: false }, true);
     expect(control()).not.toBeChecked();
+    await userEvent.click(
+      screen.getByRole("button", { name: /More about: Allow commenting/ }),
+    );
     expect(
       screen.getByText(
         "A comment is read by people and never counts towards the score.",

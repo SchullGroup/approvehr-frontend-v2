@@ -106,14 +106,11 @@ describe("the parts table", () => {
     expect(screen.queryByText(/Weighted at 0%/)).toBeNull();
   });
 
-  it("has none on the phone list either, which is drawn from the same parts", () => {
-    const { container } = render(<Parts report={report(COMPONENTS)} />);
-    const phone = container.querySelector("ul.sm\\:hidden");
-    expect(phone).not.toBeNull();
-    const items = phone!.querySelectorAll(":scope > li");
-    expect(items).toHaveLength(4);
-    expect(phone!.textContent).not.toContain("Weekly tasks");
-    expect(phone!.textContent).not.toContain("Delivery against objectives");
+  it("carries who a part counted for on a phone too, under its name in the one table", () => {
+    render(<Parts report={report(COMPONENTS)} />);
+    const core = screen.getByText("Core competencies").closest("th")!;
+    expect(core).toHaveTextContent("2 of 5 people, 3.9 average");
+    expect(document.querySelectorAll("ul.sm\\:hidden")).toHaveLength(0);
   });
 
   it("still lists every part when every part has weight", () => {

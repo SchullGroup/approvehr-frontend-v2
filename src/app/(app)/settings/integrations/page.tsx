@@ -32,12 +32,12 @@ export default async function IntegrationsPage({
 
   return (
     <IntegrationsList
+      initialTab={tabFromQuery(params.tab, INTEGRATION_TABS, "trackers")}
       workTrackerReturn={{
         status: status === "connected" || status === "error" ? status : null,
         reason: one(params.reason),
         connectionId: one(params.connectionId),
       }}
-      initialTab={tabFromQuery(params.tab, INTEGRATION_TABS, "trackers")}
     />
   );
 }

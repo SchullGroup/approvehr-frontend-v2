@@ -49,7 +49,7 @@ export function PersonAvatar({
       {...(decorative ? { "aria-hidden": true as const } : { title: name })}
       className={cn("inline-flex shrink-0", className)}
     >
-      <Avatar name={name} size={size} />
+      <Avatar name={name} employeeId={id} size={size} />
       {!decorative && <span className="sr-only">{name}</span>}
     </span>
   );

@@ -1,8 +1,7 @@
 "use client";
 
-import { ButtonLink, Spinner } from "@/components/ui";
+import { ButtonLink, EmptyState, Spinner } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import { NotFoundState } from "@/components/portal/not-found-state";
 import { AssistantChat } from "@/components/portal/assistant-chat";
 import { salesScriptAssistantName } from "@/lib/sales-script";
 import { useAssistantAvailable } from "@/lib/store/ai";
@@ -13,16 +12,22 @@ import { useAssistantAvailable } from "@/lib/store/ai";
  * assistant is wired, since the nav item is a visibility hint, not the rule.
  */
 export function AssistantScreen() {
-  const { available, loading } = useAssistantAvailable();
+  const { available, loading } = useAssistantAvailable("assistant");
   const scriptName = salesScriptAssistantName();
 
-  /* Not there at all until an assistant is answering (UAT 23 Nov, U52,
-     HR-17): a page that only says "not switched on" is a page a customer can
-     do nothing with, reachable only by its address. */
+  /* Reached only by its address, and "We could not find that page" sent people
+     looking for one that was never there (UAT 24 Dec 2026). */
   if (!loading && !available) {
     return (
       <PageBody>
-        <NotFoundState />
+        <EmptyState
+          title="The assistant is not on for your company"
+          action={
+            <ButtonLink href="/dashboard" variant="outline">
+              Go to Home
+            </ButtonLink>
+          }
+        />
       </PageBody>
     );
   }
@@ -44,7 +49,7 @@ export function AssistantScreen() {
         {loading && (
           <p className="flex items-center gap-2 py-8 text-body-sm text-muted">
             <Spinner size="sm" />
-            Asking the server
+            Opening
           </p>
         )}
 

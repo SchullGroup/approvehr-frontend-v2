@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { cn } from "@/lib/cn";
 import { PersonName } from "@/components/projects/person";
 import { addDays, daysBetween } from "@/lib/projects/dates";
 import { formatDay } from "@/lib/projects/roadmap";
@@ -319,15 +318,6 @@ export function BurndownChart({
           />
           Even pace
         </li>
-        {data.todayIndex !== null && (
-          <li className="flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="h-3.5 w-0 border-l-2 border-dashed border-accent-text"
-            />
-            Today
-          </li>
-        )}
       </ul>
 
       <SrTable
@@ -346,13 +336,11 @@ export function BurndownChart({
 /* ---------------------------------------------------------------- velocity -- */
 
 /**
- * Points committed and completed over the last sprints, one row each, with the
- * average as a line down the page.
+ * What the last cycles got through, one row each: the pale bar is what the cycle
+ * took on, the solid one what it finished, and the two figures are at the end.
  *
- * Rows rather than columns: a sprint's name is a phrase, and six of them side by
- * side do not fit a phone at a readable size. The committed bar is an outline and
- * the completed bar is solid, so the two read apart in greyscale as well as in
- * colour, and the figures are written at the end of each row.
+ * Rows rather than columns: a cycle's name is a phrase, and six of them side by
+ * side do not fit a phone at a readable size.
  */
 export function VelocityChart({
   rows,
@@ -364,78 +352,36 @@ export function VelocityChart({
   projectKey: string;
 }) {
   const known = rows.flatMap((row) => [row.committed, row.completed]);
-  const max = Math.max(
-    1,
-    average ?? 0,
-    ...known.filter((n): n is number => n !== null),
-  );
+  const max = Math.max(1, ...known.filter((n): n is number => n !== null));
   const pct = (n: number | null) => (n === null ? 0 : (n / max) * 100);
-  const cols =
-    "grid-cols-[6.5rem_minmax(0,1fr)_4.75rem] sm:grid-cols-[9rem_minmax(0,1fr)_5.5rem]";
-  const inset =
-    "left-[6.5rem] right-[4.75rem] sm:left-[9rem] sm:right-[5.5rem]";
 
   return (
     <figure className="min-w-0">
-      <div className="relative">
-        <ul aria-hidden="true" className="space-y-3.5">
-          {rows.map(({ sprint, committed, completed }) => (
-            <li key={sprint.id} className={cn("grid items-center", cols)}>
-              <span
-                title={sprint.name}
-                className="truncate pr-3 text-body-sm font-medium text-ink"
-              >
+      <ul aria-hidden="true" className="border-t border-line">
+        {rows.map(({ sprint, committed, completed }) => (
+          <li key={sprint.id} className="border-b border-line py-3">
+            <span className="flex items-baseline justify-between gap-3 text-body-sm">
+              <span title={sprint.name} className="min-w-0 truncate text-ink">
                 {sprintShortName(sprint.name, projectKey)}
               </span>
-              <span className="block space-y-1">
-                <span
-                  className="block h-3 rounded-sm border-2 border-faint"
-                  style={{ width: `${pct(committed)}%` }}
-                />
-                <span
-                  className="block h-3 rounded-sm bg-cat-1"
-                  style={{ width: `${pct(completed)}%` }}
-                />
-              </span>
-              <span className="tabular pl-3 text-right text-body-sm leading-tight text-ink">
+              <span className="tabular shrink-0 text-ink">
                 {completed === null && committed === null
                   ? "Not recorded"
-                  : `${completed ?? "–"} of ${committed ?? "–"}`}
+                  : `${completed ?? "–"} of ${committed ?? "–"} ${EFFORT.one}`}
               </span>
-            </li>
-          ))}
-        </ul>
-        {average !== null && (
-          <span
-            aria-hidden="true"
-            className={cn("pointer-events-none absolute inset-y-0", inset)}
-          >
-            <span
-              className="absolute -inset-y-1 w-0.5 bg-ink"
-              style={{ left: `${pct(average)}%` }}
-            />
-          </span>
-        )}
-      </div>
-
-      <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-meta text-muted">
-        <li className="flex items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="h-3 w-5 rounded-sm border-2 border-faint"
-          />
-          Committed
-        </li>
-        <li className="flex items-center gap-2">
-          <span aria-hidden="true" className="h-3 w-5 rounded-sm bg-cat-1" />
-          Completed
-        </li>
-        {average !== null && (
-          <li className="flex items-center gap-2">
-            <span aria-hidden="true" className="h-3.5 w-0.5 bg-ink" />
-            Average {average} {EFFORT.one}
+            </span>
+            <span className="relative mt-2 block h-2">
+              <span
+                className="absolute inset-y-0 left-0 rounded-full bg-accent-soft"
+                style={{ width: `${pct(committed)}%` }}
+              />
+              <span
+                className="absolute inset-y-0 left-0 rounded-full bg-cat-1"
+                style={{ width: `${pct(completed)}%` }}
+              />
+            </span>
           </li>
-        )}
+        ))}
       </ul>
 
       <SrTable
@@ -465,30 +411,32 @@ export function WorkloadList({
   people: People;
 }) {
   return (
-    <ul className="space-y-4">
+    <ul className="border-t border-line">
       {data.rows.map((row) => {
         const value = row[data.measure];
         return (
-          <li key={row.assigneeId ?? "none"}>
+          <li
+            key={row.assigneeId ?? "none"}
+            className="border-b border-line py-3"
+          >
             <div className="flex items-center justify-between gap-3">
               <PersonName
                 people={people}
                 id={row.assigneeId}
                 className="text-body-sm text-ink"
               />
-              <span className="tabular shrink-0 text-body-sm">
-                <span className="font-medium text-ink">
-                  {row.points} {EFFORT.one}
-                </span>
-                <span className="text-muted">
-                  {" · "}
-                  {countNoun(row.issues, "task")}
-                </span>
+              <span className="tabular flex shrink-0 gap-x-4 text-body-sm text-ink">
+                <span>{countNoun(row.issues, "task")}</span>
+                {data.measure === "points" && (
+                  <span className="min-w-16 text-right">
+                    {row.points} {EFFORT.one}
+                  </span>
+                )}
               </span>
             </div>
             <span
               aria-hidden="true"
-              className="mt-1.5 block h-2 overflow-hidden rounded-full bg-sunken"
+              className="mt-2 block h-1.5 overflow-hidden rounded-full bg-canvas"
             >
               <span
                 className="block h-full rounded-full bg-cat-1"

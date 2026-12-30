@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CaptchaSlot } from "@/components/marketing/captcha-slot";
-import { PillButton } from "@/components/marketing/pill";
+import { ApprovalMark } from "@/components/brand/approval-mark";
+import { careersButton } from "@/components/marketing/careers-button";
 import {
   FieldError,
   RequiredMark,
@@ -93,6 +94,8 @@ type Errors = Record<string, string>;
 const CAPTCHA_SITE_KEY =
   process.env["NEXT_PUBLIC_TURNSTILE_SITE_KEY"]?.trim() || null;
 
+const BESIDE_THE_ADVERT = "lg:border-l lg:border-sand-line lg:pl-14";
+
 const PHONE_PATTERN = /^[0-9+()\-.\s]{7,30}$/;
 
 export function ApplyForm({
@@ -104,6 +107,7 @@ export function ApplyForm({
   captchaRequired = false,
   src = null,
   utm = null,
+  embedded = false,
   onFormChanged,
 }: {
   roleTitle: string;
@@ -119,6 +123,11 @@ export function ApplyForm({
   src?: string | null;
   /** The `utm_*` values on that link, if any. Sent with the application. */
   utm?: { source?: string; medium?: string; campaign?: string } | null;
+  /**
+   * Drawn inside a page that already says it is a preview: no note under the
+   * heading, and no rule down the side, which divides it from the advert.
+   */
+  embedded?: boolean;
   /**
    * Called when the API refuses an answer to a question this form does not have:
    * the advert's form changed while the applicant was filling it in. The page
@@ -395,6 +404,7 @@ export function ApplyForm({
         email={sent.email}
         company={company}
         client={client}
+        embedded={embedded}
         onAgain={startAgain}
       />
     );
@@ -410,20 +420,14 @@ export function ApplyForm({
       onSubmit={submit}
       noValidate
       aria-label={`Apply for ${roleTitle}`}
-      className="rounded-3xl border border-sand-line bg-white/70 p-7 sm:p-9"
+      className={embedded ? undefined : BESIDE_THE_ADVERT}
     >
       <h2 className="text-h3 text-slate">Apply for this role</h2>
-      <p className="mt-2 text-body leading-relaxed">
-        {roleTitle} at {company}.
-        {questions.length === 0 && !showCv
-          ? " A few boxes and you are done."
-          : ""}
-      </p>
 
-      {client.mode !== "live" && (
+      {client.mode !== "live" && !embedded && (
         <p
           data-testid="apply-mode-note"
-          className="mt-4 rounded-xl bg-wash-amber p-3.5 text-body-sm leading-relaxed text-slate-soft"
+          className="mt-2 text-body-sm text-slate-muted"
         >
           {client.mode === "preview"
             ? "Preview. This is what an applicant sees. Nothing you do here is sent or saved."
@@ -438,7 +442,7 @@ export function ApplyForm({
           role="group"
           aria-labelledby="apply-errors-title"
           data-testid="apply-error-summary"
-          className="mt-6 rounded-xl border border-danger bg-wash-rose p-4 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate"
+          className="mt-6 border-y border-sand-line py-4 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate"
         >
           <h3
             id="apply-errors-title"
@@ -713,30 +717,34 @@ export function ApplyForm({
           <p
             role="alert"
             data-kind={refusal.kind}
-            className="rounded-xl bg-wash-rose p-3.5 text-body-sm leading-relaxed text-slate-soft"
+            className="text-body-sm text-slate"
           >
             {refusal.message}
           </p>
         )}
 
-        <PillButton
+        <button
           type="submit"
-          variant="solid"
-          size="lg"
           disabled={busy}
-          arrow={!busy}
-          className="mt-1 w-full justify-center"
+          aria-busy={busy || undefined}
+          className={careersButton("solid", "w-full")}
         >
-          {busy ? "Sending…" : "Send application"}
-        </PillButton>
+          {busy && (
+            <Loader2
+              aria-hidden="true"
+              className="size-4 animate-spin motion-reduce:animate-none"
+            />
+          )}
+          Send application
+        </button>
 
         {anyUploading && (
-          <p className="text-center text-meta text-slate-muted" role="status">
+          <p className="text-body-sm text-slate-muted" role="status">
             A file is still uploading. It has to finish before you send.
           </p>
         )}
 
-        <p className="text-center text-meta leading-relaxed text-slate-muted">
+        <p className="text-body-sm text-slate-muted">
           {company} sees what you send here. It is not shared with anyone else
           and it is not added to a mailing list.
         </p>
@@ -784,12 +792,14 @@ function Sent({
   email,
   company,
   client,
+  embedded,
   onAgain,
 }: {
   result: ApplyResult;
   email: string;
   company: string;
   client: ApplyClient;
+  embedded: boolean;
   onAgain: () => void;
 }) {
   const card = useRef<HTMLDivElement | null>(null);
@@ -812,15 +822,9 @@ function Sent({
     <div
       ref={card}
       role="status"
-      className="scroll-mt-28 rounded-3xl border border-sand-line bg-white/70 p-10 text-center"
+      className={cn("scroll-mt-28", !embedded && BESIDE_THE_ADVERT)}
     >
-      <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-success">
-        <Check
-          aria-hidden="true"
-          className="size-6 text-slate"
-          strokeWidth={3}
-        />
-      </span>
+      <ApprovalMark state="done" size={56} />
       <h2
         ref={heading}
         tabIndex={-1}
@@ -832,12 +836,10 @@ function Sent({
             ? "This is what they see after sending"
             : "Demo: nothing was sent"}
       </h2>
-      <p className="mx-auto mt-3 max-w-sm text-body leading-relaxed">
-        {result.note}
-      </p>
+      <p className="mt-3">{result.note}</p>
 
       {real && result.reference && (
-        <p className="mx-auto mt-4 max-w-sm text-body-sm leading-relaxed text-slate-soft">
+        <p className="mt-4">
           Your reference is{" "}
           <strong
             data-testid="apply-reference"
@@ -845,25 +847,18 @@ function Sent({
           >
             {result.reference}
           </strong>
-          . Quote it if you write to {company}.
+          .
         </p>
       )}
 
-      {real &&
-        (queued ? (
-          <p className="mx-auto mt-4 max-w-sm text-body-sm leading-relaxed text-slate-muted">
-            A confirmation email should reach {email} in a few minutes. If it
-            does not, look in your junk folder. {company} will contact you
-            directly if they want to take it further.
-          </p>
-        ) : (
-          <p className="mx-auto mt-4 max-w-sm text-body-sm leading-relaxed text-slate-muted">
-            We have not sent a confirmation email for this one, so there is
-            nothing to wait for in your inbox. Your application is saved under{" "}
-            {email}, and {company} will contact you directly if they want to
-            take it further.
-          </p>
-        ))}
+      {real && (
+        <p className="mt-4 text-slate-muted">
+          {queued
+            ? `A confirmation email should reach ${email} in a few minutes. `
+            : `We have not sent a confirmation email. Your application is saved under ${email}. `}
+          {company} will contact you directly if they want to take it further.
+        </p>
+      )}
 
       {!real && (
         <div className="mt-6">

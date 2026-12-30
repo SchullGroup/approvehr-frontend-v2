@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { PageBody, PageHeader } from "@/components/portal/shell";
 import { JobRolesScreen } from "./job-roles-screen";
 
 export const metadata: Metadata = {
@@ -9,18 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function JobRolesPage() {
-  return (
-    <>
-      <PageHeader
-        title="Job roles"
-        breadcrumb={[
-          { href: "/settings", label: "Settings" },
-          { href: "/settings/job-roles", label: "Job roles" },
-        ]}
-      />
-      <PageBody>
-        <JobRolesScreen />
-      </PageBody>
-    </>
-  );
+  return <JobRolesScreen />;
 }

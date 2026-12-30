@@ -12,14 +12,14 @@ import { kudos, paged } from "./wellness-fixtures";
  * Recognition: thanks as sentences, public or private.
  *
  * The rules to hold are that a private kudos says so, that the person's own
- * lists read as "You thanked" and "thanked you", that a delete button appears
+ * lists read as "You thanked" and "thanked you", that Delete is in the menu
  * only where the API said the caller may delete, and that giving one sends the
  * private choice as it was made.
  *
  * Reporting is held to its own rules: the dialog says what happens before it
  * happens, "Reported" is said only once the API has answered, a route that is
  * not there or no connection is said calmly and claims nothing, and the
- * administrators' Reports pill is there only for somebody who holds the
+ * administrators' line about reports is there only for somebody who holds the
  * permission and whose list the API answered.
  */
 
@@ -84,6 +84,21 @@ beforeEach(() => {
   );
 });
 
+const DIDNT_SAY = "Thank you for covering the Friday release.";
+
+/** What is in the menu of one kudos, opened. Empty when it has no menu. */
+const menuOf = async (message: string): Promise<string[]> => {
+  const row = (await screen.findByText(message)).closest("li") as HTMLElement;
+  const button = within(row).queryByRole("button", {
+    name: /^Actions for the kudos/,
+  });
+  if (!button) return [];
+  await userEvent.click(button);
+  return screen.getAllByRole("menuitem").map((item) => item.textContent ?? "");
+};
+const pick = (item: string) =>
+  userEvent.click(screen.getByRole("menuitem", { name: item }));
+
 describe("the company feed", () => {
   it("reads as sentences, with a date", async () => {
     render(<RecognitionScreen />);
@@ -106,11 +121,10 @@ describe("the company feed", () => {
       ]),
     );
     render(<RecognitionScreen />);
-    await screen.findByText("Mine to delete.");
 
-    expect(
-      screen.getAllByRole("button", { name: /Delete the kudos/ }),
-    ).toHaveLength(1);
+    expect(await menuOf("Mine to delete.")).toContain("Delete");
+    await userEvent.keyboard("{Escape}");
+    expect(await menuOf("Not mine.")).not.toContain("Delete");
   });
 
   it("deletes after asking, and takes the row away", async () => {
@@ -118,9 +132,8 @@ describe("the company feed", () => {
     api.removeRecognition.mockResolvedValue({ id: "k1", deleted: true });
     render(<RecognitionScreen />);
 
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Delete the kudos/ }),
-    );
+    await menuOf("Thank you for covering the Friday release.");
+    await pick("Delete");
     expect(api.removeRecognition).not.toHaveBeenCalled();
     expect(
       await screen.findByText(/comes off the company feed/),
@@ -133,6 +146,25 @@ describe("the company feed", () => {
         screen.queryByText("Thank you for covering the Friday release."),
       ).not.toBeInTheDocument(),
     );
+  });
+
+  it("keeps the kudos, and says why in the dialog, when it could not be deleted", async () => {
+    api.recognitions.mockResolvedValue(paged([kudos({ canDelete: true })]));
+    api.removeRecognition.mockRejectedValue(
+      new ApiError(403, "forbidden", "You cannot delete this one."),
+    );
+    render(<RecognitionScreen />);
+    await menuOf(DIDNT_SAY);
+    await pick("Delete");
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Delete" }),
+    );
+
+    expect(
+      await within(dialog).findByText("You cannot delete this one."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(DIDNT_SAY)).toBeInTheDocument();
   });
 
   it("says there is none, in a way that invites one, and says it did not load when it did not", async () => {
@@ -151,11 +183,11 @@ describe("the company feed", () => {
 });
 
 describe("your own", () => {
-  it("is a choice of pills, and asks for the right direction", async () => {
+  it("is one choice, and asks for the right direction", async () => {
     render(<RecognitionScreen />);
     await screen.findByText("Thank you for covering the Friday release.");
 
-    await userEvent.click(screen.getByRole("radio", { name: "Given by me" }));
+    await userEvent.click(screen.getByRole("radio", { name: "From you" }));
 
     await waitFor(() =>
       expect(api.myRecognitions).toHaveBeenCalledWith(
@@ -163,7 +195,7 @@ describe("your own", () => {
         expect.anything(),
       ),
     );
-    expect(screen.getByRole("radio", { name: "Given by me" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "From you" })).toBeChecked();
   });
 
   it("says You and you, and marks the private ones", async () => {
@@ -190,7 +222,7 @@ describe("your own", () => {
     );
     render(<RecognitionScreen />);
     await screen.findByText("Thank you for covering the Friday release.");
-    await userEvent.click(screen.getByRole("radio", { name: "Given to me" }));
+    await userEvent.click(screen.getByRole("radio", { name: "To you" }));
 
     const mine = (await screen.findByText("Just between us.")).closest(
       "li",
@@ -206,7 +238,7 @@ describe("your own", () => {
   it("explains an empty list in its own words", async () => {
     render(<RecognitionScreen />);
     await screen.findByText("Thank you for covering the Friday release.");
-    await userEvent.click(screen.getByRole("radio", { name: "Given to me" }));
+    await userEvent.click(screen.getByRole("radio", { name: "To you" }));
 
     expect(
       await screen.findByText("Nobody has thanked you yet"),
@@ -341,9 +373,14 @@ describe("giving kudos", () => {
       await screen.findByRole("button", { name: /Give kudos/ }),
     );
     const dialog = await screen.findByRole("dialog");
-    expect(
+    await userEvent.click(
       within(dialog).getByRole("button", { name: "Send kudos" }),
-    ).toBeDisabled();
+    );
+    expect(
+      within(dialog).getByText("Choose who to thank."),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("Say what for.")).toBeInTheDocument();
+    expect(api.giveRecognition).not.toHaveBeenCalled();
   });
 
   it("shows the API's sentence when the daily limit is reached", async () => {
@@ -379,13 +416,10 @@ const renderWithToasts = () =>
     </ToastProvider>,
   );
 
-const DIDNT_SAY = "Thank you for covering the Friday release.";
-
 const openReport = async () => {
   renderWithToasts();
-  await userEvent.click(
-    await screen.findByRole("button", { name: /Report the kudos from/ }),
-  );
+  await menuOf(DIDNT_SAY);
+  await pick("Report");
   return screen.findByRole("dialog");
 };
 
@@ -404,19 +438,10 @@ describe("reporting a kudos", () => {
       ]),
     );
     render(<RecognitionScreen />);
-    await screen.findByText("From Ada.");
 
-    const reportButtons = screen.getAllByRole("button", {
-      name: /Report the kudos/,
-    });
-    expect(reportButtons).toHaveLength(1);
-    const mine = screen.getByText("From me.").closest("li") as HTMLElement;
-    expect(
-      within(mine).queryByRole("button", { name: /Report the kudos/ }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(mine).getByRole("button", { name: /Delete the kudos/ }),
-    ).toBeInTheDocument();
+    expect(await menuOf("From Ada.")).toEqual(["Report"]);
+    await userEvent.keyboard("{Escape}");
+    expect(await menuOf("From me.")).toEqual(["Delete"]);
   });
 
   it("says what it does before it does it, and sends nothing yet", async () => {
@@ -554,10 +579,9 @@ describe("reporting a kudos", () => {
     api.reportRecognition.mockResolvedValue(undefined);
     renderWithToasts();
     await screen.findByText(DIDNT_SAY);
-    await userEvent.click(screen.getByRole("radio", { name: "Given to me" }));
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Report the kudos from/ }),
-    );
+    await userEvent.click(screen.getByRole("radio", { name: "To you" }));
+    await menuOf("Sent to me.");
+    await pick("Report");
     await userEvent.click(
       within(await screen.findByRole("dialog")).getByRole("button", {
         name: "Report",
@@ -595,19 +619,21 @@ const report = (over: Partial<ApiKudosReport> = {}): ApiKudosReport => ({
   ...over,
 });
 
+/** The line over the list, which is there only while a report is open. */
+const LINE = /have been reported|has been reported/;
+
 const openReports = async () => {
   renderWithToasts();
-  await userEvent.click(await screen.findByRole("radio", { name: /^Reports/ }));
+  await userEvent.click(await screen.findByRole("button", { name: "Review" }));
+  return screen.findByRole("dialog");
 };
 
-describe("the Reports pill, for administrators", () => {
+describe("the line about reports, for administrators", () => {
   it("is not there for somebody without the permission, who does not even ask", async () => {
     render(<RecognitionScreen />);
     await screen.findByText(DIDNT_SAY);
 
-    expect(
-      screen.queryByRole("radio", { name: /Reports/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument();
     expect(api.kudosReports).not.toHaveBeenCalled();
   });
 
@@ -617,21 +643,28 @@ describe("the Reports pill, for administrators", () => {
     render(<RecognitionScreen />);
 
     expect(
-      await screen.findByRole("radio", { name: /^Reports/ }),
-    ).toHaveTextContent("2");
+      await screen.findByText("2 kudos have been reported"),
+    ).toBeInTheDocument();
     expect(api.kudosReports).toHaveBeenCalledWith(
       expect.objectContaining({ status: "OPEN" }),
       expect.anything(),
     );
+    /* A count, and not the words: a private kudos is not read in passing. */
+    expect(
+      screen.queryByText("A private message that was reported."),
+    ).not.toBeInTheDocument();
   });
 
-  it("is drawn with no count when nothing is open", async () => {
+  it("is not there when nothing is open", async () => {
     held = new Set<PermissionKey>(["MANAGE_SETTINGS"]);
     render(<RecognitionScreen />);
 
+    await screen.findByText(DIDNT_SAY);
+    await waitFor(() => expect(api.kudosReports).toHaveBeenCalled());
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument();
     expect(
-      await screen.findByRole("radio", { name: "Reports" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Review" }),
+    ).not.toBeInTheDocument();
   });
 
   it.each([
@@ -646,9 +679,7 @@ describe("the Reports pill, for administrators", () => {
 
       await screen.findByText(DIDNT_SAY);
       await waitFor(() => expect(api.kudosReports).toHaveBeenCalled());
-      expect(
-        screen.queryByRole("radio", { name: /Reports/ }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText(LINE)).not.toBeInTheDocument();
       expect(screen.queryByText(/did not load/)).not.toBeInTheDocument();
     },
   );
@@ -659,24 +690,23 @@ describe("the Reports pill, for administrators", () => {
     render(<RecognitionScreen />);
 
     await screen.findByText(DIDNT_SAY);
-    expect(
-      screen.queryByRole("radio", { name: /Reports/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument();
   });
 
-  it("is drawn when the list failed for some other reason, so it can be tried again", async () => {
+  it("says so when the list failed for some other reason, so it can be tried again", async () => {
     held = new Set<PermissionKey>(["MANAGE_SETTINGS"]);
-    api.kudosReports.mockRejectedValue(new ApiError(500, "internal", "Broke."));
-    render(<RecognitionScreen />);
-    await userEvent.click(
-      await screen.findByRole("radio", { name: /^Reports/ }),
+    api.kudosReports.mockRejectedValueOnce(
+      new ApiError(500, "internal", "Broke."),
     );
+    api.kudosReports.mockResolvedValue(paged([report()]));
+    render(<RecognitionScreen />);
 
     expect(
-      await screen.findByText("The reports did not load"),
+      await screen.findByText("The reported kudos did not load"),
     ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(
-      screen.getByRole("button", { name: /Try again/ }),
+      await screen.findByText("1 kudos has been reported"),
     ).toBeInTheDocument();
   });
 });
@@ -687,153 +717,137 @@ describe("the open reports", () => {
     api.kudosReports.mockResolvedValue(
       paged([
         report({ reason: "It was not meant kindly." }),
-        report({ id: "r2", reporter: { name: "Bola Eze" } }),
+        report({
+          id: "r2",
+          reporter: { name: "Bola Eze" },
+          recognition: {
+            ...report().recognition,
+            id: "k2",
+            message: "The second one.",
+          },
+        }),
       ]),
     );
   });
+  const press = (dialog: HTMLElement, name: string) =>
+    userEvent.click(within(dialog).getByRole("button", { name }));
 
-  it("shows the words, who gave it, who it was for, who reported it and what they wrote", async () => {
-    await openReports();
+  it("shows one at a time: the words, who gave it, who it was for, who reported it and what they wrote", async () => {
+    const dialog = await openReports();
 
-    expect(await screen.findByText("Reported kudos")).toBeInTheDocument();
-    const first = screen
-      .getAllByText("A private message that was reported.")[0]
-      ?.closest("li") as HTMLElement;
-    expect(within(first).getByText("Ada Obi")).toBeInTheDocument();
-    expect(within(first).getByText("Tunde Bello")).toBeInTheDocument();
-    expect(within(first).getByText("Chidi Obi")).toBeInTheDocument();
-    expect(
-      within(first).getByText(/It was not meant kindly\./),
-    ).toBeInTheDocument();
-    expect(within(first).getByText(/8 Nov 2026/)).toBeInTheDocument();
-    /* The feed's list is not drawn beside it. */
-    expect(screen.queryByText(DIDNT_SAY)).not.toBeInTheDocument();
+    expect(dialog).toHaveTextContent("A private message that was reported.");
+    expect(dialog).toHaveTextContent("Ada Obi thanked Tunde Bello, 7 Nov 2026");
+    expect(dialog).toHaveTextContent("Reported by Chidi Obi on 8 Nov 2026");
+    expect(dialog).toHaveTextContent("It was not meant kindly.");
+    expect(dialog).toHaveTextContent("2 still to look at");
+    expect(dialog).not.toHaveTextContent("The second one.");
   });
 
-  it("offers the two answers, and nothing happens until one is confirmed", async () => {
-    await openReports();
-    await screen.findByText("Reported kudos");
+  it("says what each answer does before either is pressed", async () => {
+    const dialog = await openReports();
 
-    expect(
-      screen.getAllByRole("button", { name: /^Remove the kudos/ }),
-    ).toHaveLength(2);
-    expect(
-      screen.getAllByRole("button", { name: /^Dismiss the report/ }),
-    ).toHaveLength(2);
+    expect(dialog).toHaveTextContent(
+      "Leave it and the kudos stays as it is, hidden only from the person who reported it.",
+    );
+    expect(dialog).toHaveTextContent(
+      /deleted for everybody, the two people it was between included/,
+    );
+    expect(dialog).toHaveTextContent("Either way this report is closed.");
     expect(api.resolveKudosReport).not.toHaveBeenCalled();
   });
 
-  it("removes after naming what that does, and the report leaves the list", async () => {
+  it("removes only after asking, takes the kudos off the list behind, and goes on to the next", async () => {
     api.resolveKudosReport.mockResolvedValue(undefined);
-    await openReports();
-    await userEvent.click(
-      (await screen.findAllByRole("button", { name: /^Remove the kudos/ }))[0]!,
-    );
+    const dialog = await openReports();
+    await press(dialog, "Remove it");
 
-    const confirm = await screen.findByRole("dialog");
-    expect(within(confirm).getByText("Remove this kudos?")).toBeInTheDocument();
-    expect(
-      within(confirm).getByText(
-        /deleted for everybody, the two people it was between included, and this report is closed/,
-      ),
-    ).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Remove this kudos?");
+    expect(dialog).toHaveTextContent(
+      /deleted for everybody, the two people it was between included/,
+    );
     expect(api.resolveKudosReport).not.toHaveBeenCalled();
 
-    await userEvent.click(
-      within(confirm).getByRole("button", { name: "Remove kudos" }),
-    );
+    await press(dialog, "Remove kudos");
 
     expect(api.resolveKudosReport).toHaveBeenCalledWith("r1", "REMOVE");
-    expect(await screen.findByText("Kudos removed")).toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getAllByRole("listitem")).toHaveLength(1),
-    );
-    /* The count on the pill follows. */
-    expect(screen.getByRole("radio", { name: /^Reports/ })).toHaveTextContent(
-      "1",
-    );
+    await waitFor(() => expect(dialog).toHaveTextContent("The second one."));
+    expect(dialog).toHaveTextContent("Reported kudos");
+    /* The feed drops it, and the count over it follows. */
+    expect(screen.queryByText(DIDNT_SAY)).not.toBeInTheDocument();
+    expect(screen.getByText("1 kudos has been reported")).toBeInTheDocument();
   });
 
-  it("dismisses after naming what that does, and leaves the kudos alone", async () => {
+  it("leaves one alone, and the kudos stays on the list", async () => {
     api.resolveKudosReport.mockResolvedValue(undefined);
-    await openReports();
-    await userEvent.click(
-      (
-        await screen.findAllByRole("button", { name: /^Dismiss the report/ })
-      )[1]!,
-    );
+    const dialog = await openReports();
+    await press(dialog, "Leave it");
 
-    const confirm = await screen.findByRole("dialog");
-    expect(
-      within(confirm).getByText("Dismiss this report?"),
-    ).toBeInTheDocument();
-    expect(
-      within(confirm).getByText(
-        "The kudos is left as it is and this report is closed. It stays hidden from the person who reported it.",
-      ),
-    ).toBeInTheDocument();
-    await userEvent.click(
-      within(confirm).getByRole("button", { name: "Dismiss report" }),
-    );
-
-    expect(api.resolveKudosReport).toHaveBeenCalledWith("r2", "DISMISS");
-    expect(await screen.findByText("Report dismissed")).toBeInTheDocument();
+    expect(api.resolveKudosReport).toHaveBeenCalledWith("r1", "DISMISS");
+    await waitFor(() => expect(dialog).toHaveTextContent("The second one."));
+    expect(screen.getByText(DIDNT_SAY)).toBeInTheDocument();
     expect(api.recognitions).toHaveBeenCalledTimes(1);
   });
 
-  it("asks nothing when the confirm is cancelled", async () => {
-    await openReports();
-    await userEvent.click(
-      (await screen.findAllByRole("button", { name: /^Remove the kudos/ }))[0]!,
+  it("closes by itself after the last one, and the line goes", async () => {
+    api.kudosReports.mockResolvedValue(paged([report()]));
+    api.resolveKudosReport.mockResolvedValue(undefined);
+    const dialog = await openReports();
+    await press(dialog, "Leave it");
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    await userEvent.click(
-      within(await screen.findByRole("dialog")).getByRole("button", {
-        name: "Cancel",
-      }),
-    );
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+  });
+
+  it("puts one off for later without answering it", async () => {
+    const dialog = await openReports();
+    await press(dialog, "Later");
+
+    expect(dialog).toHaveTextContent("The second one.");
+    expect(dialog).toHaveTextContent("2 still to look at");
+    await press(dialog, "Later");
+    expect(dialog).toHaveTextContent("A private message that was reported.");
+    expect(api.resolveKudosReport).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when they go back instead of removing", async () => {
+    const dialog = await openReports();
+    await press(dialog, "Remove it");
+    await press(dialog, "Go back");
 
     expect(api.resolveKudosReport).not.toHaveBeenCalled();
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(dialog).toHaveTextContent("A private message that was reported.");
+    expect(
+      within(dialog).getByRole("button", { name: "Leave it" }),
+    ).toBeInTheDocument();
   });
 
   it("keeps the report, and says the API's sentence, when it did not work", async () => {
     api.resolveKudosReport.mockRejectedValue(
       new ApiError(403, "forbidden", "You cannot change this."),
     );
-    await openReports();
-    await userEvent.click(
-      (
-        await screen.findAllByRole("button", { name: /^Dismiss the report/ })
-      )[0]!,
-    );
-    await userEvent.click(
-      within(await screen.findByRole("dialog")).getByRole("button", {
-        name: "Dismiss report",
-      }),
-    );
+    const dialog = await openReports();
+    await press(dialog, "Leave it");
 
-    expect(await screen.findByText("That did not work")).toBeInTheDocument();
-    expect(screen.getByText("You cannot change this.")).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "You cannot change this.",
+    );
+    expect(dialog).toHaveTextContent("A private message that was reported.");
+    expect(dialog).toHaveTextContent("2 still to look at");
   });
 
   it("says another administrator may have got there first on a 404, and asks the list again", async () => {
     api.resolveKudosReport.mockRejectedValue(
       new ApiError(404, "not_found", "No."),
     );
-    await openReports();
-    await userEvent.click(
-      (await screen.findAllByRole("button", { name: /^Remove the kudos/ }))[0]!,
-    );
-    await userEvent.click(
-      within(await screen.findByRole("dialog")).getByRole("button", {
-        name: "Remove kudos",
-      }),
-    );
+    const dialog = await openReports();
+    await press(dialog, "Remove it");
+    await press(dialog, "Remove kudos");
 
-    expect(
-      await screen.findByText(/Somebody may have dealt with it already/),
-    ).toBeInTheDocument();
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      /Somebody may have dealt with it already/,
+    );
     await waitFor(() => expect(api.kudosReports).toHaveBeenCalledTimes(2));
   });
 
@@ -841,49 +855,29 @@ describe("the open reports", () => {
     api.resolveKudosReport.mockRejectedValue(
       new ApiError(409, "conflict", "This report was already decided."),
     );
-    await openReports();
-    await userEvent.click(
-      (await screen.findAllByRole("button", { name: /^Remove the kudos/ }))[0]!,
-    );
-    await userEvent.click(
-      within(await screen.findByRole("dialog")).getByRole("button", {
-        name: "Remove kudos",
-      }),
-    );
+    const dialog = await openReports();
+    await press(dialog, "Remove it");
+    await press(dialog, "Remove kudos");
 
-    expect(
-      await screen.findByText("This report was already decided."),
-    ).toBeInTheDocument();
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "This report was already decided.",
+    );
     await waitFor(() => expect(api.kudosReports).toHaveBeenCalledTimes(2));
   });
 
-  it("says there are none, plainly, when nothing is open", async () => {
-    api.kudosReports.mockResolvedValue(paged([]));
-    await openReports();
-
-    expect(await screen.findByText("No open reports")).toBeInTheDocument();
-  });
-
-  it("offers only to close a report on a kudos that is already removed", async () => {
+  it("asks the list again when the kudos it removed was reported twice", async () => {
     api.kudosReports.mockResolvedValue(
-      paged([
-        report({
-          recognition: { ...report().recognition, removed: true },
-        }),
-      ]),
+      paged([report(), report({ id: "r2", reporter: { name: "Bola Eze" } })]),
     );
-    await openReports();
+    api.resolveKudosReport.mockResolvedValue(undefined);
+    const dialog = await openReports();
+    await press(dialog, "Remove it");
+    await press(dialog, "Remove kudos");
 
-    expect(await screen.findByText("Already removed")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /^Remove the kudos/ }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /^Close the report/ }),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(api.kudosReports).toHaveBeenCalledTimes(2));
   });
 
-  it("a removed kudos arrives with its words and names null: the list still draws and says so", async () => {
+  it("a removed kudos arrives with its words and names null: it says so and can only be closed", async () => {
     api.kudosReports.mockResolvedValue(
       paged([
         report({
@@ -898,28 +892,16 @@ describe("the open reports", () => {
         }),
       ]),
     );
-    await openReports();
+    api.resolveKudosReport.mockResolvedValue(undefined);
+    const dialog = await openReports();
 
-    expect(await screen.findByText("Already removed")).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      "This kudos was already removed, so its words and names are no longer kept.",
+    );
     expect(
-      screen.getByText(
-        "This kudos was removed, so its words and names are no longer kept.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /^Remove the kudos/ }),
+      within(dialog).queryByRole("button", { name: "Remove it" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /^Close the report/ }),
-    ).toBeInTheDocument();
-  });
-
-  it("leaves the reports behind when a list is chosen again", async () => {
-    await openReports();
-    await screen.findByText("Reported kudos");
-
-    await userEvent.click(screen.getByRole("radio", { name: "Company feed" }));
-    expect(await screen.findByText(DIDNT_SAY)).toBeInTheDocument();
-    expect(screen.queryByText("Reported kudos")).not.toBeInTheDocument();
+    await press(dialog, "Close report");
+    expect(api.resolveKudosReport).toHaveBeenCalledWith("r1", "DISMISS");
   });
 });

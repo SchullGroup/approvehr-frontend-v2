@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, Field, Modal } from "@/components/ui";
 import {
   bulkLinkLine,
@@ -17,7 +17,7 @@ import { MeasurePicker, ObjectivePicker } from "./objective-picker";
  *
  * Opened from a project's task list and from a person's completed list with the
  * tasks already chosen. Choosing an objective (and, if it has measures, one of
- * them) links every task to it; choosing none clears the link on every task.
+ * them) links every task to it; choosing "No link" clears it on every task.
  * Either way it is the same change as one task's own link, task by task, and the
  * answer is one line and, for any task that could not be changed, one plain
  * reason beside its key. A task that could not be changed is not an alarm: it
@@ -55,7 +55,11 @@ export function BulkLinkDialog({
   /* Asked for only once the dialog is open: one of these sits behind every list
      that offers it, and none of them should cost a request until it is used. */
   const { goals, loading, error, reload } = useKpis("company", open);
-  const [goalId, setGoalId] = useState<string | null>(null);
+  const formId = useId();
+  /* `undefined` until something is chosen. "No link" is a choice (null) and
+     clears every task, so it is never what happens by pressing the button. */
+  const [goalId, setGoalId] = useState<string | null | undefined>(undefined);
+  const [missing, setMissing] = useState(false);
   const [keyResultId, setKeyResultId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{
@@ -73,8 +77,13 @@ export function BulkLinkDialog({
 
   /* What was asked is held as it was asked, so the line that follows names the
      objective the tasks went to even if the lists change under it. */
-  async function submit() {
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
     if (busy || tasks.length === 0) return;
+    if (goalId === undefined) {
+      setMissing(true);
+      return;
+    }
     setBusy(true);
     const title = chosen?.title ?? null;
     const target: BulkTarget = goalId ? { goalId, keyResultId } : null;
@@ -107,8 +116,9 @@ export function BulkLinkDialog({
     onClose();
     /* Reset once it has gone, so reopening starts clean. */
     setResult(null);
-    setGoalId(null);
+    setGoalId(undefined);
     setKeyResultId(null);
+    setMissing(false);
   }
 
   const count = countNoun(tasks.length, "task");
@@ -117,17 +127,11 @@ export function BulkLinkDialog({
     <Modal
       open={open}
       onClose={close}
-      title={
-        result ? "Link tasks to an objective" : `Link ${count} to an objective`
-      }
-      description={
-        result
-          ? undefined
-          : "Optional. Choose an objective, or none to clear the link on every task chosen."
-      }
+      size="sm"
+      title={result ? "Objective" : `Link ${count} to an objective`}
       footer={
         result ? (
-          <Button type="button" variant="primary" onClick={close}>
+          <Button type="button" variant="outline" onClick={close}>
             Done
           </Button>
         ) : (
@@ -135,14 +139,8 @@ export function BulkLinkDialog({
             <Button type="button" variant="ghost" onClick={close}>
               Cancel
             </Button>
-            <Button
-              type="button"
-              variant="primary"
-              loading={busy}
-              disabled={busy || tasks.length === 0}
-              onClick={() => void submit()}
-            >
-              {goalId ? `Link ${count}` : `Clear the link on ${count}`}
+            <Button type="submit" form={formId} variant="accent" loading={busy}>
+              {goalId === null ? `Clear the link on ${count}` : `Link ${count}`}
             </Button>
           </>
         )
@@ -167,20 +165,34 @@ export function BulkLinkDialog({
           )}
         </div>
       ) : (
-        <div className="space-y-4">
-          <Field label="Objective" optional>
+        <form
+          id={formId}
+          noValidate
+          onSubmit={(event) => void submit(event)}
+          className="space-y-4"
+        >
+          <Field
+            label="Objective"
+            {...(missing ? { error: "Choose an objective." } : {})}
+          >
             <ObjectivePicker
               groups={groups}
-              value={goalId}
+              value={goalId ?? null}
+              placeholder={
+                goalId === undefined && !loading
+                  ? "Choose an objective"
+                  : undefined
+              }
               loading={loading}
               onChange={(next) => {
                 setGoalId(next);
+                setMissing(false);
                 setKeyResultId(null);
               }}
             />
           </Field>
           {chosen && chosen.measures.length > 0 && (
-            <Field label="Target" optional>
+            <Field label="Target">
               <MeasurePicker
                 labelled
                 measures={chosen.measures}
@@ -190,14 +202,19 @@ export function BulkLinkDialog({
             </Field>
           )}
           {error && (
-            <p className="flex flex-wrap items-center gap-x-2 text-meta text-muted">
+            <p className="flex flex-wrap items-center gap-x-2 text-body-sm text-muted">
               Objectives could not be loaded.
-              <Button size="sm" variant="ghost" onClick={reload}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={reload}
+              >
                 Try again
               </Button>
             </p>
           )}
-        </div>
+        </form>
       )}
     </Modal>
   );

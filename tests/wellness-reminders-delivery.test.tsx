@@ -81,28 +81,28 @@ async function screenText(): Promise<string> {
 describe("before anything is saved", () => {
   it("does not draw the built-in default as if it were switched on", async () => {
     render(<RemindersScreen />);
-    await screen.findByText("The built-in default");
-    const card = screen
-      .getByRole("heading", { name: /Your reminders/ })
-      .closest("section, article, div[class*='rounded']") as HTMLElement;
-    /* Not "On", and not a plain "Every": these are suggestions. */
-    expect(within(card).getByText("Not set up")).toBeInTheDocument();
-    expect(within(card).queryByText("On")).toBeNull();
-    expect(within(card).getByText("Suggested")).toBeInTheDocument();
-    expect(within(card).queryByText("Every")).toBeNull();
+    const mine = (
+      await screen.findByRole("heading", { name: "Your reminders" })
+    ).closest("section") as HTMLElement;
+    /* Not "Every 15 and 30 minutes": these are suggestions. */
+    expect(within(mine).getByText("Not set up")).toBeInTheDocument();
+    expect(within(mine).queryByText(/^Every/)).toBeNull();
+    expect(
+      within(mine).getByText(/Suggested: every 15 and 30 minutes\./),
+    ).toBeInTheDocument();
   });
 
   it("says in plain words that nothing is sent, and makes setting up the call to action", async () => {
     render(<RemindersScreen />);
     expect(
       await screen.findByText(
-        "Nothing is sent to you until you save reminders. These are the suggested times.",
+        /Nothing is sent to you until you save reminders\./,
       ),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Set up reminders" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Edit/ })).toBeNull();
   });
 
   it("makes Save the way through, and says so in the dialog", async () => {
@@ -120,28 +120,6 @@ describe("before anything is saved", () => {
       within(dialog).getByRole("button", { name: "Save" }),
     ).toBeInTheDocument();
   });
-
-  it("says the same about the company default to the person who can save it", async () => {
-    held = new Set<PermissionKey>(["MANAGE_SETTINGS"]);
-    render(<RemindersScreen />);
-    expect(
-      await screen.findByText(
-        "Nothing is sent to anybody until a default is saved. These are the suggested times.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Set up the default" }),
-    ).toBeInTheDocument();
-  });
-
-  it("does not say it to somebody who may not save a company default", async () => {
-    render(<RemindersScreen />);
-    await screen.findByText("The built-in default");
-    expect(screen.queryByText(/until a default is saved/)).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Set up the default" }),
-    ).toBeNull();
-  });
 });
 
 describe("once something is saved", () => {
@@ -151,18 +129,19 @@ describe("once something is saved", () => {
     );
     render(<RemindersScreen />);
     await screen.findByText("Your own settings");
-    expect(screen.getByText("On")).toBeInTheDocument();
-    expect(screen.getByText("Every")).toBeInTheDocument();
+    expect(screen.getByText("Every 20 and 45 minutes")).toBeInTheDocument();
     expect(screen.queryByText(/Nothing is sent/)).toBeNull();
     expect(screen.queryByText("Not set up")).toBeNull();
-    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Edit reminders" }),
+    ).toBeInTheDocument();
   });
 
   it("is a saved policy too when the company's default is the one that applies", async () => {
     api.myReminders.mockResolvedValue(reminders({ source: "ORGANISATION" }));
     render(<RemindersScreen />);
     await screen.findByText("The company default");
-    expect(screen.getByText("On")).toBeInTheDocument();
+    expect(screen.getByText("Every 15 and 30 minutes")).toBeInTheDocument();
     expect(screen.queryByText(/Nothing is sent to you/)).toBeNull();
   });
 
@@ -177,7 +156,7 @@ describe("once something is saved", () => {
   });
 });
 
-/* ------------------------------------------------------------- the delivery card */
+/* ------------------------------------------------------------- the delivery rows */
 
 describe("how reminders reach you", () => {
   it("says each of the five things, in plain words", async () => {
@@ -192,7 +171,7 @@ describe("how reminders reach you", () => {
     expect(text).toMatch(
       /Not on rest days, public holidays or approved leave\./,
     );
-    expect(text).toMatch(/Your own settings win\./);
+    expect(text).toMatch(/Your own settings win/);
     expect(text).toMatch(
       /Switching reminders off for yourself stops yours, even if your company has them on\./,
     );
@@ -229,11 +208,8 @@ describe("this browser", () => {
   it("offers to turn notifications on when it has none, and does it from here", async () => {
     push.state = "off";
     render(<RemindersScreen />);
-    expect(
-      await screen.findByText("This browser is not set up for them yet."),
-    ).toBeInTheDocument();
     await userEvent.click(
-      screen.getByRole("button", { name: "Turn on in this browser" }),
+      await screen.findByRole("button", { name: "Turn on in this browser" }),
     );
     expect(push.enable).toHaveBeenCalledTimes(1);
   });
@@ -253,8 +229,8 @@ describe("this browser", () => {
     push.state = "on";
     render(<RemindersScreen />);
     expect(
-      await screen.findByText("This browser is set up for them."),
-    ).toBeInTheDocument();
+      (await screen.findByText("This browser")).nextElementSibling,
+    ).toHaveTextContent("Set up");
     expect(
       screen.queryByRole("button", { name: "Turn on in this browser" }),
     ).toBeNull();
@@ -277,8 +253,8 @@ describe("this browser", () => {
     push.state = "unsupported";
     render(<RemindersScreen />);
     expect(
-      await screen.findByText("This browser cannot show notifications."),
-    ).toBeInTheDocument();
+      (await screen.findByText("This browser")).nextElementSibling,
+    ).toHaveTextContent("Cannot show notifications");
     expect(
       screen.queryByRole("button", { name: "Turn on in this browser" }),
     ).toBeNull();

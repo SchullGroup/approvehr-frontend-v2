@@ -1,33 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import { Flag } from "lucide-react";
-import {
-  Badge,
-  Button,
-  Card,
-  ConfirmDialog,
-  EmptyState,
-  LoadState,
-  useToast,
-} from "@/components/ui";
-import { LoadMore } from "@/components/portal/load-more";
+import { Button, LoadState, Modal } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import type { ApiKudosReport, KudosReportAction } from "@/lib/api/wellness";
 import type { PagedList } from "@/lib/store/paged-list";
 import { useOrgTimezone } from "@/lib/store/session";
-import { useWellnessActions } from "@/lib/store/wellness";
+import { useKudosReports, useWellnessActions } from "@/lib/store/wellness";
 import { formatDateShort } from "@/lib/time";
+import { refusalText } from "../settings/setting-rows";
 
 /**
  * Reports of kudos, for the people who manage company settings.
  *
  * ## Who sees this is two answers, not one
  *
- * The screen draws it only when the person holds `MANAGE_SETTINGS` and the API
- * answered the list (`RecognitionScreen` decides, from both). A person without
- * the permission never asks, and an answer of "not yours" or "no such route"
- * leaves nothing here, not a greyed-out tab.
+ * It is drawn only when the person holds `MANAGE_SETTINGS` (`RecognitionScreen`
+ * does not draw this at all otherwise, so nobody else asks) and the API answered
+ * the list. An answer of "not yours" or "no such route" leaves nothing here.
+ *
+ * ## One line, then one at a time
+ *
+ * While a report is open there is a quiet line over the list with one button.
+ * It opens the reports one after another; when the last is answered the line
+ * goes. With none open there is nothing.
  *
  * ## It is the one place a private kudos is read by somebody else
  *
@@ -44,198 +40,278 @@ import { formatDateShort } from "@/lib/time";
  * answers are named for what they do.
  */
 
-type Pending = { report: ApiKudosReport; action: KudosReportAction };
+export function ReportedKudos({
+  onRemoved,
+}: {
+  /** A kudos was taken down: the list underneath drops it. */
+  onRemoved: (recognitionId: string) => void;
+}) {
+  const list = useKudosReports(true);
+  const [open, setOpen] = useState(false);
 
-export function KudosReports({ list }: { list: PagedList<ApiKudosReport> }) {
+  const status = list.error?.status;
+  /* While it is still being asked there is nothing to draw yet. */
+  const waiting = list.total ?? list.rows.length;
+  const failed = list.error !== null && status !== 403 && status !== 404;
+
+  return (
+    <>
+      {failed ? (
+        <Line
+          text="The reported kudos did not load"
+          button="Try again"
+          onPress={list.reload}
+        />
+      ) : (
+        !list.error &&
+        waiting > 0 && (
+          <Line
+            text={
+              waiting === 1
+                ? "1 kudos has been reported"
+                : `${String(waiting)} kudos have been reported`
+            }
+            button="Review"
+            onPress={() => setOpen(true)}
+          />
+        )
+      )}
+      {open && (
+        <ReviewDialog
+          list={list}
+          onRemoved={onRemoved}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function Line({
+  text,
+  button,
+  onPress,
+}: {
+  text: string;
+  button: string;
+  onPress: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-body-sm text-muted">
+      <span>{text}</span>
+      <Button size="sm" variant="outline" onClick={onPress}>
+        {button}
+      </Button>
+    </div>
+  );
+}
+
+const LEAVE =
+  "Leave it and the kudos stays as it is, hidden only from the person who reported it.";
+const REMOVE =
+  "Remove it and it is deleted for everybody, the two people it was between included. It cannot be brought back.";
+const EITHER = "Either way this report is closed.";
+
+function ReviewDialog({
+  list,
+  onRemoved,
+  onClose,
+}: {
+  list: PagedList<ApiKudosReport>;
+  onRemoved: (recognitionId: string) => void;
+  onClose: () => void;
+}) {
   const actions = useWellnessActions();
-  const toast = useToast();
-  const [pending, setPending] = useState<Pending | null>(null);
-  const [busy, setBusy] = useState(false);
+  /* The ones put off for later go to the back of the line, not away. */
+  const [later, setLater] = useState<readonly string[]>([]);
+  const [removing, setRemoving] = useState(false);
+  const [busy, setBusy] = useState<KudosReportAction | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
 
-  const resolve = async ({ report, action }: Pending) => {
-    setBusy(true);
+  const queue = [
+    ...list.rows.filter((row) => !later.includes(row.id)),
+    ...later.flatMap((id) => list.rows.filter((row) => row.id === id)),
+  ];
+  const report = queue[0];
+  const left = list.total ?? queue.length;
+
+  const resolve = async (target: ApiKudosReport, action: KudosReportAction) => {
+    setBusy(action);
+    setRefused(null);
     try {
-      await actions.resolveKudosReport(report.id, action);
-      list.remove(report.id);
-      setPending(null);
-      toast.push({
-        tone: "info",
-        title: action === "REMOVE" ? "Kudos removed" : "Report dismissed",
-        detail: "The report is closed.",
-      });
+      await actions.resolveKudosReport(target.id, action);
+      if (action === "REMOVE") onRemoved(target.recognition.id);
+      list.remove(target.id);
+      /* Another report of the same kudos has no words left to show. */
+      const again = queue.some(
+        (row) =>
+          row.id !== target.id && row.recognition.id === target.recognition.id,
+      );
+      if (action === "REMOVE" && again) list.reload();
+      setRemoving(false);
+      if (queue.length === 1) {
+        if (list.hasMore) list.reload();
+        else onClose();
+      }
     } catch (error) {
       /* A 404 here is most likely another administrator getting there first,
          because the list that brought us here answered a moment ago. A 409 is
          the same thing the other way round: they decided it differently. Either
          way the list is stale, so it is asked again. */
       const status = error instanceof ApiError ? error.status : null;
-      const gone = status === 404;
-      setPending(null);
-      if (gone || status === 409) list.reload();
-      toast.push({
-        tone: "warning",
-        title: "That did not work",
-        detail: gone
+      setRemoving(false);
+      if (status === 404 || status === 409) list.reload();
+      setRefused(
+        status === 404
           ? "That report is not there any more. Somebody may have dealt with it already."
-          : error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
+          : refusalText(error),
+      );
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   return (
-    <section aria-labelledby="kudos-reports" className="flex flex-col gap-4">
-      <div>
-        <h2 id="kudos-reports" className="text-body-md font-semibold text-ink">
-          Reported kudos
-        </h2>
-        <p className="mt-1 max-w-2xl text-body-sm text-muted">
-          Kudos that people have reported, with what it says, who gave it, who
-          it was for and who reported it. Only people who manage company
-          settings can see this. Remove deletes the kudos for everybody. Dismiss
-          leaves it as it is. Either one closes the report.
-        </p>
-      </div>
-
+    <Modal
+      open
+      onClose={onClose}
+      title={removing ? "Remove this kudos?" : "Reported kudos"}
+      footer={
+        <>
+          {refused && (
+            <p
+              role="alert"
+              className="mr-auto min-w-48 flex-1 text-body-sm text-ink"
+            >
+              {refused}
+            </p>
+          )}
+          {!report ? (
+            <Button variant="accent" onClick={onClose}>
+              Done
+            </Button>
+          ) : removing ? (
+            <>
+              <Button
+                variant="ghost"
+                disabled={busy !== null}
+                onClick={() => setRemoving(false)}
+              >
+                Go back
+              </Button>
+              <Button
+                variant="danger"
+                loading={busy === "REMOVE"}
+                onClick={() => void resolve(report, "REMOVE")}
+              >
+                Remove kudos
+              </Button>
+            </>
+          ) : (
+            <>
+              {queue.length > 1 && (
+                <Button
+                  variant="ghost"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    setRefused(null);
+                    setLater((ids) => [
+                      ...ids.filter((id) => id !== report.id),
+                      report.id,
+                    ]);
+                  }}
+                >
+                  Later
+                </Button>
+              )}
+              {!report.recognition.removed && (
+                <Button
+                  variant="outline"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    setRefused(null);
+                    setRemoving(true);
+                  }}
+                >
+                  Remove it
+                </Button>
+              )}
+              <Button
+                variant="accent"
+                loading={busy === "DISMISS"}
+                onClick={() => void resolve(report, "DISMISS")}
+              >
+                {report.recognition.removed ? "Close report" : "Leave it"}
+              </Button>
+            </>
+          )}
+        </>
+      }
+    >
       <LoadState
         loading={list.loading}
         error={list.error}
         onRetry={list.reload}
-        hasData={list.rows.length > 0}
+        hasData={report !== undefined}
         subject="the reports"
-        skeleton="list"
+        skeleton="detail"
       >
-        {list.rows.length === 0 ? (
-          <Card>
-            <EmptyState
-              icon={<Flag aria-hidden="true" />}
-              title="No open reports"
-              compact
-            />
-          </Card>
+        {!report ? (
+          <p className="text-body-sm text-body">No open reports.</p>
         ) : (
-          <ul className="flex flex-col gap-3">
-            {list.rows.map((report) => (
-              <ReportCard
-                key={report.id}
-                report={report}
-                onAct={(action) => setPending({ report, action })}
-              />
-            ))}
-          </ul>
-        )}
-        {list.rows.length > 0 && (
-          <LoadMore
-            shown={list.rows.length}
-            total={list.total}
-            noun={["report", "reports"]}
-            hasMore={list.hasMore}
-            loading={list.loadingMore}
-            error={list.moreError}
-            onLoadMore={list.loadMore}
-          />
+          <div className="flex flex-col gap-5">
+            {left > 1 && (
+              <p className="text-meta text-muted">{left} still to look at</p>
+            )}
+            <ReportBody report={report} />
+            {report.recognition.removed ? null : removing ? (
+              <p className="text-body-sm text-body">{REMOVE}</p>
+            ) : (
+              <p className="text-body-sm text-muted">
+                {LEAVE} {REMOVE} {EITHER}
+              </p>
+            )}
+          </div>
         )}
       </LoadState>
-
-      {pending && (
-        <ConfirmDialog
-          open
-          onClose={() => setPending(null)}
-          loading={busy}
-          {...(pending.action === "REMOVE"
-            ? {
-                title: "Remove this kudos?",
-                body: "It is deleted for everybody, the two people it was between included, and this report is closed.",
-                confirmLabel: "Remove kudos",
-                tone: "danger" as const,
-              }
-            : {
-                title: "Dismiss this report?",
-                body: "The kudos is left as it is and this report is closed. It stays hidden from the person who reported it.",
-                confirmLabel: "Dismiss report",
-                tone: "primary" as const,
-              })}
-          onConfirm={() => void resolve(pending)}
-        />
-      )}
-    </section>
+    </Modal>
   );
 }
 
-function ReportCard({
-  report,
-  onAct,
-}: {
-  report: ApiKudosReport;
-  onAct: (action: KudosReportAction) => void;
-}) {
+function ReportBody({ report }: { report: ApiKudosReport }) {
   const timeZone = useOrgTimezone();
   const { recognition } = report;
-  const giver = recognition.giver?.name ?? null;
-  const recipient = recognition.recipient?.name ?? null;
-  const people =
-    giver !== null && recipient !== null ? `${giver} to ${recipient}` : null;
   return (
-    <li className="rounded-2xl border border-line bg-surface p-4">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-body">
-        {giver !== null && recipient !== null ? (
-          <span>
-            <span className="font-medium text-ink">{giver}</span> thanked{" "}
-            <span className="font-medium text-ink">{recipient}</span>
-          </span>
-        ) : (
-          <span>
-            This kudos was removed, so its words and names are no longer kept.
-          </span>
-        )}
-        {recognition.createdAt !== null && (
-          <span className="text-meta text-muted">
-            {formatDateShort(recognition.createdAt, timeZone)}
-          </span>
-        )}
-        {recognition.removed && (
-          <Badge tone="neutral" size="sm">
-            Already removed
-          </Badge>
-        )}
-      </p>
-      {recognition.message !== null && recognition.message.trim() !== "" && (
-        <p className="mt-2 whitespace-pre-line rounded-xl bg-sunken px-4 py-3 text-body-md text-ink">
-          {recognition.message}
+    <div className="flex flex-col gap-4">
+      {recognition.removed ? (
+        <p className="text-body-sm text-ink">
+          This kudos was already removed, so its words and names are no longer
+          kept.
         </p>
+      ) : (
+        <blockquote className="border-l-2 border-line-strong pl-4">
+          <p className="text-meta text-muted">
+            {recognition.giver?.name} thanked {recognition.recipient?.name}
+            {recognition.createdAt !== null &&
+              `, ${formatDateShort(recognition.createdAt, timeZone)}`}
+          </p>
+          <p className="mt-0.5 text-body-md whitespace-pre-line text-ink">
+            {recognition.message}
+          </p>
+        </blockquote>
       )}
-      <p className="mt-3 text-body-sm text-muted">
-        Reported by{" "}
-        <span className="font-medium text-ink">{report.reporter.name}</span> on{" "}
-        {formatDateShort(report.createdAt, timeZone)}
-      </p>
-      {report.reason && (
-        <p className="mt-1 whitespace-pre-line text-body-sm text-body">
-          <span className="text-muted">They wrote: </span>
-          {report.reason}
+      <div className="text-body-sm text-body">
+        <p>
+          Reported by{" "}
+          <span className="font-medium text-ink">{report.reporter.name}</span>{" "}
+          on {formatDateShort(report.createdAt, timeZone)}
         </p>
-      )}
-      <div className="mt-4 flex flex-wrap gap-2">
-        {!recognition.removed && (
-          <Button
-            variant="secondary"
-            onClick={() => onAct("REMOVE")}
-            aria-label={`Remove the kudos from ${people ?? "someone to someone"}`}
-          >
-            Remove kudos
-          </Button>
+        {report.reason && (
+          <p className="mt-1 whitespace-pre-line">
+            They wrote: <span className="text-ink">{report.reason}</span>
+          </p>
         )}
-        <Button
-          variant="ghost"
-          onClick={() => onAct("DISMISS")}
-          aria-label={`${recognition.removed ? "Close" : "Dismiss"} the report on the kudos from ${people ?? "someone to someone"}`}
-        >
-          {recognition.removed ? "Close report" : "Dismiss report"}
-        </Button>
       </div>
-    </li>
+    </div>
   );
 }

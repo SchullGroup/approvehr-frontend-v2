@@ -9,6 +9,7 @@ import type {
   SubsectionAudience,
   WorkedOutFrom,
 } from "@/lib/api/performance";
+import { appraisalWords } from "@/lib/performance/stage-words";
 import {
   bpToText,
   toBp,
@@ -234,7 +235,7 @@ function problemRow(
   problem: ApiStructureProblem,
 ): StructureProblem {
   return {
-    sentence: problem.message,
+    sentence: appraisalWords(problem.message),
     severity: problem.severity,
     refs: refsOf(appraisals, {
       ...(problem.appraisal !== undefined
@@ -254,7 +255,7 @@ function problemRow(
 export function fromWire(api: ApiScoringStructure): Structure {
   const appraisals: AppraisalRow[] = api.appraisals.map((one) => ({
     appraisal: one.appraisal,
-    label: one.label,
+    label: appraisalWords(one.label),
     weightBp: one.weightBp,
     workedOutFrom: one.workedOutFrom,
     options: one.workedOutFromOptions,
@@ -290,7 +291,7 @@ export function fromWire(api: ApiScoringStructure): Structure {
     editable: api.editable,
     origin: api.origin,
     notes: (api.conversion?.notes ?? []).map((note) => ({
-      sentence: note.message,
+      sentence: appraisalWords(note.message),
       refs: noteRefs(appraisals, note),
     })),
     problems: api.problems.map((problem) => problemRow(appraisals, problem)),
@@ -432,6 +433,115 @@ export function typedSumOf(
   rows: readonly { ref: RowRef; bp: number }[],
 ): number | null {
   return typedSum(rows.map((row) => textFor(draft, row.ref, row.bp)));
+}
+
+/** Weights that are weighed against each other and do not make 100%. */
+export type TotalOff = {
+  /** What they are inside of. Null for the parts of the score themselves. */
+  where: string | null;
+  /** Above nought is left to give out, below it is too much. In basis points. */
+  leftBp: number;
+  /** The row to go to, to put it right. */
+  first: RowRef;
+};
+
+const WHOLE_BP = 10_000;
+
+/**
+ * Every set of weights that has to make 100% and does not, in the order they are read.
+ *
+ * The same totals the server refuses a save for, and only where it does: the parts of the
+ * score, the split inside Results, the sections of a part that counts and is worked out
+ * from its questions, and what is inside a section while subsections are weighted. The
+ * server still has the last word: this is what lets the page say "5% left to give out"
+ * as it is typed. `asked` is a department's: a subsection it is never asked carries no
+ * weight there, and a section with none left has nothing to add up.
+ */
+export function totalsOff(
+  structure: Structure,
+  draft: Draft,
+  asked: (competencyId: string) => boolean = () => true,
+): TotalOff[] {
+  const off: TotalOff[] = [];
+  const add = (
+    where: string | null,
+    rows: { ref: RowRef; bp: number }[],
+    kept = 0,
+  ) => {
+    const [first] = rows;
+    if (!first) return;
+    const sum = rows.reduce(
+      (total, row) => total + bpFor(draft, row.ref, row.bp),
+      kept,
+    );
+    if (sum !== WHOLE_BP)
+      off.push({ where, leftBp: WHOLE_BP - sum, first: first.ref });
+  };
+
+  add(
+    null,
+    structure.appraisals.map((one) => ({
+      ref: { kind: "appraisal", appraisal: one.appraisal },
+      bp: one.weightBp,
+    })),
+  );
+  for (const one of structure.appraisals) {
+    const { appraisal } = one;
+    if (one.split)
+      add(
+        one.label,
+        [
+          { ref: { kind: "objectives" }, bp: one.split.objectivesBp },
+          ...(one.split.tasksAvailable
+            ? [{ ref: { kind: "tasks" } as RowRef, bp: one.split.tasksBp }]
+            : []),
+        ],
+        /* Not offered while Projects is off, and still sent as it was read. */
+        one.split.tasksAvailable ? 0 : one.split.tasksBp,
+      );
+    const sections = one.sections.map((section) => ({
+      section,
+      ref: { kind: "section", appraisal, id: section.id } as RowRef,
+      bp: section.weightBp,
+    }));
+    const counted = sections.filter((row) => bpFor(draft, row.ref, row.bp) > 0);
+    const ref: RowRef = { kind: "appraisal", appraisal };
+    if (
+      counted.length > 0 &&
+      bpFor(draft, ref, one.weightBp) > 0 &&
+      workedFor(draft, ref, one.workedOutFrom) === "QUESTIONS"
+    )
+      add(one.label, sections);
+    if (!structure.useSubsections || !structure.weightSubsections) continue;
+    for (const row of counted) {
+      const { section } = row;
+      if (workedFor(draft, row.ref, section.workedOutFrom) !== "QUESTIONS")
+        continue;
+      const other: RowRef = { kind: "other", appraisal, id: section.id };
+      const subs = section.subsections.filter((sub) => asked(sub.id));
+      /* With no subsections all of a section's questions are its figure. */
+      if (
+        section.subsections.length === 0 ||
+        (subs.length === 0 && bpFor(draft, other, section.otherBp) === 0)
+      )
+        continue;
+      add(`${section.name} under ${one.label}`, [
+        ...subs
+          .filter((sub) => sub.kind !== "TEXT")
+          .map((sub) => ({
+            ref: {
+              kind: "subsection",
+              appraisal,
+              id: sub.id,
+              parent: section.id,
+            } as RowRef,
+            bp: sub.weightBp,
+          })),
+        { ref: other, bp: section.otherBp },
+      ]);
+    }
+  }
+  return off;
 }
 
 /* -------------------------------------------------------------------------- */

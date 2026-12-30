@@ -22,7 +22,7 @@ const OUTCOME_TONE: Record<Exclude<Outcome, "in_progress">, BadgeTone> = {
 
 const OUTCOME_LABEL: Record<Exclude<Outcome, "in_progress">, string> = {
   hired: "Hired",
-  rejected: "Rejected",
+  rejected: "Turned down",
   withdrawn: "Withdrawn",
 };
 

@@ -65,15 +65,26 @@ describe("the sidebar row", () => {
     expect(labels).not.toContain("My interviews");
   });
 
-  it("sits beside the full Interviews page for somebody who has both, because they are different rooms", () => {
-    const labels = hiring(HR, facts(true));
-    expect(labels).toContain("Interviews");
-    expect(labels).toContain("My interviews");
+  it("gives way to the full Interviews page for somebody who has both: their own are on it", () => {
+    for (const key of ["MANAGE_HIRING", "APPROVE_HIRING"] as const) {
+      const labels = hiring(new Set<PermissionKey>([key]), facts(true));
+      expect(labels, key).toContain("Interviews");
+      expect(labels, key).not.toContain("My interviews");
+    }
   });
 
   it("is not bought by every permission there is", () => {
     const all = new Set<PermissionKey>(PERMISSION_KEYS);
     expect(hiring(all, facts(false))).not.toContain("My interviews");
+  });
+
+  it("stays for somebody on a panel whose other permissions have nothing to do with hiring", () => {
+    const manager = new Set<PermissionKey>(
+      PERMISSION_KEYS.filter(
+        (key) => key !== "MANAGE_HIRING" && key !== "APPROVE_HIRING",
+      ),
+    );
+    expect(hiring(manager, facts(true))).toEqual(["My interviews"]);
   });
 
   it("goes with the module: a company that has switched hiring off has no such row", () => {

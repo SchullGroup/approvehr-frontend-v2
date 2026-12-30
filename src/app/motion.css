@@ -1,0 +1,165 @@
+/* ==========================================================================
+   How a surface arrives and leaves.
+
+   One set for the whole app, so a dialog on one screen and a dialog on another
+   are the same object. Three rules:
+
+   - It comes from where it lives. A dialog lifts into the middle, a side panel
+     slides in from its edge the whole way, and on a phone a dialog is a sheet
+     that comes up from the bottom, because that is where a thumb is.
+   - It leaves faster than it came. Nobody is waiting to watch it go.
+   - Only `transform` and `opacity` move, so nothing re-lays-out on the way.
+
+   The entrances fill `backwards` only. Holding the end state would keep the
+   panel its own layer for as long as it is open, which traps the dropdown lists
+   inside it.
+   ========================================================================== */
+
+:root {
+  /* Fast away, long settle. */
+  --motion-lift: cubic-bezier(0.16, 1, 0.3, 1);
+  /* What a sheet does on a phone. */
+  --motion-slide: cubic-bezier(0.32, 0.72, 0, 1);
+  --motion-leave: cubic-bezier(0.4, 0, 0.6, 1);
+}
+
+@keyframes motion-veil-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes motion-veil-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes motion-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.95);
+  }
+  45% {
+    opacity: 1;
+  }
+}
+@keyframes motion-dialog-out {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+@keyframes motion-up-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes motion-up-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes motion-right-in {
+  from {
+    transform: translateX(calc(100% + 1.25rem));
+  }
+}
+@keyframes motion-right-out {
+  to {
+    transform: translateX(calc(100% + 1.25rem));
+  }
+}
+@keyframes motion-left-in {
+  from {
+    transform: translateX(calc(-100% - 1.25rem));
+  }
+}
+@keyframes motion-left-out {
+  to {
+    transform: translateX(calc(-100% - 1.25rem));
+  }
+}
+@keyframes motion-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(-4px);
+  }
+}
+@keyframes motion-menu-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes motion-swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(3px);
+  }
+}
+
+.motion-veil-in {
+  animation: motion-veil-in 0.28s ease-out backwards;
+}
+.motion-veil-out {
+  animation: motion-veil-out 0.22s ease-out forwards;
+}
+
+.motion-dialog-in {
+  animation: motion-up-in 0.44s var(--motion-slide) backwards;
+}
+.motion-dialog-out {
+  animation: motion-up-out 0.26s var(--motion-leave) forwards;
+}
+@media (min-width: 40rem) {
+  .motion-dialog-in {
+    animation: motion-dialog-in 0.36s var(--motion-lift) backwards;
+  }
+  .motion-dialog-out {
+    animation: motion-dialog-out 0.18s var(--motion-leave) forwards;
+  }
+}
+
+.motion-right-in {
+  animation: motion-right-in 0.44s var(--motion-slide) backwards;
+}
+.motion-right-out {
+  animation: motion-right-out 0.26s var(--motion-leave) forwards;
+}
+.motion-left-in {
+  animation: motion-left-in 0.44s var(--motion-slide) backwards;
+}
+.motion-left-out {
+  animation: motion-left-out 0.26s var(--motion-leave) forwards;
+}
+
+/* Grows out of the button that opened it: the caller sets the origin. */
+.motion-menu-in {
+  animation: motion-menu-in 0.16s var(--motion-lift) backwards;
+}
+
+.motion-menu-out {
+  animation: motion-menu-out 0.12s var(--motion-leave) forwards;
+}
+
+/* One thing becoming the next in the same place: working, then done. */
+.motion-swap-in {
+  animation: motion-swap-in 0.42s var(--motion-lift) backwards;
+}
+
+/* Something still arrives and leaves. It fades instead of travelling. */
+@media (prefers-reduced-motion: reduce) {
+  .motion-dialog-in,
+  .motion-right-in,
+  .motion-left-in,
+  .motion-menu-in,
+  .motion-swap-in {
+    animation: motion-veil-in 0.15s ease-out backwards !important;
+  }
+  .motion-dialog-out,
+  .motion-right-out,
+  .motion-left-out,
+  .motion-menu-out {
+    animation: motion-veil-out 0.12s ease-out forwards !important;
+  }
+}

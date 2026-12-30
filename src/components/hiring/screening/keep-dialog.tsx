@@ -45,8 +45,7 @@ export function KeepDialog({
       open={open}
       onClose={onClose}
       size="md"
-      title={`Keep ${name} in the running?`}
-      description="They come off this list and stay with the other applicants to be read. Your reason is kept with your name."
+      title={`Keep ${name}?`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
@@ -58,17 +57,13 @@ export function KeepDialog({
             disabled={trimmed.length < KEEP_MIN}
             onClick={() => onConfirm(trimmed)}
           >
-            Keep in the running
+            Keep
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3">
-        <Field
-          label="Why they stay"
-          required
-          help="A few words. For example: strong portfolio, the CV undersells them."
-        >
+        <Field label="Why they stay" required>
           <Textarea
             rows={3}
             maxLength={300}
@@ -77,7 +72,7 @@ export function KeepDialog({
           />
         </Field>
         {error && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {error}
           </p>
         )}

@@ -113,6 +113,26 @@ function withoutActor(label: string, who: string): string {
   return label.endsWith(suffix) ? label.slice(0, -suffix.length) : label;
 }
 
+/** Names the server gives a kind of record that a rule cannot put right. */
+const NOUNS: Record<string, string> = {
+  "device punche": "device clock-in",
+};
+
+/**
+ * "attendance policie" → "attendance policy". Leaves everything else alone.
+ *
+ * The server names a kind it has no word for by cutting the last letter off its
+ * plural. That is right for "shifts" and wrong for "policies", "batches" and
+ * "processes", so the rule for those endings is here rather than a list that is
+ * always one record type behind.
+ */
+export const nounOf = (noun: string): string =>
+  NOUNS[noun] ?? noun.replace(/ie$/, "y").replace(/(ch|sh|ss|x)e$/, "$1");
+
+/** A record the server could not name is "a role", never "Role". */
+const article = (noun: string): string =>
+  `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
+
 /** Types whose label is a person's name, so a possessive is grammatical. */
 const PERSONAL_TYPES = new Set(["employees", "users"]);
 
@@ -134,6 +154,8 @@ type Ctx = {
   who: string;
   /** The record, named: "Amara Nwachukwu", "Finance", "August 2026 payroll". */
   it: string;
+  /** The server could not name the record, so `it` is only "a role". */
+  unnamed: boolean;
   /** "Amara Nwachukwu’s". Only grammatical when `personal`. */
   its: string;
   personal: boolean;
@@ -173,6 +195,19 @@ const VERBS: Record<string, (c: Ctx) => string> = {
   /* Records */
   created: (c) => `added ${c.it}`,
   added: (c) => `added ${c.it}`,
+  removed: (c) => `removed ${c.it}`,
+  entered: (c) => `entered ${c.it}`,
+  detected: (c) => `found ${c.it}`,
+  withdrawn: (c) => `withdrew ${c.it}`,
+  correction_withdrawn: (c) => `withdrew ${c.it}`,
+  correction_requested: (c) => `asked for ${c.it}`,
+  filed: (c) => `filed ${c.it}`,
+  downloaded: (c) => `downloaded ${c.it}`,
+  reminded: (c) => `sent reminders for ${c.it}`,
+  shared: (c) => `shared ${c.it}`,
+  activated: (c) => `started ${c.it}`,
+  settings_updated: (c) => `changed the settings on ${c.it}`,
+  policy_updated: (c) => `changed ${c.it}`,
   updated: changed,
   assignment_updated: changed,
   profile_updated: () => "changed the company details",
@@ -207,7 +242,10 @@ const VERBS: Record<string, (c: Ctx) => string> = {
   awaiting_approval: (c) => `sent ${c.it} for approval`,
   waived: (c) => `waived ${c.it}`,
   submitted: (c) => `submitted ${c.it}`,
-  acknowledged: (c) => `signed for ${c.it}`,
+  acknowledged: (c) =>
+    c.unnamed && c.it.endsWith("policy")
+      ? `accepted ${c.it}`
+      : `signed for ${c.it}`,
   verified: (c) => `checked ${c.it}`,
   fulfilled: (c) => `supplied ${c.it}`,
   published: (c) => `published ${c.it}`,
@@ -234,8 +272,10 @@ const VERBS: Record<string, (c: Ctx) => string> = {
   assignment_ended: (c) => `ended ${c.it}`,
   employees_assigned: (c) => `moved people into ${c.it}`,
   employees_unassigned: (c) => `moved people out of ${c.it}`,
-  members_added: (c) => `gave people the ${c.it} role`,
-  member_removed: (c) => `took somebody out of the ${c.it} role`,
+  members_added: (c) =>
+    c.unnamed ? "put people into a role" : `gave people the ${c.it} role`,
+  member_removed: (c) =>
+    `took somebody out of ${c.unnamed ? c.it : `the ${c.it} role`}`,
   returned: (c) => `took ${c.it} back`,
   clocked_in_for: (c) => `clocked in for ${c.it}`,
 
@@ -260,8 +300,10 @@ const VERBS: Record<string, (c: Ctx) => string> = {
       : "asked for a password reset",
 
   /* Setup */
-  features_updated: () =>
-    "changed which parts of the product this company uses",
+  features_updated: (c) =>
+    c.fields.length === 0 || c.fields.length >= 3
+      ? "changed which features this company uses"
+      : `switched ${joinWords(c.fields)} on or off in Features`,
 };
 
 /**
@@ -284,6 +326,24 @@ const ACTIONS: Record<string, (c: Ctx) => string> = {
   "approval.decided": (c) => `made a decision on ${c.it}`,
   "attendance.clocked_in_for": (c) => `clocked in on behalf of ${c.it}`,
   "document.file_viewed": (c) => `opened the file on ${c.it}`,
+  "employee.required_details_set": () =>
+    "changed the details every record must have",
+  "attendance_policy.updated": () => "changed the attendance settings",
+  "overtime.policy_updated": () => "changed the overtime settings",
+  "payroll.settings_updated": () => "changed the payroll settings",
+  "export.attendance": () => "downloaded the attendance report",
+  "payroll.payslips_emailed": (c) => `emailed the payslips for ${c.it}`,
+  "payroll.employee_excluded": (c) => `left somebody out of ${c.it}`,
+  "payroll.line_type_set": (c) => `changed a pay line on ${c.it}`,
+  "payment_batch.recorded_paid": (c) => `marked ${c.it} as paid`,
+  "attendance.clock_out_reversed": (c) =>
+    c.personal ? `undid a clock-out for ${c.it}` : "undid a clock-out",
+  "attendance.after_hours_counted": () => "counted time worked after hours",
+  "attendance.after_hours_dismissed": () =>
+    "left out a clock-in made after hours",
+  "push.native_registered": () => "turned on notifications on a phone",
+  "review_question.standard_set_added": () =>
+    "added the standard appraisal questions",
   "setup.answered": () => "answered the setup questions",
   "setup.completed": () => "finished setting the company up",
 };
@@ -311,6 +371,38 @@ export type Described = {
   exact: boolean;
 };
 
+/** Past tenses that do not end in "ed". */
+const IRREGULAR: Record<string, string> = {
+  set: "set",
+  sent: "sent",
+  paid: "paid",
+  read: "read",
+  made: "made",
+  withdrawn: "withdrew",
+  given: "gave",
+  taken: "took",
+  chosen: "chose",
+  written: "wrote",
+};
+
+/**
+ * A sentence for a verb nobody has written one for.
+ *
+ * The API names an act as `thing_done`, so the last word is the verb and what
+ * comes before it is what it was done to: `progress_recorded` on a goal is
+ * "recorded the progress on a goal". Null when the last word is not a past
+ * tense, because a guess at grammar there would not come out as English.
+ */
+function builtPhrase(verb: string, c: Ctx): string | null {
+  const words = verb.split(/[_.]/);
+  const last = words.pop() ?? "";
+  const did = IRREGULAR[last] ?? (last.endsWith("ed") ? last : null);
+  if (!did) return null;
+  return words.length === 0
+    ? `${did} ${c.it}`
+    : `${did} the ${prettyField(words.join(" "))} on ${c.it}`;
+}
+
 /** What `describe` needs. Narrower than `AuditEntry` so the demo can use it. */
 export type DescribableEntry = Pick<
   AuditEntry,
@@ -326,14 +418,19 @@ export type DescribableEntry = Pick<
  */
 export function describe(entry: DescribableEntry): Described {
   const who = entry.actor.isSystem ? "The system" : entry.actor.name;
-  const it = withoutActor(shortLabel(entry.entity.label), who);
+  const noun = nounOf(entry.entity.noun);
+  const named = withoutActor(shortLabel(entry.entity.label), who);
+  /* A record it cannot name comes back labelled with its own kind. */
+  const unnamed = named.toLowerCase() === entry.entity.noun.toLowerCase();
+  const it = unnamed ? article(noun) : named;
   const personal = PERSONAL_TYPES.has(entry.entity.type);
   const ctx: Ctx = {
     who,
     it,
+    unnamed,
     its: possessive(it),
     personal,
-    noun: entry.entity.noun,
+    noun,
     fields: entry.changedFields.map((field) =>
       prettyField(field).toLowerCase(),
     ),
@@ -351,11 +448,13 @@ export function describe(entry: DescribableEntry): Described {
   const template = VERBS[verb];
   if (template) return { text: `${who} ${template(ctx)}`, exact: true };
 
-  /* No template. Assemble from the API's own label rather than guessing at
-     grammar: "Grace Effiong · loan repayment waived · Loan — Amara". Readable,
-     honest about being generic, and it cannot come out as broken English. */
+  const built = builtPhrase(verb, ctx);
+  if (built) return { text: `${who} ${built}`, exact: false };
+
+  /* No past tense to build on. The API's own label, which cannot come out as
+     broken English: "Grace Effiong: export payroll, a payroll run". */
   return {
-    text: `${who} · ${entry.actionLabel.toLowerCase()} · ${it}`,
+    text: `${who}: ${entry.actionLabel.toLowerCase()}, ${it}`,
     exact: false,
   };
 }

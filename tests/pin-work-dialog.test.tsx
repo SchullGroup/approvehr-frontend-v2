@@ -711,8 +711,9 @@ describe("while a request is out", () => {
       within(dialog()).getByRole("radio", { name: /PLT-12/ }),
     ).toBeChecked();
     expect(note()).toHaveValue("Led it");
-    /* The answer is in: closing is allowed again. */
+    /* The answer is in: closing is allowed again, once the note may be lost. */
     await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Leave" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

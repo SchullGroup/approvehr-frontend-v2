@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CriteriaEditor } from "@/components/hiring/screening/criteria-editor";
+import { SuggestButton } from "@/components/hiring/screening/suggest-dialog";
 import {
   validateCriteria,
   FALLBACK_WEIGHTS,
@@ -38,25 +39,43 @@ function Harness({
   formQuestions?: Parameters<typeof CriteriaEditor>[0]["formQuestions"];
 }) {
   const [value, setValue] = useState<Criteria>(start);
+  const change = (next: Criteria) => {
+    setValue(next);
+    onChange?.(next);
+  };
   return (
-    <CriteriaEditor
-      value={value}
-      onChange={(next) => {
-        setValue(next);
-        onChange?.(next);
-      }}
-      problems={validateCriteria(value)}
-      scale={DEFAULT_SCALE}
-      defaults={FALLBACK_WEIGHTS}
-      neverUsed={["name", "photo", "institution names or rankings"]}
-      {...(formQuestions ? { formQuestions } : {})}
-      {...(onSuggest ? { onSuggest } : {})}
-    />
+    <>
+      {onSuggest && (
+        <SuggestButton
+          criteria={value}
+          scale={DEFAULT_SCALE}
+          onSuggest={onSuggest}
+          onAccept={change}
+        />
+      )}
+      <CriteriaEditor
+        value={value}
+        onChange={change}
+        problems={validateCriteria(value)}
+        scale={DEFAULT_SCALE}
+        defaults={FALLBACK_WEIGHTS}
+        neverUsed={["name", "photo", "institution names or rankings"]}
+        formula="Each part counts by its weight."
+        {...(formQuestions ? { formQuestions } : {})}
+      />
+    </>
   );
 }
 
+/** The chips stay in the page behind an open pop-up, so they are looked for there too. */
 const chipsOf = (name: string) =>
-  within(screen.getByRole("list", { name })).getAllByRole("listitem");
+  within(screen.getByRole("list", { name, hidden: true })).getAllByRole(
+    "listitem",
+    { hidden: true },
+  );
+
+const openMore = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole("button", { name: /^More( You set.*)?$/ }));
 
 describe("typing skills", () => {
   it("makes a chip on Enter and on a comma, and clears the box", async () => {
@@ -84,16 +103,30 @@ describe("typing skills", () => {
     expect(chipsOf("Must-have skills")).toHaveLength(4);
   });
 
-  it("has an Add button for a phone keyboard, which has no easy comma", async () => {
+  it("offers Add while something is typed, for a phone keyboard with no easy comma", async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    const add = screen.getByRole("button", { name: "Add to Must-have skills" });
-    expect(add).toBeDisabled();
+    const add = () =>
+      screen.queryByRole("button", { name: "Add to Must-have skills" });
+    expect(add()).toBeNull();
     await user.type(
       screen.getByRole("textbox", { name: /^Must-have skills/ }),
       "Tax",
     );
-    await user.click(add);
+    await user.click(add() as HTMLElement);
+    expect(chipsOf("Must-have skills")).toHaveLength(1);
+    expect(add()).toBeNull();
+  });
+
+  it("keeps a word that was typed and not entered", async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.type(
+      screen.getByRole("textbox", { name: /^Must-have skills/ }),
+      "Tax",
+    );
+    await user.tab();
+    await user.tab();
     expect(chipsOf("Must-have skills")).toHaveLength(1);
   });
 
@@ -129,7 +162,7 @@ describe("other spellings and weights", () => {
     render(<Harness start={{ ...NO_CRITERIA, mustHave: [kw("Node.js")] }} />);
     await user.click(
       screen.getByRole("button", {
-        name: "Edit Node.js and its other spellings",
+        name: "Edit Node.js",
       }),
     );
     await user.type(
@@ -137,10 +170,12 @@ describe("other spellings and weights", () => {
       "NodeJS, node.js, Node",
     );
     await user.click(screen.getByRole("button", { name: "Done" }));
-    const chip = chipsOf("Must-have skills")[0] as HTMLElement;
-    expect(chip).toHaveTextContent("Node.js");
-    expect(chip).toHaveTextContent("also NodeJS, Node");
-    expect(chip).not.toHaveTextContent("node.js, ");
+    expect(chipsOf("Must-have skills")[0]).toHaveTextContent("Node.js");
+    /* Under the chip, and still there when it is opened again. */
+    await user.click(screen.getByRole("button", { name: "Edit Node.js" }));
+    expect(
+      screen.getByRole("textbox", { name: /Other ways it is written/ }),
+    ).toHaveValue("NodeJS, Node");
   });
 
   it("will not rename a skill to one already in the list", async () => {
@@ -150,14 +185,14 @@ describe("other spellings and weights", () => {
         start={{ ...NO_CRITERIA, mustHave: [kw("Excel"), kw("SQL")] }}
       />,
     );
-    await user.click(
-      screen.getByRole("button", { name: "Edit SQL and its other spellings" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Edit SQL" }));
     const name = screen.getByRole("textbox", { name: /^Skill/ });
     await user.clear(name);
     await user.type(name, "excel");
+    await user.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.getByText(/already in this list/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Done" })).toBeDisabled();
+    expect(name).toHaveAttribute("aria-invalid", "true");
+    expect(chipsOf("Must-have skills")[1]).toHaveTextContent("SQL");
   });
 
   it("lets a skill count for more, and says so on the chip", async () => {
@@ -171,7 +206,7 @@ describe("other spellings and weights", () => {
     );
     await user.click(
       screen.getByRole("button", {
-        name: "Edit Payroll and its other spellings",
+        name: "Edit Payroll",
       }),
     );
     await user.selectOptions(
@@ -179,9 +214,7 @@ describe("other spellings and weights", () => {
       "3",
     );
     await user.click(screen.getByRole("button", { name: "Done" }));
-    expect(chipsOf("Must-have skills")[0]).toHaveTextContent(
-      "counts 3 times as much",
-    );
+    expect(chipsOf("Must-have skills")[0]).toHaveTextContent("×3");
     expect(seen.at(-1)?.mustHave[0]?.weight).toBe(3);
   });
 });
@@ -204,43 +237,38 @@ describe("suggesting from the advert", () => {
     const onSuggest = vi.fn(async () => suggestion);
     render(<Harness onSuggest={onSuggest} />);
     await user.click(
-      screen.getByRole("button", { name: "Suggest from the job description" }),
+      screen.getByRole("button", { name: "Suggest from the advert" }),
     );
     expect(
-      await screen.findByText("Suggestions from the advert"),
+      await screen.findByRole("button", { name: "Add Payroll to must-have" }),
     ).toBeVisible();
     expect(onSuggest).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("list", { name: "Must-have skills" })).toBeNull();
-    expect(
-      screen.queryByRole("list", { name: "Nice-to-have skills" }),
-    ).toBeNull();
+    for (const name of ["Must-have skills", "Nice-to-have skills"])
+      expect(screen.queryByRole("list", { name, hidden: true })).toBeNull();
   });
 
   it("adds one chip, or a whole group, and the chips are then ordinary chips", async () => {
     const user = userEvent.setup();
     render(<Harness onSuggest={async () => suggestion} />);
     await user.click(
-      screen.getByRole("button", { name: "Suggest from the job description" }),
+      screen.getByRole("button", { name: "Suggest from the advert" }),
     );
     await user.click(
-      await screen.findByRole("button", { name: "Add Payroll to must-have" }),
-    );
-    expect(chipsOf("Must-have skills")).toHaveLength(1);
-    await user.click(
-      screen.getByRole("button", {
-        name: /Add all 1 nice-to-have suggestions/,
-      }),
+      await screen.findByRole("button", { name: "Add Excel to nice-to-have" }),
     );
     expect(chipsOf("Nice-to-have skills")).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: "Add Excel to nice-to-have" }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Add all 2 must-have suggestions" }),
+    );
+    expect(chipsOf("Must-have skills")).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Done" }));
     /* Editable like any other: the accepted chip can be given a spelling. */
     expect(
-      screen.getByRole("button", {
-        name: "Edit Payroll and its other spellings",
-      }),
+      screen.getByRole("button", { name: "Edit Payroll" }),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Add Payroll to must-have" }),
-    ).not.toBeInTheDocument();
   });
 
   it("offers the years and the level, and takes them on request", async () => {
@@ -253,7 +281,7 @@ describe("suggesting from the advert", () => {
       />,
     );
     await user.click(
-      screen.getByRole("button", { name: "Suggest from the job description" }),
+      screen.getByRole("button", { name: "Suggest from the advert" }),
     );
     await user.click(
       await screen.findByRole("button", { name: "Ask for at least 5" }),
@@ -283,9 +311,9 @@ describe("suggesting from the advert", () => {
       />,
     );
     await user.click(
-      screen.getByRole("button", { name: "Suggest from the job description" }),
+      screen.getByRole("button", { name: "Suggest from the advert" }),
     );
-    expect(await screen.findByText(/Nothing new to add/)).toBeInTheDocument();
+    expect(await screen.findByText(/Nothing new/)).toBeInTheDocument();
   });
 
   it("says when the suggestion could not be made", async () => {
@@ -298,18 +326,11 @@ describe("suggesting from the advert", () => {
       />,
     );
     await user.click(
-      screen.getByRole("button", { name: "Suggest from the job description" }),
+      screen.getByRole("button", { name: "Suggest from the advert" }),
     );
     expect(
       await screen.findByText("The advert has no text to read."),
     ).toBeInTheDocument();
-  });
-
-  it("has no button when the screen offers none", () => {
-    render(<Harness />);
-    expect(
-      screen.queryByRole("button", { name: /Suggest from/ }),
-    ).not.toBeInTheDocument();
   });
 });
 
@@ -330,10 +351,10 @@ describe("what a suggestion shows", () => {
     const user = userEvent.setup();
     render(<Harness onSuggest={async () => suggestion} />);
     await user.click(
-      screen.getByRole("button", { name: "Suggest from the job description" }),
+      screen.getByRole("button", { name: "Suggest from the advert" }),
     );
     expect(
-      await screen.findByText(/From the advert: “You must know payroll\.”/),
+      await screen.findByText(/“You must know payroll\.”/),
     ).toBeInTheDocument();
   });
 
@@ -347,7 +368,7 @@ describe("what a suggestion shows", () => {
       />,
     );
     await user.click(
-      screen.getByRole("button", { name: "Suggest from the job description" }),
+      screen.getByRole("button", { name: "Suggest from the advert" }),
     );
     await user.click(
       await screen.findByRole("button", { name: "Count Lagos as the place" }),
@@ -365,7 +386,7 @@ describe("what a suggestion shows", () => {
       />,
     );
     await user.click(
-      screen.getByRole("button", { name: "Suggest from the job description" }),
+      screen.getByRole("button", { name: "Suggest from the advert" }),
     );
     await user.click(
       await screen.findByRole("button", { name: "Add Payroll to must-have" }),
@@ -398,7 +419,9 @@ describe("years, level, place and weights", () => {
         "A level only. The score never looks at which school.",
       ).length,
     ).toBeGreaterThan(0);
-    const select = screen.getByRole("combobox", { name: /Education level/ });
+    const select = screen.getByRole("combobox", {
+      name: /Education, at least/,
+    });
     expect(
       within(select)
         .getAllByRole("option")
@@ -427,9 +450,10 @@ describe("years, level, place and weights", () => {
       screen.queryByRole("combobox", { name: /asks where they are/ }),
     ).not.toBeInTheDocument();
     await user.type(
-      screen.getByRole("textbox", { name: /Places that count/ }),
+      screen.getByRole("textbox", { name: /^Places/ }),
       "Lagos{Enter}",
     );
+    await openMore(user);
     const where = screen.getByRole("combobox", { name: /asks where they are/ });
     expect(
       within(where)
@@ -444,14 +468,15 @@ describe("years, level, place and weights", () => {
     ).toEqual(["None", "Would you relocate?"]);
   });
 
-  it("explains the default weights in a line and leaves them alone", () => {
+  it("explains the default weights in a line and leaves them alone", async () => {
+    const user = userEvent.setup();
     render(<Harness />);
+    await openMore(user);
     expect(
       screen.getByText(
         /must-have skills 50, nice-to-have skills 15, years of experience 15, education level 10, location 10/,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("The defaults")).toBeInTheDocument();
     expect(
       screen.queryByRole("textbox", { name: "Location", hidden: true }),
     ).not.toBeInTheDocument();
@@ -461,12 +486,12 @@ describe("years, level, place and weights", () => {
     const user = userEvent.setup();
     const seen: Criteria[] = [];
     render(<Harness onChange={(next) => seen.push(next)} />);
-    await user.click(screen.getByRole("button", { name: /^Weights/ }));
+    await openMore(user);
     await user.click(
       screen.getByRole("checkbox", { name: "Set my own weights" }),
     );
     expect(seen.at(-1)?.weights).toEqual(FALLBACK_WEIGHTS);
-    expect(screen.getByText("Your own")).toBeInTheDocument();
+    expect(screen.getByText("You set your own weights")).toBeInTheDocument();
     const box = screen.getByRole("textbox", { name: "Location" });
     expect(
       screen.getAllByRole("textbox", { name: /skills$/ }).length,
@@ -485,8 +510,11 @@ describe("years, level, place and weights", () => {
 });
 
 describe("what the score never uses", () => {
-  it("prints the list, in plain words, from the API's own", () => {
+  it("prints the list, in plain words, from the API's own, with how the score is made", async () => {
+    const user = userEvent.setup();
     render(<Harness />);
+    await openMore(user);
+    expect(screen.getByText("Each part counts by its weight.")).toBeVisible();
     const list = screen
       .getByText("What the score never uses")
       .parentElement?.querySelector("ul") as HTMLElement;
@@ -495,5 +523,24 @@ describe("what the score never uses", () => {
         .getAllByRole("listitem")
         .map((li) => li.textContent),
     ).toEqual(["Name", "Photo", "Institution names or rankings"]);
+  });
+
+  it("opens itself when what is wrong is inside", () => {
+    render(
+      <CriteriaEditor
+        value={{ ...NO_CRITERIA, mustHave: [kw("Payroll")] }}
+        onChange={() => undefined}
+        problems={{ weights: "Give at least one part some weight." }}
+        scale={DEFAULT_SCALE}
+        defaults={FALLBACK_WEIGHTS}
+        neverUsed={[]}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: /^More( You set.*)?$/ }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByText("Give at least one part some weight."),
+    ).toBeVisible();
   });
 });

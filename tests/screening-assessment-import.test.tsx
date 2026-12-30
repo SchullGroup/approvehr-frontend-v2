@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
@@ -20,13 +21,14 @@ import { fakeGateway } from "./screening-helpers";
  * What these hold: the file's own headings are found whatever they are called, a
  * wrong file says which column is missing, nothing is saved before the check has
  * said how many rows can be and why the others cannot, every refusal is a sentence
- * on its row, the button says how many it will save, a mark is read with what it
- * is out of, and what was saved is on the person's record with where it came from.
+ * on its row, there is no save button when there is nothing to save, a mark is read
+ * with what it is out of, and what was saved is on the person's record with where it
+ * came from.
  */
 
 const current = { gateway: fakeGateway() };
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/hiring/postings/demo-advert-req-01/assessment-scores",
 }));
@@ -37,8 +39,9 @@ vi.mock("@/lib/store/session", () => ({
   useSession: () => ({ isConnected: false, isLoading: false, user: null }),
   useOrgTimezone: () => "Africa/Lagos",
 }));
+let mayManage = true;
 vi.mock("@/lib/permissions", () => ({
-  useCan: () => true,
+  useCan: () => mayManage,
   usePermissions: () => ({ can: () => true, loading: false }),
 }));
 const downloadCsv = vi.fn();
@@ -49,8 +52,8 @@ vi.mock("@/lib/csv", async (original) => {
 
 const { AssessmentImportScreen } =
   await import("@/app/(app)/hiring/postings/[id]/assessment-scores/assessment-import-screen");
-const { AssessmentRecord } =
-  await import("@/components/hiring/screening/assessment-record");
+const { ScreeningCard } =
+  await import("@/components/hiring/screening/screening-card");
 
 const checkOf = (over: Partial<AssessmentCheck> = {}): AssessmentCheck => ({
   filename: "bootcamp.csv",
@@ -116,7 +119,19 @@ const open = () =>
     </ToastProvider>,
   );
 
+/** The file has been checked and the report is on the page. */
+const checkedFile = () =>
+  screen.findByRole("button", { name: "Choose another file" });
+
+const rowsUnder = (title: string) =>
+  within(
+    screen
+      .getByRole("heading", { name: title })
+      .closest("section") as HTMLElement,
+  ).getAllByRole("listitem");
+
 beforeEach(() => {
+  mayManage = true;
   current.gateway = fakeGateway();
   current.gateway.assessment.check.mockImplementation(async () => checkOf());
   current.gateway.assessment.commit.mockImplementation(async () => ({
@@ -205,33 +220,29 @@ describe("the file", () => {
 });
 
 describe("the three steps", () => {
-  it("offers the template and says what each column is", async () => {
+  it("offers the template, and says what each column is to anybody with their own file", async () => {
     const user = userEvent.setup();
     open();
-    expect(
-      screen.getByRole("heading", { name: "Choose your file" }),
-    ).toBeInTheDocument();
     await user.click(
-      screen.getByRole("button", { name: "Download the template" }),
+      screen.getByRole("button", { name: "Download a template" }),
     );
     expect(downloadCsv).toHaveBeenCalledWith("t.csv", "Email,Score\n");
-    expect(
-      screen.getByText(/read as a percentage, 0 to 100/),
-    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Using your own spreadsheet" }),
+    );
+    expect(screen.getByText(/Out of 100, unless/)).toBeInTheDocument();
   });
 
   it("checks the file before anything is saved, and says how many can be", async () => {
     const user = userEvent.setup();
     open();
     await user.upload(
-      screen.getByLabelText("Assessment scores file"),
+      screen.getByLabelText("Test scores file"),
       file(
         "Email,Score\nada@example.test,72\ntunde@example.test,58.5\nnobody@example.test,40\nada@example.test,130\n",
       ),
     );
-    expect(
-      await screen.findByText("bootcamp.csv: 4 rows checked"),
-    ).toBeInTheDocument();
+    await checkedFile();
     expect(current.gateway.assessment.check).toHaveBeenCalledTimes(1);
     const [, name, rows, options] = current.gateway.assessment.check.mock
       .calls[0] as unknown as [string, string, unknown[], { test: string }];
@@ -239,31 +250,26 @@ describe("the three steps", () => {
     expect(rows).toHaveLength(4);
     expect(options).toEqual({ test: "" });
     expect(current.gateway.assessment.commit).not.toHaveBeenCalled();
-    expect(
-      screen.getByText(/2 scores can be saved\. 2 rows cannot/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("2 scores to save")).toBeInTheDocument();
+    expect(screen.getByText("2 rows left out.")).toBeInTheDocument();
   });
 
   it("lists each row it cannot use, with its number, its email and the reason", async () => {
     const user = userEvent.setup();
     open();
     await user.upload(
-      screen.getByLabelText("Assessment scores file"),
+      screen.getByLabelText("Test scores file"),
       file("Email,Score\na@x.test,1\n"),
     );
-    await screen.findByText("bootcamp.csv: 4 rows checked");
-    const table = screen.getByRole("table", {
-      name: /Rows of the file that cannot be saved/,
-    });
-    const rows = within(table).getAllByRole("row").slice(1);
+    await checkedFile();
+    const rows = rowsUnder("Left out");
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent("3");
+    expect(rows[0]).toHaveTextContent("Row 3");
     expect(rows[0]).toHaveTextContent("nobody@example.test");
-    expect(rows[0]).toHaveTextContent("No applicant has this email");
     expect(rows[0]).toHaveTextContent(
       "No applicant for this advert has that email.",
     );
-    expect(rows[1]).toHaveTextContent("The score is outside the range");
+    expect(rows[1]).toHaveTextContent("Row 4");
     expect(rows[1]).toHaveTextContent("no maximum was given");
   });
 
@@ -271,15 +277,15 @@ describe("the three steps", () => {
     const user = userEvent.setup();
     open();
     await user.type(
-      screen.getByRole("textbox", { name: /Test name/ }),
+      screen.getByRole("textbox", { name: /Name of the test/ }),
       "Aptitude test",
     );
     await user.upload(
-      screen.getByLabelText("Assessment scores file"),
+      screen.getByLabelText("Test scores file"),
       file("Email,Score\na@x.test,1\n"),
     );
-    await screen.findByText("bootcamp.csv: 4 rows checked");
-    await user.click(screen.getByRole("button", { name: "Save 2 scores" }));
+    await checkedFile();
+    await user.click(screen.getByRole("button", { name: "Save scores" }));
     await waitFor(() =>
       expect(current.gateway.assessment.commit).toHaveBeenCalledTimes(1),
     );
@@ -307,14 +313,13 @@ describe("the three steps", () => {
     const user = userEvent.setup();
     open();
     await user.upload(
-      screen.getByLabelText("Assessment scores file"),
+      screen.getByLabelText("Test scores file"),
       file("Email,Score\na@x.test,1\n"),
     );
-    await screen.findByText("bootcamp.csv: 2 rows checked");
-    expect(screen.getByText(/^Nothing would change\./)).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Save 0 scores" }),
-    ).toBeDisabled();
+    await checkedFile();
+    expect(screen.getByText("Nothing to save")).toBeInTheDocument();
+    expect(screen.getByText("2 already on file.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Save/ })).toBeNull();
   });
 
   it("says how many replace a result and how many change nothing", async () => {
@@ -340,31 +345,30 @@ describe("the three steps", () => {
     const user = userEvent.setup();
     open();
     await user.upload(
-      screen.getByLabelText("Assessment scores file"),
+      screen.getByLabelText("Test scores file"),
       file("Email,Score\na@x.test,1\n"),
     );
-    await screen.findByText("bootcamp.csv: 4 rows checked");
-    expect(
-      screen.getByText(/1 replaces a result the person already has/),
-    ).toBeInTheDocument();
+    await checkedFile();
     expect(
       screen.getByText(
-        /1 is the same as a result already on file, or as an earlier row of this file/,
+        "1 already on file. 1 replaces an earlier score. 1 row left out.",
       ),
     ).toBeInTheDocument();
     /* The one that changes nothing is not counted as something to save. */
-    expect(screen.getByText(/^2 scores can be saved\./)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save 2 scores" })).toBeEnabled();
+    expect(screen.getByText("2 scores to save")).toBeInTheDocument();
+    const rows = rowsUnder("To save");
+    expect(rows[0]).toHaveTextContent("72, replaces the one on file");
+    expect(rows[1]).toHaveTextContent("42 of 60, already on file");
   });
 
   it("offers the rows to fix as a file", async () => {
     const user = userEvent.setup();
     open();
     await user.upload(
-      screen.getByLabelText("Assessment scores file"),
+      screen.getByLabelText("Test scores file"),
       file("Email,Score\na@x.test,1\n"),
     );
-    await screen.findByText("bootcamp.csv: 4 rows checked");
+    await checkedFile();
     await user.click(
       screen.getByRole("button", { name: "Download these rows" }),
     );
@@ -375,28 +379,23 @@ describe("the three steps", () => {
     expect(body).toContain("nobody@example.test");
   });
 
-  it("saves only what the check said was usable, and says how many on the button", async () => {
+  it("saves once, says how many were, and points at anybody it put below the pass mark", async () => {
     const user = userEvent.setup();
     open();
     await user.upload(
-      screen.getByLabelText("Assessment scores file"),
+      screen.getByLabelText("Test scores file"),
       file("Email,Score\na@x.test,1\n"),
     );
-    await screen.findByText("bootcamp.csv: 4 rows checked");
-    await user.click(screen.getByRole("button", { name: "Save 2 scores" }));
+    await checkedFile();
+    await user.click(screen.getByRole("button", { name: "Save scores" }));
     await waitFor(() =>
       expect(current.gateway.assessment.commit).toHaveBeenCalledTimes(1),
     );
     expect(await screen.findByText("2 scores saved")).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /5 people are now below the pass mark\. Nobody is rejected/,
-      ),
+      screen.getByText("5 people are now below the pass mark. 2 rows left out"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/2 rows were not saved/)).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: /See who is below the pass mark/ }),
-    ).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Look at them" })).toHaveAttribute(
       "href",
       "/hiring/postings/demo-advert-req-01/below-pass-mark",
     );
@@ -417,23 +416,21 @@ describe("the three steps", () => {
     const user = userEvent.setup();
     open();
     await user.upload(
-      screen.getByLabelText("Assessment scores file"),
+      screen.getByLabelText("Test scores file"),
       file("Email,Score\na@x.test,1\n"),
     );
-    await screen.findByText("bootcamp.csv: 4 rows checked");
+    await checkedFile();
     expect(
-      screen.getByText(/Not one row can be used, so nothing would be saved/),
+      screen.getByText("None of these rows can be used."),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Save 0 scores" }),
-    ).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^Save/ })).toBeNull();
   });
 
   it("says a file with a missing column is not the one it wanted, and checks nothing", async () => {
     const user = userEvent.setup();
     open();
     await user.upload(
-      screen.getByLabelText("Assessment scores file"),
+      screen.getByLabelText("Test scores file"),
       file("Name,Result\nAda,72\n"),
     );
     expect(
@@ -451,7 +448,7 @@ describe("the three steps", () => {
     const user = userEvent.setup();
     open();
     await user.upload(
-      screen.getByLabelText("Assessment scores file"),
+      screen.getByLabelText("Test scores file"),
       file("Email,Score\na@x.test,1\n"),
     );
     expect(
@@ -470,15 +467,15 @@ describe("the three steps", () => {
     const user = userEvent.setup();
     open();
     await user.upload(
-      screen.getByLabelText("Assessment scores file"),
+      screen.getByLabelText("Test scores file"),
       file("Email,Score\na@x.test,1\n"),
     );
-    await screen.findByText("bootcamp.csv: 4 rows checked");
-    await user.click(screen.getByRole("button", { name: "Save 2 scores" }));
+    await checkedFile();
+    await user.click(screen.getByRole("button", { name: "Save scores" }));
     expect(
       await screen.findByText(/The file is not the one that was checked/),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save 2 scores" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save scores" })).toBeEnabled();
   });
 });
 
@@ -528,20 +525,41 @@ describe("a person's assessment results", () => {
     ...over,
   });
 
+  /** The part of a record that shows them, with the dialog the page's menu opens. */
+  function Card({ opened = false }: { opened?: boolean }) {
+    const [adding, setAdding] = useState(opened);
+    return (
+      <ToastProvider>
+        <ScreeningCard subject={subject} adding={adding} onAdding={setAdding} />
+      </ToastProvider>
+    );
+  }
+  const typing = async () => {
+    const user = userEvent.setup();
+    render(<Card opened />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Add a test result",
+    });
+    const box = (name: RegExp) => within(dialog).getByRole("textbox", { name });
+    const save = within(dialog).getByRole("button", { name: "Save" });
+    return { user, dialog, box, save };
+  };
+
   it("shows each test's result with what it was out of, and where every value came from", async () => {
     current.gateway.assessment.history.mockImplementation(async () =>
       history(),
     );
-    render(
-      <ToastProvider>
-        <AssessmentRecord subject={subject} canEdit />
-      </ToastProvider>,
+    const user = userEvent.setup();
+    render(<Card />);
+    const results = await screen.findByRole("region", { name: "Test results" });
+    expect(results).toHaveTextContent("42 out of 60 (70%) on 12 Oct 2026");
+    await user.click(
+      within(results).getByRole("button", { name: "Earlier results" }),
     );
-    expect(await screen.findByText("42 out of 60 (70%)")).toBeInTheDocument();
-    expect(screen.getByText(/taken 12 Oct 2026, typed in/)).toBeInTheDocument();
-    expect(
-      screen.getByText(/Aptitude test: 64%, imported by Fatima Bello/),
-    ).toBeInTheDocument();
+    expect(results).toHaveTextContent(
+      "Aptitude test: 64%, imported by Fatima Bello",
+    );
+    expect(results).toHaveTextContent("typed in by Fatima Bello");
   });
 
   it("says a removed result was removed, and shows no result in use", async () => {
@@ -564,45 +582,35 @@ describe("a person's assessment results", () => {
         ],
       }),
     );
-    render(
-      <ToastProvider>
-        <AssessmentRecord subject={subject} canEdit />
-      </ToastProvider>,
+    const user = userEvent.setup();
+    render(<Card />);
+    const results = await screen.findByRole("region", { name: "Test results" });
+    expect(within(results).queryByText(/%/)).toBeNull();
+    await user.click(
+      within(results).getByRole("button", { name: "Earlier results" }),
     );
-    expect(
-      await screen.findByText(/No result is in use now/),
-    ).toBeInTheDocument();
+    expect(results).toHaveTextContent("Aptitude test: removed by Fatima Bello");
   });
 
-  it("says there is none, rather than showing 0", async () => {
-    render(
-      <ToastProvider>
-        <AssessmentRecord subject={subject} canEdit />
-      </ToastProvider>,
-    );
+  it("says nothing about a test when they sat none, rather than showing 0", async () => {
+    render(<Card />);
     expect(
-      await screen.findByText(/No assessment result yet/),
+      await screen.findByRole("heading", { name: "How they measure up" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/^0$/)).toBeNull();
+    await waitFor(() =>
+      expect(current.gateway.assessment.history).toHaveBeenCalled(),
+    );
+    expect(screen.queryByRole("region", { name: "Test results" })).toBeNull();
+    expect(screen.queryByText(/^0/)).toBeNull();
   });
 
   it("types a result in with what it is out of, the test and the day, and reads it back", async () => {
-    const user = userEvent.setup();
-    render(
-      <ToastProvider>
-        <AssessmentRecord subject={subject} canEdit />
-      </ToastProvider>,
-    );
-    await screen.findByText(/No assessment result yet/);
-    const save = screen.getByRole("button", { name: "Save the result" });
+    const { user, dialog, box, save } = await typing();
     expect(save).toBeDisabled();
-    await user.type(screen.getByRole("textbox", { name: /^Score/ }), "42");
-    await user.type(screen.getByRole("textbox", { name: /Out of/ }), "60");
-    await user.type(
-      screen.getByRole("textbox", { name: /^Test/ }),
-      "Aptitude test",
-    );
-    await user.type(screen.getByLabelText(/Date taken/), "2026-10-12");
+    await user.type(box(/^Score/), "42");
+    await user.type(box(/Out of/), "60");
+    await user.type(box(/Which test/), "Aptitude test");
+    await user.type(within(dialog).getByLabelText(/Date taken/), "2026-10-12");
     await user.click(save);
     await waitFor(() =>
       expect(current.gateway.assessment.enter).toHaveBeenCalledWith(subject, {
@@ -612,22 +620,14 @@ describe("a person's assessment results", () => {
         takenOn: "2026-10-12",
       }),
     );
-    expect(
-      await screen.findByText("Assessment result saved"),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(current.gateway.assessment.history).toHaveBeenCalledTimes(2);
   });
 
   it("sends nothing for the test or the day when they are left empty", async () => {
-    const user = userEvent.setup();
-    render(
-      <ToastProvider>
-        <AssessmentRecord subject={subject} canEdit />
-      </ToastProvider>,
-    );
-    await screen.findByText(/No assessment result yet/);
-    await user.type(screen.getByRole("textbox", { name: /^Score/ }), "64");
-    await user.click(screen.getByRole("button", { name: "Save the result" }));
+    const { user, box, save } = await typing();
+    await user.type(box(/^Score/), "64");
+    await user.click(save);
     await waitFor(() =>
       expect(current.gateway.assessment.enter).toHaveBeenCalledWith(subject, {
         test: null,
@@ -639,39 +639,43 @@ describe("a person's assessment results", () => {
   });
 
   it("refuses a score over 100 with no maximum, and one over its maximum, before asking", async () => {
-    const user = userEvent.setup();
-    render(
-      <ToastProvider>
-        <AssessmentRecord subject={subject} canEdit />
-      </ToastProvider>,
-    );
-    await screen.findByText(/No assessment result yet/);
-    await user.type(screen.getByRole("textbox", { name: /^Score/ }), "130");
+    const { user, box, save } = await typing();
+    await user.type(box(/^Score/), "130");
     expect(screen.getByText("A number from 0 to 100.")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Save the result" }),
-    ).toBeDisabled();
-    await user.type(screen.getByRole("textbox", { name: /Out of/ }), "200");
+    expect(save).toBeDisabled();
+    await user.type(box(/Out of/), "200");
     expect(screen.queryByText("A number from 0 to 100.")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Save the result" }),
-    ).toBeEnabled();
-    await user.clear(screen.getByRole("textbox", { name: /Out of/ }));
-    await user.type(screen.getByRole("textbox", { name: /Out of/ }), "100");
-    await user.clear(screen.getByRole("textbox", { name: /^Score/ }));
-    await user.type(screen.getByRole("textbox", { name: /^Score/ }), "130");
+    expect(save).toBeEnabled();
+    await user.clear(box(/Out of/));
+    await user.type(box(/Out of/), "100");
     expect(screen.getByText("A number from 0 to 100.")).toBeInTheDocument();
+    expect(save).toBeDisabled();
+    expect(current.gateway.assessment.enter).not.toHaveBeenCalled();
+  });
+
+  it("keeps what was typed and says why when it is refused", async () => {
+    current.gateway.assessment.enter.mockImplementation(async () => {
+      throw new ApiError(422, "unprocessable", "That test is already closed.");
+    });
+    const { user, dialog, box, save } = await typing();
+    await user.type(box(/^Score/), "64");
+    await user.click(save);
+    expect(
+      await within(dialog).findByText("That test is already closed."),
+    ).toHaveAttribute("role", "alert");
+    expect(box(/^Score/)).toHaveValue("64");
   });
 
   it("offers no box to somebody who may only read", async () => {
-    render(
-      <ToastProvider>
-        <AssessmentRecord subject={subject} canEdit={false} />
-      </ToastProvider>,
+    mayManage = false;
+    current.gateway.assessment.history.mockImplementation(async () =>
+      history(),
     );
-    await screen.findByText(/No assessment result yet/);
+    render(<Card opened />);
+    await screen.findByRole("region", { name: "Test results" });
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "Save the result" }),
-    ).not.toBeInTheDocument();
+      screen.queryByRole("button", { name: "Add a test result" }),
+    ).toBeNull();
   });
 });

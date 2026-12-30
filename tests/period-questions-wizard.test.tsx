@@ -139,6 +139,15 @@ const continueTo = async (user: ReturnType<typeof userEvent.setup>, n = 1) => {
   for (let i = 0; i < n; i += 1)
     await user.click(screen.getByRole("button", { name: "Continue" }));
 };
+/** A row keeps Edit; moving and removing are in its menu. */
+const fromMenu = async (
+  user: ReturnType<typeof userEvent.setup>,
+  row: HTMLElement,
+  name: string,
+) => {
+  await user.click(within(row).getByRole("button", { name: /^More for/ }));
+  await user.click(screen.getByRole("menuitem", { name }));
+};
 const openForm = async (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole("button", { name: "Add a question" }));
 const write = async (user: ReturnType<typeof userEvent.setup>, text: string) =>
@@ -274,10 +283,10 @@ describe("one page for each section", () => {
     const row = screen
       .getByText("What went well?")
       .closest("li") as HTMLElement;
-    for (const name of ["Move down", "Edit", "Move up"]) {
-      await user.click(within(row).getByRole("button", { name }));
-      expect(heading("General questions")).toBeInTheDocument();
-    }
+    await user.click(within(row).getByRole("button", { name: "Edit" }));
+    expect(heading("General questions")).toBeInTheDocument();
+    await fromMenu(user, row, "Remove");
+    expect(heading("General questions")).toBeInTheDocument();
   });
 
   it("moves a question past its neighbour on the page, not past one on another page", async () => {
@@ -289,7 +298,7 @@ describe("one page for each section", () => {
     ];
     render(<QuestionsWizard cycleId="c1" />);
     const row = screen.getByText("General one").closest("li") as HTMLElement;
-    await user.click(within(row).getByRole("button", { name: "Move down" }));
+    await fromMenu(user, row, "Move down");
     expect(state.reorderQuestions).toHaveBeenCalledWith("c1", [
       "General two",
       "Core one",

@@ -1,17 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Coins, Plus, Slash } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
-  Badge,
   Button,
-  AttentionMark,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
   Field,
   Input,
   Modal,
@@ -27,9 +19,13 @@ import {
   useToast,
   LoadState,
 } from "@/components/ui";
+import {
+  LEDGER_TABLE,
+  LedgerSection,
+  StatusLine,
+} from "@/components/ui/ledger";
 import Link from "next/link";
 import { LoadFailure } from "@/components/portal/load-failure";
-import { NOTICE_LINK, NoticeLine } from "@/components/portal/notice-line";
 import { ApiError } from "@/lib/api/client";
 import {
   kobo,
@@ -115,24 +111,9 @@ export function PayComponentsPanel({
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<ApiResolvedAssignment | null>(null);
 
-  const data = lines.data;
-  const assignments = data?.assignments ?? [];
-  const totals = data?.totals;
-  const takeHomeKobo =
-    (baseline.data?.current ?? baseline.data?.payslip)?.netKobo ?? null;
+  const assignments = lines.data?.assignments ?? [];
   const stale = baseline.data?.taxSchedule.stale ?? false;
   const issues = baseline.data?.settingsIssues ?? [];
-
-  const deductionKobo =
-    (totals?.preTaxDeductionKobo ?? 0) + (totals?.postTaxDeductionKobo ?? 0);
-
-  /* Four figures that all say "not yet" are a table of blanks, not a summary.
-     The strip is for somebody who has a salary or at least one line to add up;
-     until then the empty state below says what to do, and nothing else is
-     needed. Judged on the data rather than on `loading`, so it also does not
-     flash "Not set yet" for the second before a real salary arrives. */
-  const hasPayToSummarise =
-    data?.employee.grossMonthlyKobo != null || assignments.length > 0;
 
   const report = (error: unknown) =>
     toast.push({
@@ -145,102 +126,35 @@ export function PayComponentsPanel({
     });
 
   return (
-    <Card className={className}>
-      <CardHeader
-        level={2}
-        title="Allowances and deductions"
-        action={
-          lines.editable ? (
-            <Button variant="accent" size="sm" onClick={() => setAdding(true)}>
-              <Plus aria-hidden="true" className="size-4" />
-              Add a line
-            </Button>
-          ) : undefined
-        }
-      />
-
-      <CardBody className="flex flex-col gap-5">
-        {DEMO_ENABLED && !lines.connected && !lines.loading && (
-          <Callout tone="warning" title="Demo data, this browser only">
-            The take-home figure needs the API.
-          </Callout>
-        )}
-
-        {/* "No monthly pay set" is not a load failure — it is the reason
-            there is nothing to show, and the "Salary a month" figure below
-            already says so. A red banner repeating it is noise, not help. */}
+    <LedgerSection
+      title="Allowances and deductions"
+      action={
+        lines.editable ? (
+          <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+            Add a line
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className={cn("flex flex-col gap-4", className)}>
         {issues.length > 0 && (
-          <NoticeLine tone="danger">
-            <span>Payroll settings need attention first.</span>
-            <AttentionMark text={issues.map((issue) => issue.message)} />
-            <Link className={NOTICE_LINK} href="/settings/payroll">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm">
+            <StatusLine tone="waiting" className="whitespace-normal">
+              {issues.map((issue) => issue.message).join(" ")}
+            </StatusLine>
+            <Link
+              className="font-medium text-accent-text underline-offset-4 hover:underline"
+              href="/settings/payroll"
+            >
               Fix payroll settings
             </Link>
-          </NoticeLine>
+          </p>
         )}
 
-        {hasPayToSummarise && (
-          <div className="grid gap-4 rounded-lg border border-line bg-canvas p-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Figure
-              label="Salary a month"
-              value={
-                data?.employee.grossMonthlyKobo == null
-                  ? "Not set yet"
-                  : money(data.employee.grossMonthlyKobo)
-              }
-              hint="before anything below"
-            />
-            <Figure
-              label="Added to pay"
-              value={totals ? signedMoney(totals.allowanceKobo) : "—"}
-              hint={lineCount(
-                assignments.filter((a) => a.kind === "ALLOWANCE").length,
-                "allowance",
-              )}
-            />
-            <Figure
-              label="Taken off"
-              value={totals ? signedMoney(-deductionKobo) : "—"}
-              hint={lineCount(
-                assignments.filter((a) => a.kind === "DEDUCTION").length,
-                "deduction",
-              )}
-            />
-            {/* "Needs the API" was on screen for all three of these and is a
-              developer's sentence, not a reader's — and for the commonest one
-              it was not even true. `takeHomeKobo` is null when the preview has
-              no answer, and the usual reason is that this person has no monthly
-              pay set, which the "Salary a month" figure to the left already
-              says. The API being unreachable is a different fact, `available`
-              is what reports it, and neither is "needs the API". */}
-            <Figure
-              label="Take-home this month"
-              value={
-                takeHomeKobo !== null
-                  ? money(takeHomeKobo)
-                  : baseline.loading
-                    ? "…"
-                    : data?.employee.grossMonthlyKobo == null
-                      ? "Not yet"
-                      : !baseline.available
-                        ? "Not available"
-                        : "Not worked out"
-              }
-              hint={
-                takeHomeKobo === null &&
-                !baseline.loading &&
-                data?.employee.grossMonthlyKobo == null
-                  ? "once a monthly salary is set"
-                  : "after PAYE, pension and NHF"
-              }
-            />
-          </div>
-        )}
-
-        {hasPayToSummarise && stale && (
+        {assignments.length > 0 && stale && (
           <p className="text-body-sm text-muted">
-            Computed on the {baseline.data?.taxSchedule.citation} bands, which
-            nobody has confirmed cover this period yet.
+            Worked out on the {baseline.data?.taxSchedule.citation} tax bands,
+            not yet confirmed for this month.
           </p>
         )}
 
@@ -253,30 +167,17 @@ export function PayComponentsPanel({
           skeleton="list"
         >
           {assignments.length === 0 ? (
-            <EmptyState
-              compact
-              icon={<Coins aria-hidden="true" />}
-              title="Nothing on top of salary"
-              action={
-                lines.editable ? (
-                  <Button
-                    variant="accent"
-                    size="sm"
-                    onClick={() => setAdding(true)}
-                  >
-                    <Plus aria-hidden="true" className="size-4" />
-                    Add the first line
-                  </Button>
-                ) : undefined
-              }
-            />
+            <p className="text-body-sm text-muted">Nothing on top of salary.</p>
           ) : (
             <>
               <div className="hidden sm:block">
-                <TableWrap caption="Allowances and deductions on this person's pay">
+                <TableWrap
+                  className={LEDGER_TABLE}
+                  caption="Allowances and deductions on this person's pay"
+                >
                   <THead>
                     <TH>Line</TH>
-                    <TH>How it is worked out</TH>
+                    <TH>How much</TH>
                     <TH>What it does</TH>
                     <TH align="right">This month</TH>
                     <TH>
@@ -284,128 +185,97 @@ export function PayComponentsPanel({
                     </TH>
                   </THead>
                   <TBody>
-                    {assignments.map((row) => {
-                      const chips = flagChips(row, settings.pension);
-                      const allowance = row.kind === "ALLOWANCE";
-                      return (
-                        <TR key={row.id}>
-                          <TDPrimary
-                            title={row.name}
-                            subtitle={lineWindow(
-                              row.effectiveFrom,
-                              row.effectiveTo,
-                              row.schedule,
-                              shortDate,
-                            )}
+                    {assignments.map((row) => (
+                      <TR key={row.id}>
+                        <TDPrimary
+                          title={row.name}
+                          subtitle={lineWindow(
+                            row.effectiveFrom,
+                            row.effectiveTo,
+                            row.schedule,
+                            shortDate,
+                          )}
+                        />
+                        <TD>
+                          {assignmentLine(row)}
+                          {row.note && (
+                            <span className="mt-0.5 block text-meta text-muted">
+                              {row.note}
+                            </span>
+                          )}
+                        </TD>
+                        <TD className="text-muted">
+                          {whatItDoes(row, settings.pension)}
+                        </TD>
+                        <TD align="right">
+                          <ThisMonth
+                            row={row}
+                            allowance={row.kind === "ALLOWANCE"}
                           />
-                          <TD>
-                            <span className="text-body-sm text-body">
-                              {assignmentLine(row)}
-                            </span>
-                            {row.note && (
-                              <span className="mt-0.5 block text-meta text-muted">
-                                {row.note}
-                              </span>
-                            )}
-                          </TD>
-                          <TD>
-                            <span className="flex flex-wrap gap-1.5">
-                              {chips.map((chip) => (
-                                <span key={chip.label} title={chip.why}>
-                                  <Badge
-                                    size="sm"
-                                    tone={chip.tone}
-                                    className="cursor-help"
-                                  >
-                                    {chip.label}
-                                  </Badge>
-                                </span>
-                              ))}
-                            </span>
-                          </TD>
-                          <TD align="right">
-                            <ThisMonth row={row} allowance={allowance} />
-                          </TD>
-                          <TD align="right">
-                            {lines.editable && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setRemoving(row)}
-                              >
-                                Stop it
-                              </Button>
-                            )}
-                          </TD>
-                        </TR>
-                      );
-                    })}
+                        </TD>
+                        <TD align="right">
+                          {lines.editable && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setRemoving(row)}
+                            >
+                              Stop it
+                            </Button>
+                          )}
+                        </TD>
+                      </TR>
+                    ))}
                   </TBody>
                 </TableWrap>
               </div>
 
-              <ul className="divide-y divide-line rounded-lg border border-line sm:hidden">
-                {assignments.map((row) => {
-                  const chips = flagChips(row, settings.pension);
-                  const allowance = row.kind === "ALLOWANCE";
-                  return (
-                    <li key={row.id} className="flex flex-col gap-2 p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-body-sm font-medium text-ink">
-                            {row.name}
-                          </p>
-                          <p className="mt-0.5 text-meta text-muted">
-                            {lineWindow(
-                              row.effectiveFrom,
-                              row.effectiveTo,
-                              row.schedule,
-                              shortDate,
-                            )}
-                          </p>
-                        </div>
-                        <ThisMonth row={row} allowance={allowance} />
-                      </div>
-
-                      <p className="text-body-sm text-body">
-                        {assignmentLine(row)}
+              <ul className="border-t border-line sm:hidden">
+                {assignments.map((row) => (
+                  <li
+                    key={row.id}
+                    className="flex flex-col gap-1 border-b border-line py-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="min-w-0 text-body-sm font-medium text-ink">
+                        {row.name}
                       </p>
-                      {row.note && (
-                        <p className="text-meta text-muted">{row.note}</p>
+                      <ThisMonth
+                        row={row}
+                        allowance={row.kind === "ALLOWANCE"}
+                      />
+                    </div>
+                    <p className="text-body-sm text-muted">
+                      {lineWindow(
+                        row.effectiveFrom,
+                        row.effectiveTo,
+                        row.schedule,
+                        shortDate,
                       )}
-
-                      <div className="flex flex-wrap gap-1.5">
-                        {chips.map((chip) => (
-                          <span key={chip.label} title={chip.why}>
-                            <Badge
-                              size="sm"
-                              tone={chip.tone}
-                              className="cursor-help"
-                            >
-                              {chip.label}
-                            </Badge>
-                          </span>
-                        ))}
-                      </div>
-
-                      {lines.editable && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="self-start"
-                          onClick={() => setRemoving(row)}
-                        >
-                          Stop it
-                        </Button>
-                      )}
-                    </li>
-                  );
-                })}
+                    </p>
+                    <p className="text-body-sm text-muted">
+                      {assignmentLine(row)}. {whatItDoes(row, settings.pension)}
+                    </p>
+                    {row.note && (
+                      <p className="text-body-sm text-muted">{row.note}</p>
+                    )}
+                    {lines.editable && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="mt-1 self-start"
+                        onClick={() => setRemoving(row)}
+                      >
+                        Stop it
+                      </Button>
+                    )}
+                  </li>
+                ))}
               </ul>
             </>
           )}
         </LoadState>
-      </CardBody>
+      </div>
 
       <AddLineDialog
         open={adding}
@@ -414,7 +284,6 @@ export function PayComponentsPanel({
         onSave={async (body) => {
           try {
             await lines.assign(body);
-            toast.push({ title: "Added to their pay", tone: "success" });
             baseline.reload();
             setAdding(false);
           } catch (error) {
@@ -430,16 +299,29 @@ export function PayComponentsPanel({
         onConfirm={async () => {
           if (!removing) return;
           try {
-            const result = await lines.remove(removing.id);
-            toast.push({ title: result.note, tone: "success" });
+            await lines.remove(removing.id);
             setRemoving(null);
           } catch (error) {
             report(error);
           }
         }}
       />
-    </Card>
+    </LedgerSection>
   );
+}
+
+/** "Taxed, counts for pension": the words the pay library uses, as one line. */
+function whatItDoes(
+  component: Parameters<typeof flagChips>[0],
+  rates: Parameters<typeof flagChips>[1],
+): string {
+  return flagChips(component, rates)
+    .map((chip, i) =>
+      i === 0 || /^[A-Z]{2}/.test(chip.label)
+        ? chip.label
+        : chip.label.charAt(0).toLowerCase() + chip.label.slice(1),
+    )
+    .join(", ");
 }
 
 /**
@@ -488,26 +370,6 @@ function ThisMonth({
   );
 }
 
-/* ------------------------------------------------------------- the figures */
-
-function Figure({
-  label,
-  value,
-  hint,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-}) {
-  return (
-    <div className="min-w-0">
-      <p className="text-meta font-medium text-muted">{label}</p>
-      <p className="tabular mt-1 truncate text-h4 text-ink">{value}</p>
-      {hint && <p className="mt-0.5 text-meta text-faint">{hint}</p>}
-    </div>
-  );
-}
-
 /* --------------------------------------------------------- the effect box */
 
 /**
@@ -539,9 +401,9 @@ function ChangeEffect({
 }) {
   if (loading) {
     return (
-      <div className="flex items-center gap-2.5 rounded-lg border border-line bg-canvas p-4 text-body-sm text-muted">
+      <div className="flex items-center gap-2.5 border-t border-line pt-4 text-body-sm text-muted">
         <Spinner size="sm" />
-        Working out what it does to take-home pay…
+        Working out their take-home…
       </div>
     );
   }
@@ -562,17 +424,8 @@ function ChangeEffect({
   ];
 
   return (
-    <div className="rounded-lg border border-line bg-canvas p-4">
-      <p className="flex items-center gap-2 text-h4 text-ink">
-        {net > 0 ? (
-          <ArrowUp aria-hidden="true" className="size-5 text-success-text" />
-        ) : net < 0 ? (
-          <ArrowDown aria-hidden="true" className="size-5 text-warning-text" />
-        ) : (
-          <Slash aria-hidden="true" className="size-5 text-muted" />
-        )}
-        {heading}
-      </p>
+    <div className="border-t border-line pt-4">
+      <p className="text-body-md font-semibold text-ink">{heading}</p>
 
       <dl className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
         {rows.map((row) => (
@@ -745,7 +598,7 @@ function AddLineDialog({
       title="Add to this person's pay"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -760,12 +613,6 @@ function AddLineDialog({
       }
     >
       <div className="flex flex-col gap-5">
-        {DEMO_ENABLED && !library.connected && !library.loading && (
-          <Callout tone="warning" title="Demo data, this browser only">
-            Adding a line needs the API.
-          </Callout>
-        )}
-
         {/* Reading the definitions needs VIEW_SALARIES. An account that may
             assign but not read the library gets the reason rather than an empty
             list with no explanation. */}
@@ -822,34 +669,11 @@ function AddLineDialog({
 
         {chosen && (
           <>
-            <div className="flex flex-wrap items-center gap-2">
-              {flagChips(chosen, settings.pension).map((chip) => (
-                <span key={chip.label} title={chip.why}>
-                  <Badge size="sm" tone={chip.tone} className="cursor-help">
-                    {chip.label}
-                  </Badge>
-                </span>
-              ))}
-              <span className="text-body-sm text-muted">
-                {amountLine(chosen)}
-              </span>
-              {isScheduled(chosen.schedule) && (
-                <span className="text-body-sm text-muted">
-                  {scheduleText(chosen.schedule)}
-                </span>
-              )}
-            </div>
-
-            <ul className="flex flex-col gap-1">
-              {flagChips(chosen, settings.pension).map((chip) => (
-                <li
-                  key={chip.label}
-                  className="text-body-sm leading-relaxed text-body"
-                >
-                  {chip.why}
-                </li>
-              ))}
-            </ul>
+            <p className="text-body-sm text-muted">
+              {whatItDoes(chosen, settings.pension)}. {amountLine(chosen)}
+              {isScheduled(chosen.schedule) &&
+                `. ${scheduleText(chosen.schedule)}`}
+            </p>
 
             {fixed ? (
               <Field
@@ -893,7 +717,7 @@ function AddLineDialog({
             )}
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Starts" help="Blank starts it today.">
+              <Field label="Starts" help="Blank is today.">
                 <Input
                   type="date"
                   value={draft.from}
@@ -903,10 +727,7 @@ function AddLineDialog({
                   }}
                 />
               </Field>
-              <Field
-                label="Ends"
-                help="Blank keeps it running every month. A one-off ends in the month it is paid."
-              >
+              <Field label="Ends" help="Blank is every month.">
                 <Input
                   type="date"
                   value={draft.to}
@@ -989,10 +810,10 @@ function RemoveLineDialog({
       onClose={onClose}
       size="md"
       title={assignment ? `Stop ${assignment.name}?` : "Stop this line?"}
-      description="It ends at the end of last month, so the next run does not include it. Payslips that already show it are unchanged."
+      description="The next payroll leaves it out. Past payslips stay as they are."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Keep it
           </Button>
           <Button
@@ -1057,10 +878,10 @@ function OfflineEffect({
   const exact = demoNetEffectKobo(component, amountKobo);
 
   return (
-    <div className="rounded-lg border border-line bg-canvas p-4">
+    <div className="border-t border-line pt-4">
       {exact === null ? (
         <p className="text-body-sm leading-relaxed text-body">
-          The take-home figure needs the API.
+          Take-home is not worked out in the demo.
         </p>
       ) : (
         <p className="text-body-sm text-ink">
@@ -1076,12 +897,6 @@ function OfflineEffect({
 }
 
 /* ------------------------------------------------------------------ helper */
-
-/** "1 allowance line", "3 allowance lines". One is not "1 lines". */
-function lineCount(count: number, kind: string): string {
-  if (count === 0) return "";
-  return `${count} ${kind} line${count === 1 ? "" : "s"}`;
-}
 
 function useDebounced<T>(value: T, delay: number): T {
   const [settled, setSettled] = useState(value);

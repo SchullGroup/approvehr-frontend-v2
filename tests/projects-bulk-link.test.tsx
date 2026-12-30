@@ -97,6 +97,27 @@ function mount(overrides: Partial<ProjectContextValue> = {}) {
   };
 }
 
+/* Choosing several starts from the list's own menu, and is offered only to
+   somebody with something to link. */
+const START = "Link several to an objective";
+const offered = async () => {
+  await userEvent.click(
+    screen.getByRole("button", { name: "Columns and more" }),
+  );
+  return screen.queryByRole("menuitem", { name: START });
+};
+const start = async () => userEvent.click((await offered())!);
+const clearIn = async () => {
+  const dialog = within(screen.getByRole("dialog"));
+  await userEvent.selectOptions(
+    dialog.getByRole("combobox", { name: /Objective/ }),
+    "No link",
+  );
+  await userEvent.click(
+    dialog.getByRole("button", { name: "Clear the link on 1 task" }),
+  );
+};
+
 const ticks = () =>
   screen.queryAllByRole("checkbox", { name: /^Choose [A-Z]+-\d+ / });
 
@@ -108,8 +129,10 @@ beforeEach(() => {
 });
 
 describe("who is offered the choice", () => {
-  it("the project's lead gets a tick on every task", () => {
+  it("the project's lead gets a tick on every task", async () => {
     mount();
+    expect(ticks()).toHaveLength(0);
+    await start();
     expect(ticks().length).toBeGreaterThan(10);
     expect(
       screen.getByRole("checkbox", {
@@ -118,10 +141,9 @@ describe("who is offered the choice", () => {
     ).toBeInTheDocument();
   });
 
-  it("a member who is not the lead gets a tick on their own tasks only", () => {
+  it("a member who is not the lead gets a tick on their own tasks only", async () => {
     mount({ meId: "p-03", canManage: false });
-    const names = ticks().map((t) => t.getAttribute("aria-label") ?? "");
-    expect(names.length).toBeGreaterThan(0);
+    await start();
     const data = sampleData();
     const mine = data.issues.filter(
       (i) =>
@@ -129,38 +151,41 @@ describe("who is offered the choice", () => {
         i.type !== "SUBTASK" &&
         i.assigneeIds.includes("p-03"),
     );
-    expect(names).toHaveLength(mine.length);
+    expect(mine.length).toBeGreaterThan(0);
+    expect(ticks()).toHaveLength(mine.length);
   });
 
-  it("a member with nothing of their own to link gets no column at all", () => {
+  it("a member with nothing of their own to link is not offered it at all", async () => {
     mount({ meId: "p-77", canManage: false });
+    expect(await offered()).toBeNull();
     expect(ticks()).toHaveLength(0);
-    expect(
-      screen.queryByRole("checkbox", { name: /Choose every task/ }),
-    ).toBeNull();
   });
 
-  it("somebody who can only read gets no choice, switched off or not", () => {
+  it("somebody who can only read is not offered it, switched off or not", async () => {
     mount({ canWork: false });
+    expect(await offered()).toBeNull();
     expect(ticks()).toHaveLength(0);
-    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
-  it("HR, through the records permission, gets every task", () => {
+  it("HR, through the records permission, gets every task", async () => {
     actor.editRecords = true;
     mount({ meId: "p-77", canManage: false });
+    await start();
     expect(ticks().length).toBeGreaterThan(10);
   });
 
-  it("never offers an initiative or a subtask, which do not count on their own", () => {
+  it("never offers an initiative or a subtask, which do not count on their own", async () => {
     mount();
+    await start();
     const data = sampleData();
-    const initiative = data.issues.find((i) => i.type === "EPIC")!;
-    expect(
-      screen.queryByRole("checkbox", {
-        name: new RegExp(`Choose ${initiative.key} `),
-      }),
-    ).toBeNull();
+    for (const type of ["EPIC", "SUBTASK"]) {
+      const one = data.issues.find((i) => i.type === type)!;
+      expect(
+        screen.queryByRole("checkbox", {
+          name: new RegExp(`Choose ${one.key} `),
+        }),
+      ).toBeNull();
+    }
   });
 });
 
@@ -174,6 +199,8 @@ describe("linking the ones chosen", () => {
 
   it("shows no bar until something is chosen, then how many", async () => {
     mount();
+    await start();
+    expect(screen.getByText("Choose the tasks to link.")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Link to an objective" }),
     ).toBeNull();
@@ -183,6 +210,7 @@ describe("linking the ones chosen", () => {
 
   it("makes one call for all the chosen tasks, with the objective and no target", async () => {
     const { actions } = mount();
+    await start();
     bulk.run.mockResolvedValue({ changed: 2, failed: [] });
     await choose(/Cart drawer slides in/);
     await choose(/Address autocomplete/);
@@ -215,6 +243,7 @@ describe("linking the ones chosen", () => {
 
   it("sends the target when one is chosen", async () => {
     mount();
+    await start();
     bulk.run.mockResolvedValue({ changed: 1, failed: [] });
     await choose(/Cart drawer slides in/);
     await userEvent.click(
@@ -239,18 +268,28 @@ describe("linking the ones chosen", () => {
     });
   });
 
-  it("clears the links when none is chosen", async () => {
+  it("changes nothing until something is chosen, and says so", async () => {
     mount();
+    await start();
+    await choose(/Cart drawer slides in/);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Link to an objective" }),
+    );
+    const dialog = within(screen.getByRole("dialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "Link 1 task" }));
+    expect(dialog.getByText("Choose an objective.")).toBeInTheDocument();
+    expect(bulk.run).not.toHaveBeenCalled();
+  });
+
+  it("clears the links when No link is chosen", async () => {
+    mount();
+    await start();
     bulk.run.mockResolvedValue({ changed: 1, failed: [] });
     await choose(/Cart drawer slides in/);
     await userEvent.click(
       screen.getByRole("button", { name: "Link to an objective" }),
     );
-    await userEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", {
-        name: "Clear the link on 1 task",
-      }),
-    );
+    await clearIn();
     expect(
       await screen.findByText("Cleared the link on 1 task."),
     ).toBeInTheDocument();
@@ -259,6 +298,7 @@ describe("linking the ones chosen", () => {
 
   it("lists the task that did not change with its reason, plainly, and still counts the rest", async () => {
     mount();
+    await start();
     bulk.run.mockImplementation(
       async (items: { id: string; key: string }[]) => ({
         changed: 1,
@@ -303,16 +343,13 @@ describe("linking the ones chosen", () => {
 
   it("reads the project again once the answer is closed, not behind it", async () => {
     const { actions } = mount();
+    await start();
     bulk.run.mockResolvedValue({ changed: 1, failed: [] });
     await choose(/Cart drawer slides in/);
     await userEvent.click(
       screen.getByRole("button", { name: "Link to an objective" }),
     );
-    await userEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", {
-        name: "Clear the link on 1 task",
-      }),
-    );
+    await clearIn();
     await screen.findByText("Cleared the link on 1 task.");
     expect(actions.refreshProject).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
@@ -321,6 +358,7 @@ describe("linking the ones chosen", () => {
 
   it("does not read the project again when nothing was changed", async () => {
     const { actions } = mount();
+    await start();
     bulk.run.mockImplementation(
       async (items: { id: string; key: string }[]) => ({
         changed: 0,
@@ -337,11 +375,7 @@ describe("linking the ones chosen", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Link to an objective" }),
     );
-    await userEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", {
-        name: "Clear the link on 1 task",
-      }),
-    );
+    await clearIn();
     expect(
       await screen.findByText("That task could not be changed."),
     ).toBeInTheDocument();
@@ -358,15 +392,12 @@ describe("linking the ones chosen", () => {
 
   it("clears the choice once it is done", async () => {
     mount();
+    await start();
     await choose(/Cart drawer slides in/);
     await userEvent.click(
       screen.getByRole("button", { name: "Link to an objective" }),
     );
-    await userEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", {
-        name: "Clear the link on 1 task",
-      }),
-    );
+    await clearIn();
     await screen.findByText("Cleared the link on 1 task.");
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByText("1 chosen")).toBeNull());
@@ -374,15 +405,12 @@ describe("linking the ones chosen", () => {
 
   it("gives focus back to the list when the button that opened the dialog is gone", async () => {
     mount();
+    await start();
     await choose(/Cart drawer slides in/);
     await userEvent.click(
       screen.getByRole("button", { name: "Link to an objective" }),
     );
-    await userEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", {
-        name: "Clear the link on 1 task",
-      }),
-    );
+    await clearIn();
     await screen.findByText("Cleared the link on 1 task.");
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() =>

@@ -34,10 +34,15 @@ import { dismissGuide, useSetupGuideState } from "@/lib/store/setup-guide";
  */
 export function SetupCard() {
   const canManage = useCan("MANAGE_SETTINGS");
-  const { facts, loading } = useSetupChecklist();
   const guide = useSetupGuideState();
+  /* Nothing is asked for on behalf of somebody it will not be shown to: the
+     server refused it on every visit staff made to Home (UAT 24 Dec 2026). */
+  return canManage && !guide.dismissed ? <WhatIsLeft /> : null;
+}
 
-  if (!canManage || loading || facts === null || guide.dismissed) return null;
+function WhatIsLeft() {
+  const { facts, loading } = useSetupChecklist();
+  if (loading || facts === null) return null;
 
   const rows = checklistRows(facts).filter(
     (row) => row.status !== "optional" && row.status !== "unknown",

@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -97,10 +103,23 @@ function renderDrawer(
       <IssueDrawer issue={issue} onClose={vi.fn()} />
     </ProjectProvider>,
   );
+  /* Following sits under More: opened first, so "not there" is not just "not opened". */
+  fireEvent.click(screen.getByRole("button", { name: /^More(?! for)/ }));
   return { ctx, issue, data };
 }
 
-const section = () => screen.getByRole("region", { name: "Following" });
+/* One row in the panel: the names, which open the list for whoever may change
+   them, and Follow or Unfollow for yourself. */
+const row = () => screen.getByText("Following").parentElement!;
+const NAMES = /^People following this task/;
+const names = () => within(row()).getByRole("button", { name: NAMES });
+const openList = async () => {
+  await userEvent.click(names());
+  return within(
+    screen.getByRole("group", { name: "People following this task" }),
+  );
+};
+const person = (name: string | RegExp) => ({ name });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -115,8 +134,8 @@ beforeEach(() => {
   };
 });
 
-describe("watching a task yourself", () => {
-  it("shows who is watching, and Watch adds you", async () => {
+describe("following a task yourself", () => {
+  it("shows who is following, and Follow adds you", async () => {
     api.watch.mockResolvedValue({
       watchers: [
         { id: "p-03", name: "Chidi Nwosu" },
@@ -125,22 +144,20 @@ describe("watching a task yourself", () => {
       watching: true,
     });
     const { issue } = renderDrawer();
-    const box = within(section());
-    expect(box.getByText("1 following")).toBeInTheDocument();
-    expect(box.getByText("Chidi Nwosu")).toBeInTheDocument();
-
-    await userEvent.click(box.getByRole("button", { name: "Follow" }));
-    expect(api.watch).toHaveBeenCalledWith(issue.id);
-    expect(
-      await box.findByRole("button", { name: "Unfollow" }),
-    ).toBeInTheDocument();
-    expect(box.getByText("2 following")).toBeInTheDocument();
-    expect(pushToast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "You're following this task" }),
+    expect(row()).toHaveTextContent("Chidi Nwosu");
+    await userEvent.click(
+      within(row()).getByRole("button", { name: "Follow" }),
     );
+    expect(api.watch).toHaveBeenCalledWith(issue.id);
+    /* The names and the button changing are the answer; nothing else is said. */
+    expect(
+      await within(row()).findByRole("button", { name: "Unfollow" }),
+    ).toBeInTheDocument();
+    expect(row()).toHaveTextContent("Chidi Nwosu and 1 more");
+    expect(pushToast).not.toHaveBeenCalled();
   });
 
-  it("Stop watching takes you off", async () => {
+  it("Unfollow takes you off", async () => {
     thread = {
       ...thread,
       watchers: [{ id: "p-01", name: "Adaeze Okonkwo" }],
@@ -149,32 +166,30 @@ describe("watching a task yourself", () => {
     api.unwatch.mockResolvedValue({ watchers: [], watching: false });
     const { issue } = renderDrawer();
     await userEvent.click(
-      within(section()).getByRole("button", { name: "Unfollow" }),
+      within(row()).getByRole("button", { name: "Unfollow" }),
     );
     expect(api.unwatch).toHaveBeenCalledWith(issue.id);
     expect(
-      await within(section()).findByRole("button", { name: "Follow" }),
+      await within(row()).findByRole("button", { name: "Follow" }),
     ).toBeInTheDocument();
-    expect(
-      within(section()).getByText("Nobody is following"),
-    ).toBeInTheDocument();
+    expect(row()).toHaveTextContent("Nobody yet");
   });
 });
 
 describe("adding somebody else", () => {
-  it("offers only the project's members who are not watching yet", async () => {
+  it("offers only the project's members", async () => {
     const data = sampleData();
     data.project.memberIds = ["p-01", "p-03", "p-09"];
     renderDrawer({}, data);
-    await userEvent.click(
-      within(section()).getByRole("combobox", {
-        name: "Add someone to follow this task",
-      }),
-    );
-    const names = screen.getAllByRole("option").map((o) => o.textContent);
-    expect(names.some((n) => n?.includes("Emeka Anyanwu"))).toBe(true);
-    expect(names.some((n) => n?.includes("Chidi Nwosu"))).toBe(false);
-    expect(names.some((n) => n?.includes("Ngozi Eze"))).toBe(false);
+    const list = await openList();
+    const offered = list
+      .getAllByRole("menuitemcheckbox")
+      .map((o) => [o.textContent, o.getAttribute("aria-checked")]);
+    /* Yourself is Follow, beside the list; somebody not on the project is not there. */
+    expect(offered).toEqual([
+      [expect.stringContaining("Chidi Nwosu"), "true"],
+      [expect.stringContaining("Emeka Anyanwu"), "false"],
+    ]);
   });
 
   it("adds the person chosen", async () => {
@@ -188,16 +203,12 @@ describe("adding somebody else", () => {
       watching: false,
     });
     const { issue } = renderDrawer({}, data);
-    await userEvent.click(
-      within(section()).getByRole("combobox", {
-        name: "Add someone to follow this task",
-      }),
-    );
-    await userEvent.click(screen.getByRole("option", { name: /Emeka/ }));
+    const list = await openList();
+    await userEvent.click(list.getByRole("menuitemcheckbox", person(/Emeka/)));
     expect(api.addWatcher).toHaveBeenCalledWith(issue.id, "p-09");
-    expect(
-      await within(section()).findByText("Emeka Anyanwu"),
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(names()).toHaveAccessibleName(/Chidi Nwosu, Emeka Anyanwu/),
+    );
   });
 
   it("shows the API's refusal as it is worded", async () => {
@@ -212,13 +223,9 @@ describe("adding somebody else", () => {
       ),
     );
     renderDrawer({}, data);
-    await userEvent.click(
-      within(section()).getByRole("combobox", {
-        name: "Add someone to follow this task",
-      }),
-    );
-    await userEvent.click(screen.getByRole("option", { name: /Emeka/ }));
-    expect(await within(section()).findByRole("alert")).toHaveTextContent(
+    const list = await openList();
+    await userEvent.click(list.getByRole("menuitemcheckbox", person(/Emeka/)));
+    expect(await within(row()).findByRole("alert")).toHaveTextContent(
       "They can't see this task, so they can't watch it.",
     );
   });
@@ -231,17 +238,16 @@ describe("adding somebody else", () => {
     data.project.memberIds = ["p-01"];
     renderDrawer({ personal: { setByName: null }, canManage: false }, data);
     /* `canManageWatchers` is true: the owner chooses. */
-    await userEvent.click(
-      within(section()).getByRole("combobox", {
-        name: "Add someone to follow this task",
-      }),
-    );
-    const names = screen.getAllByRole("option").map((o) => o.textContent);
-    expect(names.some((n) => n?.includes("Emeka Anyanwu"))).toBe(true);
-    expect(names.some((n) => n?.includes("Ngozi Eze"))).toBe(true);
+    const list = await openList();
+    expect(
+      list.getByRole("menuitemcheckbox", person(/Emeka Anyanwu/)),
+    ).toBeInTheDocument();
+    expect(
+      list.getByRole("menuitemcheckbox", person(/Ngozi Eze/)),
+    ).toBeInTheDocument();
   });
 
-  it("has no picker on somebody else's personal task you only watch", () => {
+  it("has nothing to open on somebody else's personal task you only watch", () => {
     const data = sampleData();
     const issue = data.issues.find((i) => i.key === "CHK-10")!;
     issue.assigneeId = "p-04";
@@ -251,33 +257,27 @@ describe("adding somebody else", () => {
       { personal: { setByName: null }, canWork: false, canManage: false },
       data,
     );
+    expect(row()).toHaveTextContent("Chidi Nwosu");
     expect(
-      within(section()).queryByRole("combobox", {
-        name: "Add someone to follow this task",
-      }),
-    ).toBeNull();
-    expect(
-      within(section()).queryByRole("button", { name: /Remove Chidi/ }),
-    ).toBeNull();
-    expect(
-      within(section()).getByRole("button", { name: "Follow" }),
-    ).toBeInTheDocument();
+      within(row())
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Follow"]);
   });
 });
 
 describe("taking somebody else off", () => {
+  const takeOff = async (who: RegExp) => {
+    const list = await openList();
+    await userEvent.click(list.getByRole("menuitemcheckbox", person(who)));
+  };
+
   it("the lead can, and the list follows the answer", async () => {
     api.removeWatcher.mockResolvedValue({ watchers: [], watching: false });
     const { issue } = renderDrawer({ canManage: true });
-    await userEvent.click(
-      within(section()).getByRole("button", {
-        name: "Remove Chidi Nwosu from following",
-      }),
-    );
+    await takeOff(/Chidi/);
     expect(api.removeWatcher).toHaveBeenCalledWith(issue.id, "p-03");
-    await waitFor(() =>
-      expect(within(section()).queryByText("Chidi Nwosu")).toBeNull(),
-    );
+    await waitFor(() => expect(row()).toHaveTextContent("Nobody yet"));
   });
 
   it("whoever added them can, though not the lead", async () => {
@@ -287,11 +287,7 @@ describe("taking somebody else off", () => {
     };
     api.removeWatcher.mockResolvedValue({ watchers: [], watching: false });
     renderDrawer({ canManage: false });
-    await userEvent.click(
-      within(section()).getByRole("button", {
-        name: "Remove Chidi Nwosu from following",
-      }),
-    );
+    await takeOff(/Chidi/);
     expect(api.removeWatcher).toHaveBeenCalledWith(expect.any(String), "p-03");
   });
 
@@ -303,54 +299,47 @@ describe("taking somebody else off", () => {
     };
     api.unwatch.mockResolvedValue({ watchers: [], watching: false });
     const { issue } = renderDrawer({ canManage: false });
-    await userEvent.click(
-      within(section()).getByRole("button", {
-        name: "Stop following",
-      }),
-    );
+    await takeOff(/Adaeze/);
     expect(api.unwatch).toHaveBeenCalledWith(issue.id);
   });
 
-  it("on a personal task, whoever may choose watchers may take anybody off", () => {
+  it("on a personal task, whoever may choose watchers may take anybody off", async () => {
     const data = sampleData();
     const issue = data.issues.find((i) => i.key === "CHK-10")!;
     issue.assigneeId = "p-04";
+    api.removeWatcher.mockResolvedValue({ watchers: [], watching: false });
     renderDrawer(
       { personal: { setByName: null }, canWork: false, canManage: false },
       data,
     );
-    expect(
-      within(section()).getByRole("button", {
-        name: "Remove Chidi Nwosu from following",
-      }),
-    ).toBeInTheDocument();
+    await takeOff(/Chidi/);
+    expect(api.removeWatcher).toHaveBeenCalledWith(expect.any(String), "p-03");
   });
 
-  it("a member who is not the lead cannot", () => {
+  it("a member who is not the lead cannot: they are ticked and fixed", async () => {
     renderDrawer({ canManage: false });
-    expect(
-      within(section()).queryByRole("button", {
-        name: "Remove Chidi Nwosu from following",
-      }),
-    ).toBeNull();
+    const list = await openList();
+    const chidi = list.getByRole("menuitemcheckbox", person(/Chidi/));
+    expect(chidi).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(chidi);
+    expect(api.removeWatcher).not.toHaveBeenCalled();
+    expect(row()).toHaveTextContent("Chidi Nwosu");
   });
 });
 
 describe("the API's answer decides the picker", () => {
-  it("has no picker on a board task when the API says the reader may not choose", () => {
+  it("offers nobody new on a board task when the API says the reader may not choose", async () => {
     thread = { ...thread, canManageWatchers: false };
-    renderDrawer();
+    renderDrawer({ canManage: false });
     expect(
-      within(section()).queryByRole("combobox", {
-        name: "Add someone to follow this task",
-      }),
-    ).toBeNull();
+      within(row()).queryByRole("button", { name: NAMES }),
+    ).not.toBeInTheDocument();
   });
 });
 
 describe("the demo", () => {
-  it("has no watchers section, since only the API keeps them", () => {
+  it("has no Following row, since only the API keeps them", () => {
     renderDrawer({ connected: false });
-    expect(screen.queryByRole("region", { name: "Following" })).toBeNull();
+    expect(screen.queryByText("Following")).toBeNull();
   });
 });

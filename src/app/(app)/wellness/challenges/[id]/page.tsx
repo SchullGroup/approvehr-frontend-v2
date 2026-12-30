@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ChallengeScreen } from "../../challenge-screen";
-import { WellnessShell } from "../../wellness-shell";
+import { WellnessGate } from "../../wellness-shell";
 
 export const metadata: Metadata = {
   title: "Challenge",
@@ -14,8 +14,8 @@ export default async function ChallengePage({
 }) {
   const { id } = await params;
   return (
-    <WellnessShell active="/wellness/challenges">
+    <WellnessGate>
       <ChallengeScreen id={id} />
-    </WellnessShell>
+    </WellnessGate>
   );
 }

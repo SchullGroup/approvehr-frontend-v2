@@ -115,7 +115,7 @@ describe("a simple board", () => {
     );
     expect(columns()).not.toContain(EFFORT.One);
     await userEvent.click(
-      screen.getByRole("button", { name: "Columns in this list" }),
+      screen.getByRole("button", { name: "Columns and more" }),
     );
     await userEvent.click(
       screen.getByRole("menuitem", { name: "Show effort" }),
@@ -131,10 +131,13 @@ describe("a simple board", () => {
       </ProjectProvider>,
     );
     await userEvent.click(
-      screen.getByRole("button", { name: "Columns in this list" }),
+      screen.getByRole("button", { name: "Columns and more" }),
     );
-    const rows = screen.getAllByRole("menuitem").map((i) => i.textContent);
-    expect(rows).toEqual(["Show updated"]);
+    const rows = screen
+      .getAllByRole("menuitem")
+      .map((i) => i.textContent)
+      .filter((label) => label?.startsWith("Show"));
+    expect(rows).toEqual(["Show task number", "Show priority", "Show updated"]);
   });
 });
 

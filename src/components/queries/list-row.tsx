@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
  * file. They had five hand-copied versions of the same bordered row with slightly different edges
  * and padding; this is the shared one.
  *
- * A row is plain: a hairline border and a divider between rows, no fill. `lead` is the line that
+ * A row is plain: hairlines between rows, flush with the page, no box and no fill. `lead` is the line that
  * says what it is, `meta` a quiet line under it, `trailing` what can be done to it (a link, a
  * button, a status word), and `children` is whatever hangs under the row (a reference's copy
  * behind its disclosure).
@@ -24,7 +24,7 @@ export function QueryRows({
     <ul
       aria-label={label}
       className={cn(
-        "flex flex-col divide-y divide-line rounded-lg border border-line",
+        "flex flex-col divide-y divide-line border-y border-line",
         className,
       )}
     >
@@ -45,7 +45,7 @@ export function QueryRow({
   children?: React.ReactNode;
 }) {
   return (
-    <li className="px-4 py-3">
+    <li className="py-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="min-w-0 flex-1">
           <div className="min-w-0 break-words text-body-sm text-ink">

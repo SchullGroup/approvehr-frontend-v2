@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { UserX } from "lucide-react";
 import {
+  Avatar,
   Button,
-  Card,
+  ButtonLink,
   Drawer,
   EmptyState,
   FilterBar,
@@ -12,12 +12,15 @@ import {
   SortableTH,
   TBody,
   TD,
+  TDPrimary,
   TH,
   THead,
   TR,
   TableWrap,
   TextLink,
 } from "@/components/ui";
+import { StatusLine } from "@/components/ui/ledger";
+import { rowClick } from "@/components/ui/table";
 import { ExportButton } from "@/components/portal/export-button";
 import { periodTableExported } from "@/lib/api/exports";
 import {
@@ -34,35 +37,21 @@ import {
   type AppraiserColumn,
   type AppraiserRow,
 } from "@/lib/performance/appraiser-table";
+import { scoreHeadline } from "@/lib/performance/score-wording";
 import { fileStem } from "@/lib/performance/period-table";
 import { useAppraiserMap, useRatingScale } from "@/lib/store/performance";
 
 /**
- * The people who wrote appraisals in this period: how many they were given, how
- * many they have sent, how they rated their people overall, and how those people
- * came out.
+ * The people who wrote appraisals in this period: how many they have sent, the
+ * average overall rating they gave, and the average score their people ended on.
  *
- * ## What the two averages are, and are not
+ * The two averages are different things and neither is a verdict on the
+ * appraiser. One with nothing behind it is "Not rated" or "Not scored", never
+ * nought, and comes last when the table is sorted by it. A row opens that
+ * appraiser's people.
  *
- * **Average overall rating** is the mean of the overall ratings this appraiser has
- * sent (the manager's own mark on the company's scale). **Their people's average
- * score** is the mean of the scores of the people they appraise who have one. They
- * are two different things and are labelled as two, each with what it is over in
- * its hint. Neither is a verdict on the appraiser: a team that scores high is not
- * proof of a generous manager, and the page says nothing about which is which. A
- * figure with nothing behind it is "Not rated" and "Not scored", never `0`, and is
- * last when the table is sorted by it.
- *
- * ## The drawer is the analysis of one appraiser
- *
- * A row opens their people: each person's form from this appraiser, the overall
- * rating given, the score they ended on and where the sign-off stands, with a way to
- * the person's own page. The table is the overview and this is the click-through.
- *
- * ## Read once and filtered here
- *
- * The appraiser map and the register already cover everybody and are not paged, so
- * searching, sorting and exporting are done on the rows held.
+ * The appraiser map and the register already cover everybody and are not paged,
+ * so searching, sorting and exporting are done on the rows held.
  */
 export function AppraisersTab({
   cycleId,
@@ -114,12 +103,9 @@ export function AppraisersTab({
 
   /* Not read at all (demo mode): the sentence the hook carries, and no table. */
   if (!state.map && !state.loading && !state.error) {
-    return (
-      <Card>
-        <p className="px-5 py-4 text-body-sm text-muted">{state.refusal}</p>
-      </Card>
-    );
+    return <p className="text-body-sm text-muted">{state.refusal}</p>;
   }
+  const searching = query.trim() !== "";
 
   return (
     <LoadState
@@ -130,15 +116,10 @@ export function AppraisersTab({
       skeleton="list"
     >
       {!state.map?.started ? (
-        <Card>
-          <EmptyState
-            compact
-            plain
-            icon={<UserX aria-hidden="true" />}
-            title="Nobody has been given an appraisal yet"
-            description="Appraisals are handed out when the period starts."
-          />
-        </Card>
+        <EmptyState
+          title="Nobody has been given an appraisal yet"
+          description="Appraisals are handed out when the period starts."
+        />
       ) : (
         <div className="flex flex-col gap-4">
           <FilterBar
@@ -148,7 +129,7 @@ export function AppraisersTab({
             searchPlaceholder="Search appraisers"
             count={shown.length}
             noun={["appraiser", "appraisers"]}
-            {...(query.trim() !== ""
+            {...(searching
               ? {
                   applied: [
                     {
@@ -186,17 +167,16 @@ export function AppraisersTab({
           {shown.length === 0 ? (
             <EmptyState
               compact
-              mood="search"
-              icon={<UserX aria-hidden="true" />}
               title={
-                query.trim() === ""
-                  ? "Nobody has written an appraisal"
-                  : "Nobody matches that"
+                searching
+                  ? "Nobody matches that"
+                  : "Nobody has written an appraisal"
               }
-              {...(query.trim() !== ""
+              {...(searching
                 ? {
+                    mood: "search" as const,
                     action: (
-                      <Button variant="ghost" onClick={() => setQuery("")}>
+                      <Button variant="outline" onClick={() => setQuery("")}>
                         Clear the search
                       </Button>
                     ),
@@ -204,161 +184,111 @@ export function AppraisersTab({
                 : {})}
             />
           ) : (
-            <>
-              <div className="hidden sm:block">
-                <TableWrap caption="Everybody who wrote an appraisal in this period, what they have sent and how their people came out">
-                  <THead>
-                    <SortableTH
-                      column="name"
-                      active={sort.column}
-                      order={sort.order}
-                      onSort={onSort}
-                    >
-                      Appraiser
-                    </SortableTH>
-                    <SortableTH
-                      column="people"
-                      active={sort.column}
-                      order={sort.order}
-                      onSort={onSort}
-                      align="right"
-                      startDescending
-                    >
-                      People
-                    </SortableTH>
-                    <SortableTH
-                      column="sent"
-                      active={sort.column}
-                      order={sort.order}
-                      onSort={onSort}
-                      align="right"
-                    >
-                      Reviews sent
-                    </SortableTH>
-                    <TH align="right">Final</TH>
-                    <SortableTH
-                      column="rating"
-                      active={sort.column}
-                      order={sort.order}
-                      onSort={onSort}
-                      align="right"
-                      startDescending
-                    >
-                      Average overall rating
-                    </SortableTH>
-                    <SortableTH
-                      column="score"
-                      active={sort.column}
-                      order={sort.order}
-                      onSort={onSort}
-                      align="right"
-                      startDescending
-                    >
-                      Their people&rsquo;s average score
-                    </SortableTH>
-                  </THead>
-                  <TBody>
-                    {shown.map((row) => (
-                      <TR key={row.appraiserId}>
-                        <TD>
-                          <button
-                            type="button"
-                            aria-haspopup="dialog"
-                            onClick={() => setOpenId(row.appraiserId)}
-                            className="rounded-sm text-left font-medium text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
-                          >
-                            {row.name}
-                          </button>
-                          <span className="mt-0.5 block text-meta text-muted">
-                            {row.jobTitle}
-                            {row.unavailable ? " · Has left" : ""}
-                          </span>
-                        </TD>
-                        <TD align="right" className="tabular">
-                          {row.of}
-                        </TD>
-                        <TD align="right" className="tabular">
-                          {row.sent} of {row.of}
-                        </TD>
-                        <TD align="right" className="tabular">
-                          {row.final}
-                        </TD>
-                        <TD align="right">
-                          <Average
-                            value={row.averageRating}
-                            over={row.ratedCount}
-                            of={outOf}
-                            empty="Not rated"
-                            noun="rating"
-                          />
-                        </TD>
-                        <TD align="right">
-                          <Average
-                            value={row.averageScore}
-                            over={row.scoredCount}
-                            of={5}
-                            empty="Not scored"
-                            noun="score"
-                          />
-                        </TD>
-                      </TR>
-                    ))}
-                  </TBody>
-                </TableWrap>
-              </div>
-              <ul className="divide-y divide-line rounded-xl border border-line bg-surface sm:hidden">
+            <TableWrap caption="Everybody who wrote an appraisal in this period, what they have sent and how their people came out">
+              <THead>
+                <SortableTH
+                  column="name"
+                  active={sort.column}
+                  order={sort.order}
+                  onSort={onSort}
+                >
+                  Appraiser
+                </SortableTH>
+                <SortableTH
+                  column="sent"
+                  active={sort.column}
+                  order={sort.order}
+                  onSort={onSort}
+                  align="right"
+                >
+                  Sent
+                </SortableTH>
+                <TH align="right" className="hidden lg:table-cell">
+                  Final
+                </TH>
+                <SortableTH
+                  column="rating"
+                  active={sort.column}
+                  order={sort.order}
+                  onSort={onSort}
+                  align="right"
+                  startDescending
+                  className="hidden sm:table-cell"
+                >
+                  Average rating given
+                </SortableTH>
+                <SortableTH
+                  column="score"
+                  active={sort.column}
+                  order={sort.order}
+                  onSort={onSort}
+                  align="right"
+                  startDescending
+                  className="hidden sm:table-cell"
+                >
+                  Their people&rsquo;s score
+                </SortableTH>
+              </THead>
+              <TBody>
                 {shown.map((row) => (
-                  <li key={row.appraiserId} className="flex flex-col gap-2 p-4">
-                    <div className="min-w-0">
-                      <button
-                        type="button"
-                        aria-haspopup="dialog"
-                        onClick={() => setOpenId(row.appraiserId)}
-                        className="rounded-sm text-left font-medium text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
-                      >
-                        {row.name}
-                      </button>
-                      <p className="text-meta text-muted">
-                        {row.jobTitle}
-                        {row.unavailable ? " · Has left" : ""}
-                      </p>
-                    </div>
-                    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-body-sm">
-                      <dt className="text-muted">People</dt>
-                      <dd className="tabular text-ink">{row.of}</dd>
-                      <dt className="text-muted">Reviews sent</dt>
-                      <dd className="tabular text-ink">
-                        {row.sent} of {row.of}
-                      </dd>
-                      <dt className="text-muted">Final</dt>
-                      <dd className="tabular text-ink">{row.final}</dd>
-                      <dt className="text-muted">Average overall rating</dt>
-                      <dd className="text-ink">
-                        <Average
-                          value={row.averageRating}
-                          over={row.ratedCount}
-                          of={outOf}
-                          empty="Not rated"
-                          noun="rating"
-                        />
-                      </dd>
-                      <dt className="text-muted">
-                        Their people&rsquo;s average score
-                      </dt>
-                      <dd className="text-ink">
-                        <Average
-                          value={row.averageScore}
-                          over={row.scoredCount}
-                          of={5}
-                          empty="Not scored"
-                          noun="score"
-                        />
-                      </dd>
-                    </dl>
-                  </li>
+                  <TR
+                    key={row.appraiserId}
+                    interactive
+                    onClick={rowClick(() => setOpenId(row.appraiserId))}
+                  >
+                    <TDPrimary
+                      avatar={row.name}
+                      personId={row.appraiserId}
+                      title={
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          onClick={() => setOpenId(row.appraiserId)}
+                          className="rounded-sm text-left hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                        >
+                          {row.name}
+                        </button>
+                      }
+                      subtitle={
+                        <>
+                          {row.jobTitle}
+                          {row.unavailable && " · Has left"}
+                          {/* The two averages, where there is no room for them
+                              as columns. */}
+                          <span className="block sm:hidden">
+                            {averagesLine(row)}
+                          </span>
+                        </>
+                      }
+                    />
+                    <TD align="right" className="tabular whitespace-nowrap">
+                      {row.sent} of {row.of}
+                    </TD>
+                    <TD align="right" className="tabular hidden lg:table-cell">
+                      {row.final}
+                    </TD>
+                    <TD align="right" className="hidden sm:table-cell">
+                      <Average
+                        value={row.averageRating}
+                        over={row.ratedCount}
+                        of={outOf}
+                        empty="Not rated"
+                        noun="rating"
+                      />
+                    </TD>
+                    <TD align="right" className="hidden sm:table-cell">
+                      <Average
+                        value={row.averageScore}
+                        over={row.scoredCount}
+                        of={5}
+                        empty="Not scored"
+                        noun="score"
+                      />
+                    </TD>
+                  </TR>
                 ))}
-              </ul>
-            </>
+              </TBody>
+            </TableWrap>
           )}
         </div>
       )}
@@ -369,7 +299,7 @@ export function AppraisersTab({
         title={opened?.name ?? "Appraiser"}
         {...(opened
           ? {
-              description: `${opened.jobTitle} · ${String(opened.sent)} of ${String(opened.of)} reviews sent`,
+              description: `${String(opened.sent)} of ${String(opened.of)} appraisals sent`,
             }
           : {})}
       >
@@ -383,6 +313,21 @@ export function AppraisersTab({
       </Drawer>
     </LoadState>
   );
+}
+
+/** "Rates 3.4 on average, their people score 3.6", for a phone. */
+function averagesLine(row: AppraiserRow): string | null {
+  const said = [
+    row.averageRating === null
+      ? null
+      : `rates ${row.averageRating.toFixed(1)} on average`,
+    row.averageScore === null
+      ? null
+      : `their people score ${row.averageScore.toFixed(1)}`,
+  ].filter((one): one is string => one !== null);
+  if (said.length === 0) return null;
+  const line = said.join(", ");
+  return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
 /**
@@ -410,12 +355,13 @@ function Average({
       title={`The mean of ${String(over)} ${over === 1 ? noun : `${noun}s`}`}
     >
       {value.toFixed(1)}
-      <span className="font-normal text-muted"> of {of}</span>
+      {/* The scale is said only where it is not the one every score is on. */}
+      {of !== 5 && <span className="font-normal text-muted"> of {of}</span>}
     </span>
   );
 }
 
-/** One appraiser's people, each with the form they wrote and where it stands. */
+/** One appraiser's people: what they were rated, what they ended on, and where it stands. */
 function AppraiserPeople({
   row,
   cycleId,
@@ -429,53 +375,55 @@ function AppraiserPeople({
     a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
   );
   return (
-    <ul className="flex flex-col divide-y divide-line">
+    <ul className="divide-y divide-line">
       {people.map((person) => {
         const rating = person.sent ? ratingWords(person.rating) : null;
         const sign = signOffWordsOf(person.signOff);
         return (
-          <li key={person.employeeId} className="flex flex-col gap-1 py-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <li
+            key={person.employeeId}
+            className="flex items-start gap-3 py-4 first:pt-0"
+          >
+            <Avatar
+              name={person.name}
+              employeeId={person.employeeId}
+              size="sm"
+            />
+            <div className="min-w-0 flex-1 text-body-sm">
               <TextLink
                 href={`/performance/periods/${cycleId}/people/${person.employeeId}`}
-                className="text-body-md"
               >
                 {person.name}
               </TextLink>
-              <span className="text-body-sm text-ink">
-                {person.sent ? "Sent" : "Not sent"}
-                {person.sent && sign ? (
-                  <span className="text-muted"> · {sign}</span>
-                ) : null}
-              </span>
-            </div>
-            <p className="text-meta text-muted">
-              {[person.jobTitle, person.departmentName]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-body-sm">
+              <p className="text-muted">
+                {[person.jobTitle, person.departmentName]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              <p className="mt-1.5">
+                <StatusLine tone={person.sent ? "good" : "waiting"}>
+                  {person.sent ? "Sent" : "Not sent"}
+                  {person.sent && sign ? `, ${sign.toLowerCase()}` : ""}
+                </StatusLine>
+              </p>
               {rating && (
-                <>
-                  <dt className="text-muted">Overall rating given</dt>
-                  <dd className="text-ink">{rating}</dd>
-                </>
+                <p className="mt-1 text-body">Rated {scoreHeadline(rating)}</p>
               )}
-              <dt className="text-muted">Score</dt>
-              <dd className="text-ink">
-                {person.score?.words ?? (
-                  <span className="text-muted">Not recorded</span>
-                )}
-              </dd>
-            </dl>
+              {person.score?.words && (
+                <p className="mt-1 text-body">
+                  Scored {scoreHeadline(person.score.words)}
+                </p>
+              )}
+            </div>
             {person.reviewId && (
-              <TextLink
+              <ButtonLink
                 href={`/performance/reviews/${person.reviewId}`}
-                aria-label={`Open, review of ${person.name} by ${row.name}`}
-                className="mt-1 self-start text-body-sm"
+                aria-label={`Open ${row.name}'s appraisal of ${person.name}`}
+                variant="outline"
+                size="sm"
               >
                 Open
-              </TextLink>
+              </ButtonLink>
             )}
           </li>
         );

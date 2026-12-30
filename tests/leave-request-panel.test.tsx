@@ -49,6 +49,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/components/portal/shell", () => ({
+  LedgerPage: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
   PageHeader: () => null,
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>

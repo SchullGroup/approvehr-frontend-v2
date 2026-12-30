@@ -378,14 +378,11 @@ describe("who sees it", () => {
 });
 
 describe("the top of the page", () => {
-  it("says the period, that its scores can still move, and that it is worked out by rules", () => {
+  it("says the period and that its scores can still move", () => {
     mount();
     // The period is named in the masthead and again in the evidence lines.
     expect(screen.getAllByText(/H2 2026 appraisal/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Scores can still move\./)).toBeInTheDocument();
-    expect(
-      screen.getByText(/Worked out from ApproveHR records by fixed rules/),
-    ).toBeInTheDocument();
   });
 
   it("draws the headline and its first step with a button", () => {
@@ -413,7 +410,7 @@ describe("the top of the page", () => {
     expect(
       screen.queryByRole("heading", { name: /still need a decision, so/ }),
     ).toBeNull();
-    expect(screen.queryByText("First step.")).toBeNull();
+    expect(screen.queryByText(/Decide on the 4 open scores/)).toBeNull();
   });
 
   it("keeps the first-step sentence and drops the button when the API sent no action", () => {
@@ -468,17 +465,17 @@ describe("the findings", () => {
     mount();
     expect(screen.getAllByText("Blocks publishing").length).toBeGreaterThan(0);
     expect(screen.getByText("They finish with no score.")).toBeInTheDocument();
-    // F10 had no consequence, so no 'If nothing changes' appears under it.
+    // F10 had no consequence, so nothing is claimed under it.
     const f10 = screen
-      .getByText("Highest score in each department.")
+      .getByText("Highest score in each department")
       .closest("article")!;
-    expect(within(f10).queryByText("If nothing changes.")).toBeNull();
+    expect(within(f10).queryByText(/They finish with/)).toBeNull();
   });
 
   it("draws the named lines by department, in the order sent, with their basis and caveats", () => {
     mount();
     const f10 = screen
-      .getByText("Highest score in each department.")
+      .getByText("Highest score in each department")
       .closest("article")!;
     const names = within(f10)
       .getAllByRole("link")
@@ -510,7 +507,8 @@ describe("the findings", () => {
     state.report = r;
     const view = mount();
     expect(
-      within(view.container).queryAllByText("Priority actions").length,
+      within(view.container).queryAllByText(/Priority actions|Do these first/)
+        .length,
     ).toBe(0);
   });
 

@@ -451,8 +451,9 @@ describe("checking, and the read-only review", () => {
   describe("a wrong email, said once", () => {
     const people = {
       people: {
-        title: "Some work emails match nobody on your staff list",
-        consequence: "will be skipped.",
+        one: "work email is not on your staff list",
+        many: "work emails are not on your staff list",
+        otherwise: "An objective goes to somebody on the staff list.",
         action: { href: "/people", label: "Check your staff list" },
       },
     };
@@ -482,7 +483,7 @@ describe("checking, and the read-only review", () => {
       await screen.findByText(/1 objective needs a change/);
       /* The amber box that said the same thing a second time is gone... */
       expect(
-        screen.queryByText("Some work emails match nobody on your staff list"),
+        screen.queryByText(/work emails? (is|are) not on your staff list/),
       ).not.toBeInTheDocument();
       /* ...and what it alone carried, the link to put it right, is not lost. */
       expect(
@@ -506,7 +507,7 @@ describe("checking, and the read-only review", () => {
 
       await screen.findByText(/1 objective needs a change/);
       const box = screen.getByText(
-        "Some work emails match nobody on your staff list",
+        /work emails? (is|are) not on your staff list/,
       );
       expect(box).toBeInTheDocument();
       expect(

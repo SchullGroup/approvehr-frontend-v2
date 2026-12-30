@@ -1,24 +1,16 @@
-import type { BadgeTone } from "@/components/ui";
-import type { OvertimeKind, OvertimeStatus } from "@/lib/overtime/derive";
+import type { StatusTone } from "@/components/ui";
+import type { OvertimeStatus } from "@/lib/overtime/derive";
 
 /**
- * Badge tones, in one place so the list and the profile card cannot drift.
+ * The dot beside each status, in one place so the list, the entry sheet and
+ * your own page cannot drift. Always next to its word, `STATUS_LABEL`.
  *
- * Every one of these is paired with a word — `STATUS_LABEL`, `KIND_LABEL` — so
- * the colour is a second signal and never the only one. `PAID` is deliberately
- * `info` rather than `success`: green in this product means somebody approved
- * something, and "on a payslip" is a fact about a run, not an approval.
+ * `PAID` is not green: green here means somebody approved something, and "on a
+ * payslip" is a fact about a run.
  */
-export const STATUS_TONE: Record<OvertimeStatus, BadgeTone> = {
-  PENDING: "warning",
-  APPROVED: "success",
-  DECLINED: "neutral",
-  PAID: "info",
-};
-
-/** Weekend and holiday cost more, so they are the ones worth spotting. */
-export const KIND_TONE: Record<OvertimeKind, BadgeTone> = {
-  WEEKDAY: "neutral",
-  WEEKEND: "accent",
-  PUBLIC_HOLIDAY: "accent",
+export const STATUS_TONE: Record<OvertimeStatus, StatusTone> = {
+  PENDING: "waiting",
+  APPROVED: "good",
+  DECLINED: "quiet",
+  PAID: "moving",
 };

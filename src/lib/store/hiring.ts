@@ -8,17 +8,14 @@ import {
   type ApiApplication,
   type ApiApplicationDetail,
   type ApiPosting,
-  type ApiPostingTally,
 } from "@/lib/api/careers";
 import { recruitmentApi } from "@/lib/api/recruitment";
 import {
   offerBand,
-  queueBars,
   toAdvanceBody,
   toAdvertBody,
   toApplicantRecord,
   toNumbers,
-  toRoleRow,
   toScreeningRow,
   type AdvertDraft,
   type ApplicantRecord,
@@ -134,62 +131,11 @@ export function countOrDash(error: unknown, value: number): string {
   return error ? "—" : String(value);
 }
 
-/**
- * Every advertised role, with its screening tally.
- *
- * Two endpoints, and the list is rendered as soon as the list arrives rather
- * than waiting for the tally — a recruiter opening this page wants to see their
- * roles, and a breakdown that appears a beat later is better than a blank card.
- */
-export function useHiringOverview(): HiringOverview {
-  const postings = usePostings();
-  const analytics = useCareersAnalytics();
-
-  const tallies = useMemo(() => {
-    const byPosting = new Map<string, ApiPostingTally>();
-    for (const row of analytics.analytics?.perPosting ?? []) {
-      byPosting.set(row.postingId, row);
-    }
-    return byPosting;
-  }, [analytics.analytics]);
-
-  const roles = useMemo(
-    () =>
-      postings.postings.map((posting) =>
-        toRoleRow(posting, tallies.get(posting.id)),
-      ),
-    [postings.postings, tallies],
-  );
-
-  const numbers = analytics.analytics
-    ? toNumbers(analytics.analytics)
-    : NO_NUMBERS;
-
-  const reload = useCallback(() => {
-    void postings.reload();
-    analytics.reload();
-  }, [postings, analytics]);
-
-  const loading = postings.loading || analytics.loading;
-
-  return {
-    /* `editable` is the careers store's own answer to "did this come from the
-       API", and it is the honest flag to badge with — the session could say
-       connected while a request is still in flight. Held false while loading so
-       a screen never claims live data it does not have yet. */
-    live: postings.editable && !loading,
-    loading,
-    error: postings.error ?? analytics.error,
-    roles,
-    numbers,
-    bars: queueBars(numbers),
-    reload,
-  };
-}
-
 /* ----------------------------------------------------------- the screening */
 
 export type RoleQueue = {
+  /** The adverts themselves, to write, publish and close. */
+  store: ReturnType<typeof usePostings>;
   live: boolean;
   /** False in demo mode: screening somebody in needs the API. */
   editable: boolean;
@@ -213,7 +159,12 @@ export type RoleQueue = {
   screenIn: (
     applicationId: string,
     input?: ScreenInInput,
-  ) => Promise<{ note: string; candidateId: string }>;
+  ) => Promise<{
+    note: string;
+    candidateId: string;
+    pipelineId?: string;
+    stageId?: string | null;
+  }>;
   screenOut: (
     applicationId: string,
     reason?: string,
@@ -268,7 +219,15 @@ const decodePosition = (cursor: string | null): QueuePosition => {
  * counts and `waiting` is the analytics figure for those adverts — both are the
  * server's, and both stay right when only the first fifty rows are on screen.
  */
-export function useRoleQueue(requisitionId: string): RoleQueue {
+export function useRoleQueue(
+  requisitionId: string,
+  {
+    waitingOnly = false,
+  }: {
+    /** Only the people nobody has looked at, which is what a job's board shows. */
+    waitingOnly?: boolean;
+  } = {},
+): RoleQueue {
   const postings = usePostings();
   const analytics = useCareersAnalytics();
   const actions = useScreeningActions();
@@ -300,7 +259,7 @@ export function useRoleQueue(requisitionId: string): RoleQueue {
           applications.filter((application) =>
             advertIds.includes(application.postingId),
           ),
-          {},
+          waitingOnly ? { status: "RECEIVED" } : {},
         );
         return pageLocally(mine, cursor, APPLICATIONS_PAGE_SIZE);
       }
@@ -318,6 +277,7 @@ export function useRoleQueue(requisitionId: string): RoleQueue {
           {
             postingId: advertId,
             pageSize: APPLICATIONS_PAGE_SIZE - rows.length,
+            ...(waitingOnly ? { status: "RECEIVED" as const } : {}),
             ...(position.cursor ? { cursor: position.cursor } : {}),
           },
           signal,
@@ -339,7 +299,7 @@ export function useRoleQueue(requisitionId: string): RoleQueue {
         position = decodePosition(next);
       }
     },
-    [advertIds, online, total],
+    [advertIds, online, total, waitingOnly],
   );
 
   /* The adverts are re-read whenever somebody comes back to the window, and
@@ -350,7 +310,7 @@ export function useRoleQueue(requisitionId: string): RoleQueue {
   const advertsKnown = !postings.loading || postings.postings.length > 0;
 
   const list = usePagedList<ApiApplication>({
-    key: JSON.stringify([online, requisitionId, advertIds]),
+    key: JSON.stringify([online, requisitionId, advertIds, waitingOnly]),
     enabled: advertsKnown && postings.error === null,
     fetchPage,
     idOf: (application) => application.id,
@@ -413,6 +373,7 @@ export function useRoleQueue(requisitionId: string): RoleQueue {
     rows,
     total: advertsKnown ? total : null,
     waiting,
+    store: postings,
     hasMore: list.hasMore,
     loadingMore: list.loadingMore,
     moreError: list.moreError,

@@ -27,7 +27,7 @@ import { ReviewScreen } from "@/app/(app)/performance/reviews/[id]/review-screen
  * own period") are gone, and the words Self review and Manager review stand in
  * their place, on the Answers tab.
  *
- * HR's recommendation is text under the rating, with no card and no heading of its
+ * HR's recommendation is text under the score, with no card and no heading of its
  * own, because the person reads it with their rating. What the score is made of is
  * one list, and every sentence about it is one tooltip.
  */
@@ -192,16 +192,15 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-/** The Answers tab, where the two reviews sit side by side. */
-const openAnswers = async () =>
-  userEvent.click(screen.getByRole("tab", { name: "Answers" }));
+/** What the score is made of sits on its own tab, behind the answers. */
+const openScore = async () =>
+  userEvent.click(screen.getByRole("tab", { name: "Score" }));
 
 describe("the two reviews on the page", () => {
-  it("are one card on the Answers tab, with no heading, and the old two headings are gone", async () => {
+  it("are side by side as the page opens, with no heading of their own", () => {
     mount();
-    await openAnswers();
     expect(
-      screen.queryByRole("heading", { name: "Self review and manager review" }),
+      screen.queryByRole("heading", { name: /self-appraisal and manager/i }),
     ).toBeNull();
     expect(
       screen.queryByText("What was asked, and what was answered"),
@@ -215,23 +214,24 @@ describe("the two reviews on the page", () => {
     expect(screen.getByText("Steady.")).toBeInTheDocument();
   });
 
-  it("carries the manager's recommendations beside the person's closing words", async () => {
+  it("carries the manager's recommendations beside the person's closing words", () => {
     mount();
-    await openAnswers();
     const row = within(screen.getByText("Note").closest("li")!);
     expect(row.getByText("Recommend the team lead role.")).toBeInTheDocument();
     expect(row.getByText("Nothing added")).toBeInTheDocument();
   });
 
-  it("does not say the closing note on the Rating tab", () => {
+  it("says the closing note once, with the answers", () => {
     mount();
     expect(screen.queryByText("In summary")).toBeNull();
-    expect(screen.queryByText("Recommend the team lead role.")).toBeNull();
+    expect(screen.getAllByText("Recommend the team lead role.")).toHaveLength(
+      1,
+    );
   });
 });
 
 describe("HR's recommendation on the record", () => {
-  it("is text under the rating, with no card, no heading and no date of its own", () => {
+  it("is text under the score, with no card, no heading and no date of its own", () => {
     state.review = review({
       finalised: true,
       finalisedAt: "2026-10-20T09:00:00.000Z",
@@ -245,7 +245,7 @@ describe("HR's recommendation on the record", () => {
       screen.queryByRole("heading", { name: "HR's recommendation" }),
     ).toBeNull();
     expect(
-      screen.queryByText(/Added when the rating was made final/),
+      screen.queryByText(/Added when the (score|rating) was made final/),
     ).toBeNull();
   });
 
@@ -369,7 +369,7 @@ const withParts = (components: ReturnType<typeof part>[]) => {
 };
 
 describe("where HR's recommendation sits", () => {
-  it("is directly under the rating, ahead of the parts of the score", () => {
+  it("is directly under the score, ahead of the parts it is made of", async () => {
     state.review = review({
       finalised: true,
       finalisedAt: "2026-10-20T09:00:00.000Z",
@@ -382,6 +382,7 @@ describe("where HR's recommendation sits", () => {
     mount();
     const rating = screen.getByText("Meets Expectations · 3.4");
     const reco = screen.getByRole("region", { name: "HR's recommendation" });
+    await openScore();
     const parts = screen.getByText("Core competencies");
     const before = (a: HTMLElement, b: HTMLElement) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -393,6 +394,9 @@ describe("where HR's recommendation sits", () => {
 describe("what the score is made of, when parts were left out", () => {
   /** Everything the one tooltip says, opened. */
   const tooltip = async () => {
+    if (screen.queryByRole("tab", { name: "Score", selected: false })) {
+      await openScore();
+    }
     await userEvent.click(
       screen.getByRole("button", { name: "About this score" }),
     );
@@ -416,10 +420,11 @@ describe("what the score is made of, when parts were left out", () => {
       part("SELF_ASSESSMENT", "Self-assessment", 1000, 1053, 8438, 8),
     ]);
     mount();
-    /* On the page: four rows. The part that gave up its weight has none. */
-    const list = screen.getByText("Core competencies").closest("ul")!;
-    expect(within(list).getAllByRole("progressbar")).toHaveLength(5);
-    expect(within(list).queryByText("Delivery against objectives")).toBeNull();
+    await openScore();
+    /* On the page: a heading and four rows. The part that gave up its weight has none. */
+    const table = screen.getByRole("table");
+    expect(within(table).getAllByRole("row")).toHaveLength(5);
+    expect(within(table).queryByText("Delivery against objectives")).toBeNull();
     /* And none of the sentences. */
     expect(screen.queryByText(/left out, so the other parts/)).toBeNull();
     expect(screen.queryByText(/by the company\./)).toBeNull();
@@ -458,7 +463,7 @@ describe("what the score is made of, when parts were left out", () => {
     );
   });
 
-  it("says nothing about weights, and draws no tooltip, when every part counts for what was set", () => {
+  it("says nothing about weights, and draws no tooltip, when every part counts for what was set", async () => {
     withParts([
       part("CORE_COMPETENCY", "Core competencies", 5000, 5000, 7500, 2),
       part(
@@ -471,6 +476,7 @@ describe("what the score is made of, when parts were left out", () => {
       ),
     ]);
     mount();
+    await openScore();
     expect(screen.queryByText(/left out, so the other parts/)).toBeNull();
     expect(screen.queryByText(/by the company\./)).toBeNull();
     /* The period's weights were frozen and said nothing about the score. */
@@ -479,7 +485,7 @@ describe("what the score is made of, when parts were left out", () => {
     ).toBeNull();
   });
 
-  it("does not count a part weighted at nothing as one that gave up a weight", () => {
+  it("does not count a part weighted at nothing as one that gave up a weight", async () => {
     withParts([
       part("TASKS", "Weekly tasks", 0, 0, null, 0, {
         excludedBecause: "NOT_WEIGHTED",
@@ -488,6 +494,7 @@ describe("what the score is made of, when parts were left out", () => {
       part("CORE_COMPETENCY", "Core competencies", 10000, 10000, 7500, 2),
     ]);
     mount();
+    await openScore();
     expect(screen.queryByText(/left out, so the other parts/)).toBeNull();
     expect(
       screen.queryByRole("button", { name: "About this score" }),

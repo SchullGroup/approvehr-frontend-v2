@@ -51,12 +51,15 @@ beforeEach(() => {
   api.countAfterHours.mockReset().mockResolvedValue(row("p1"));
 });
 
+const ids = (canEditRecords: boolean) =>
+  attendanceViews({ canEditRecords, hasOwnRecord: false }).map((v) => v.id);
+
 describe("the after hours panel", () => {
   it("lists pending scans with who, when, where and the non-working day", async () => {
     render(<AfterHoursPanel />);
     expect((await screen.findAllByText("Ada Obi")).length).toBe(2);
     expect(screen.getAllByText("Front door").length).toBe(2);
-    expect(screen.getAllByText("weekend/holiday").length).toBe(2);
+    expect(screen.getAllByText("weekend or holiday").length).toBe(2);
     expect(api.afterHours).toHaveBeenCalledWith(
       expect.objectContaining({ status: "PENDING" }),
       expect.anything(),
@@ -109,14 +112,7 @@ describe("the after hours panel", () => {
     render(<AfterHoursPanel />);
     expect(screen.queryByText("Ada Obi")).toBeNull();
     expect(api.afterHours).not.toHaveBeenCalled();
-    expect(attendanceViews(false).map((v) => v.value)).toEqual([
-      "today",
-      "timesheet",
-    ]);
-    expect(attendanceViews(true).map((v) => v.value)).toEqual([
-      "today",
-      "timesheet",
-      "after-hours",
-    ]);
+    expect(ids(false)).toEqual(["today", "timesheet"]);
+    expect(ids(true)).toEqual(["today", "timesheet", "after-hours"]);
   });
 });

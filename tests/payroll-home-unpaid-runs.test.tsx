@@ -50,6 +50,9 @@ vi.mock("@/lib/store/payroll", async (original) => ({
 }));
 
 vi.mock("@/components/portal/shell", () => ({
+  LedgerPage: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
   PageHeader: ({ action }: { action?: React.ReactNode }) => <div>{action}</div>,
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
@@ -150,8 +153,6 @@ describe("payrolls that are not finished", () => {
     ].map((period) => run(period, "APPROVED"));
     render(<PayrollScreen />);
     expect(screen.getAllByRole("link", { name: "Pay" })).toHaveLength(3);
-    expect(
-      screen.getByText("2 more below are not marked as paid."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("2 more below")).toBeInTheDocument();
   });
 });

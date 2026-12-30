@@ -14,10 +14,10 @@ const read = (p: string) =>
   readFileSync(path.resolve(import.meta.dirname, "..", p), "utf8");
 
 describe("the record's actions", () => {
-  const record = read("src/app/(app)/people/[id]/record.tsx");
+  const record = read("src/app/(app)/people/[id]/record-page.tsx");
   it("offers the payslip link only where it resolves", () => {
     expect(record).toMatch(
-      /\{!connected && \(\s*<ButtonLink\s+href=\{`\/payroll\/payslips\/\$\{employee\.id\}`\}/,
+      /label: "Latest payslip",[\s\S]{0,120}available: !record\.connected,\s*href: `\/payroll\/payslips\/\$\{employee\.id\}`/,
     );
   });
   it("does not start an appraisal period", () => {

@@ -154,8 +154,8 @@ describe("a confirmed holiday due tomorrow", () => {
     });
     render(<HolidayBanner />);
     expect(
-      screen.getByRole("link", { name: "View the leave calendar" }),
-    ).toHaveAttribute("href", "/people/leave");
+      screen.getByRole("link", { name: "See all holidays" }),
+    ).toHaveAttribute("href", "/people/leave?tab=holidays");
   });
 });
 

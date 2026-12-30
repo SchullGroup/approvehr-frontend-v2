@@ -1,19 +1,12 @@
 import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   ART_NAMES,
   HeatMap,
-  PillTabs,
   Podium,
-  ProgressArc,
-  RankRow,
-  StatTile,
-  StreakCard,
+  StreakLead,
   WeekBars,
   WellnessArt,
-  YouRow,
   ordinal,
   rankWords,
   tiedRanks,
@@ -150,56 +143,28 @@ describe("the podium", () => {
       <Podium
         people={[person(1, "Platform", { mine: true })]}
         tied={new Set()}
-        mineLabel="Your team"
+        mineLabel="your team"
       />,
     );
-    expect(screen.getByText("Your team")).toBeInTheDocument();
-  });
-});
-
-describe("a ranked row and your place", () => {
-  it("is announced with its rank, name, total and whether it is yours", () => {
-    render(
-      <ul>
-        <RankRow person={person(9, "Tolu Balogun")} tied />
-        <RankRow
-          person={person(23, "Me Myself", { mine: true })}
-          tied={false}
-        />
-      </ul>,
-    );
+    expect(screen.getByText("1000 steps, your team")).toBeInTheDocument();
     expect(
-      screen.getByText("joint 9th: Tolu Balogun, 9000 steps."),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("23rd: Me Myself, 23000 steps, you."),
+      screen.getByText("1st: Platform, 1000 steps, your team."),
     ).toBeInTheDocument();
   });
 
   it("trims a name the API padded, so a one-word name has no trailing gap", () => {
-    render(
-      <ul>
-        <RankRow person={person(2, "Yusuf ")} tied={false} />
-      </ul>,
-    );
-    expect(screen.getByText("2nd: Yusuf, 2000 steps.")).toBeInTheDocument();
-  });
-
-  it("is a labelled group for the person whose place it is", () => {
-    render(<YouRow rank={23} tied={false} total="98,384 steps" />);
-    expect(
-      screen.getByRole("group", { name: "Your place: 23rd, 98,384 steps" }),
-    ).toBeInTheDocument();
+    render(<Podium people={[person(1, "Yusuf ")]} tied={new Set()} />);
+    expect(screen.getByText("1st: Yusuf, 1000 steps.")).toBeInTheDocument();
   });
 });
 
-describe("the streak card", () => {
+describe("the streak", () => {
   const dots = weekDots(new Set(["2026-11-03", "2026-11-04"]), "2026-11-06");
   const idle = { days: 0, includesToday: false, capped: false } as const;
 
   it("celebrates a run that is going, and says it is private", () => {
     render(
-      <StreakCard
+      <StreakLead
         streak={{ days: 9, includesToday: true, capped: false }}
         last={null}
         dots={dots}
@@ -212,7 +177,7 @@ describe("the streak card", () => {
 
   it("says a new run can start today, and what the last one was, when a run has ended", () => {
     render(
-      <StreakCard
+      <StreakLead
         streak={idle}
         last={{ days: 12 }}
         lastRunText="3 days ago"
@@ -221,7 +186,7 @@ describe("the streak card", () => {
     );
     expect(screen.getByText("A new run can start today")).toBeInTheDocument();
     expect(
-      screen.getByText("Your last run was 12 days, ending 3 days ago."),
+      screen.getByText(/^Your last run was 12 days, ending 3 days ago\./),
     ).toBeInTheDocument();
   });
 
@@ -233,7 +198,7 @@ describe("the streak card", () => {
     ];
     for (const state of states) {
       const { container, unmount } = render(
-        <StreakCard {...state} dots={dots} />,
+        <StreakLead {...state} dots={dots} />,
       );
       expect(container).not.toHaveTextContent(
         /\b(lose|lost|losing|break|broke|broken|miss|missed|fail|failed|don't|do not|reset|streak is|keep it alive|before midnight)\b/i,
@@ -243,7 +208,7 @@ describe("the streak card", () => {
   });
 
   it("lists the week day by day for a screen reader, and calls tomorrow not yet", () => {
-    render(<StreakCard streak={idle} last={null} dots={dots} />);
+    render(<StreakLead streak={idle} last={null} dots={dots} />);
     const week = screen.getByRole("list", { name: "This week" });
     expect(
       within(week).getByText(/Tuesday: you logged something/),
@@ -252,39 +217,6 @@ describe("the streak card", () => {
       within(week).getByText(/Friday \(today\): nothing logged/),
     ).toBeInTheDocument();
     expect(within(week).getByText(/Saturday: not yet/)).toBeInTheDocument();
-  });
-});
-
-describe("the arc", () => {
-  it("reads as one sentence, and puts the number in text", () => {
-    render(
-      <ProgressArc
-        title="Steps"
-        value={6200}
-        reference={14200}
-        valueText="6,200"
-        unit="steps today"
-        label="Steps today: 6,200 steps. Your best day in the last four weeks was 14,200 steps."
-      />,
-    );
-    expect(
-      screen.getByRole("img", { name: /Your best day in the last four weeks/ }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("6,200")).toBeInTheDocument();
-  });
-
-  it("is only a track, with no fill, when there is no mark to draw against", () => {
-    const { container } = render(
-      <ProgressArc
-        title="Water"
-        value={250}
-        reference={null}
-        valueText="250"
-        unit="ml today"
-        label="Water today: 250 ml."
-      />,
-    );
-    expect(container.querySelectorAll("svg path")).toHaveLength(1);
   });
 });
 
@@ -322,75 +254,6 @@ describe("the heat map", () => {
 const homeDays = (grid: ReturnType<typeof heatGrid>) =>
   grid.columns.flat().filter((cell) => !cell.upcoming).length;
 
-describe("pills and tiles", () => {
-  it("choose one of several, with a count", async () => {
-    const onChange = vi.fn();
-    function Harness() {
-      const [value, setValue] = useState("all");
-      return (
-        <PillTabs
-          label="Show"
-          value={value}
-          onChange={(next) => {
-            onChange(next);
-            setValue(next);
-          }}
-          options={[
-            { value: "all", label: "All", count: 3 },
-            { value: "joined", label: "Joined" },
-          ]}
-        />
-      );
-    }
-    render(<Harness />);
-    expect(screen.getByRole("radio", { name: /^All/ })).toBeChecked();
-    await userEvent.click(screen.getByRole("radio", { name: "Joined" }));
-    expect(onChange).toHaveBeenCalledWith("joined");
-    expect(screen.getByRole("radio", { name: "Joined" })).toBeChecked();
-  });
-
-  it("is one stop for Tab and moves with the arrow keys, like a native radio group", async () => {
-    function Harness() {
-      const [value, setValue] = useState("a");
-      return (
-        <PillTabs
-          label="Show"
-          value={value}
-          onChange={setValue}
-          options={[
-            { value: "a", label: "Alpha" },
-            { value: "b", label: "Beta" },
-            { value: "c", label: "Gamma" },
-          ]}
-        />
-      );
-    }
-    render(<Harness />);
-    await userEvent.tab();
-    expect(screen.getByRole("radio", { name: "Alpha" })).toHaveFocus();
-    await userEvent.keyboard("{ArrowRight}");
-    expect(screen.getByRole("radio", { name: "Beta" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "Beta" })).toHaveFocus();
-    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
-    expect(screen.getByRole("radio", { name: "Gamma" })).toBeChecked();
-    await userEvent.tab();
-    expect(screen.getByRole("radio", { name: "Gamma" })).not.toHaveFocus();
-  });
-
-  it("shows an absent figure as words, and can say its label first", () => {
-    render(
-      <StatTile
-        icon={<span />}
-        label="Water, last 7 days"
-        value="Nothing yet"
-        labelFirst
-      />,
-    );
-    expect(screen.getByText("Nothing yet")).toBeInTheDocument();
-    expect(screen.queryByText("0")).toBeNull();
-  });
-});
-
 describe("the week as bars", () => {
   const points = [
     { label: "Mon", value: 8000 },
@@ -408,17 +271,16 @@ describe("the week as bars", () => {
     expect(screen.queryByText("0")).toBeNull();
   });
 
-  it("marks today in green and the other days in periwinkle", () => {
+  it("marks today, and draws the other days in a lighter step of the same colour", () => {
     const { container } = render(
       <WeekBars points={points} todayIndex={2} caption="Steps per day." />,
     );
     const fills = Array.from(
       container.querySelectorAll<HTMLElement>("span.rounded-full[style]"),
     ).map((bar) => bar.style.backgroundColor);
-    expect(fills).toEqual([
-      "var(--color-well-peri-text)",
-      "var(--color-well-green-text)",
-    ]);
+    expect(fills).toHaveLength(2);
+    expect(fills[0]).toMatch(/^color-mix\(/);
+    expect(fills[1]).toBe("var(--color-accent-text)");
   });
 
   it("keeps the table of figures for a screen reader", () => {

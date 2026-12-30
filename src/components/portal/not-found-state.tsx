@@ -41,7 +41,7 @@ export function NotFoundState({
       {...(className ? { className } : {})}
       icon={<Compass aria-hidden="true" />}
       title={`We could not find ${subject}`}
-      description="The link may be out of date, or it may have moved. Nothing has been changed."
+      description="The link may be out of date."
       action={
         <div className="flex flex-wrap items-center justify-center gap-3">
           <ButtonLink href="/dashboard" variant="accent">

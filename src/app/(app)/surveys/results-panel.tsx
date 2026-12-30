@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Badge,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
-  Modal,
-} from "@/components/ui";
+import { BarChart, Modal, SkeletonText } from "@/components/ui";
 import { LoadFailure } from "@/components/portal/load-failure";
 import type { ApiSurvey } from "@/lib/api/surveys";
 import { useSurveyResults } from "@/lib/store/surveys";
@@ -45,102 +38,89 @@ export function ResultsPanel({
       title={survey.title}
       description={
         survey.anonymous
-          ? "Anonymous, nobody's name is stored against these answers."
-          : "Answers on this survey carry a name."
+          ? "Anonymous: nobody's name is stored with an answer."
+          : "Answers have names on them."
       }
     >
       {error ? (
         <LoadFailure subject="the results" error={error} onRetry={reload} />
       ) : loading || !results ? (
-        <p className="text-body-sm text-muted">Loading…</p>
+        <SkeletonText lines={6} />
       ) : results.suppressed ? (
-        <Callout tone="info" title="Not enough answers yet">
+        <div>
+          <p className="font-medium text-ink">Not enough answers yet</p>
           {/* The API's own sentence, verbatim. It carries the count and the
               shortfall; re-deriving either here is how two screens come to
               disagree about the same number. */}
-          {results.reason}
-        </Callout>
+          <p className="mt-1 text-body-sm text-body">{results.reason}</p>
+        </div>
       ) : (
-        <div className="flex flex-col gap-4">
-          <p className="text-body-sm text-muted">
-            {results.responded}{" "}
-            {results.responded === 1 ? "person has" : "people have"} answered.
+        <div className="flex flex-col gap-10">
+          <p className="tabular text-body-sm text-muted">
+            {results.responded} {results.responded === 1 ? "person" : "people"}{" "}
+            answered
           </p>
 
           {results.questions.map((question) => (
-            <Card key={question.id}>
-              <CardHeader
-                title={question.prompt}
-                level={4}
-                /* Per question, not per response. An optional question can be
-                   skipped, and an average presented over the whole population
-                   when half of them said nothing is the absent-is-not-zero rule
-                   wearing a chart. */
-                description={
-                  question.answered === 0
-                    ? "Nobody answered this one."
-                    : `${question.answered} ${question.answered === 1 ? "answer" : "answers"}.`
-                }
-              />
-              <CardBody className="flex flex-col gap-2">
-                {question.kind === "SCALE" && (
-                  <p className="text-body">
-                    {/* Null, never 0. A 0 on a 1-to-5 scale is not a rating
-                        anybody gave — it is the absence of one. */}
-                    {question.average === null ? (
-                      <span className="text-h3 text-faint">—</span>
-                    ) : (
-                      <>
-                        <span className="text-h3 tabular-nums">
-                          {question.average}
-                        </span>
-                        <span className="text-muted">
-                          {" "}
-                          out of {question.scaleMax ?? 5}
-                        </span>
-                      </>
-                    )}
-                  </p>
+            <section key={question.id} className="flex flex-col gap-3">
+              {/* The count is per question, not per response: an optional one
+                  can be skipped, and an average over people who said nothing
+                  is the absent-is-not-zero rule wearing a chart. */}
+              <h4 className="flex flex-wrap items-baseline justify-between gap-x-4 text-body-sm font-semibold text-ink">
+                {question.prompt}
+                {question.answered < results.responded && (
+                  <span className="font-normal text-muted">
+                    {question.answered === 0
+                      ? "Nobody answered"
+                      : `${String(question.answered)} answered`}
+                  </span>
                 )}
+              </h4>
 
-                {question.tally && (
-                  <div className="flex flex-col gap-1">
-                    {Object.entries(question.tally).map(([option, count]) => (
-                      <div
-                        key={option}
-                        className="flex items-center justify-between gap-3"
-                      >
-                        <span className="text-body-sm">{option}</span>
-                        <Badge tone="neutral">{count}</Badge>
-                      </div>
-                    ))}
-                  </div>
-                )}
+              {/* Left out, never 0. A 0 on a 1-to-5 scale is not a rating
+                  anybody gave. */}
+              {question.kind === "SCALE" && question.average !== null && (
+                <p className="text-ink">
+                  <span className="tabular text-h3">{question.average}</span>
+                  <span className="text-body-sm text-muted">
+                    {" "}
+                    out of {question.scaleMax ?? 5}
+                  </span>
+                </p>
+              )}
 
-                {question.text && question.text.length > 0 && (
-                  <div className="flex flex-col gap-2">
-                    {/* Said once, above the answers it applies to. On an
-                        anonymous survey this is the one thing that can still
-                        identify somebody, and the reader is the person who
-                        would act on it. */}
-                    {results.anonymous && (
-                      <p className="text-meta text-muted">
-                        Written answers can identify the person who wrote them.
-                        Treat them as you would a private conversation.
-                      </p>
-                    )}
+              {question.tally && (
+                <BarChart
+                  caption={question.prompt}
+                  points={Object.entries(question.tally).map(
+                    ([label, value]) => ({ label, value }),
+                  )}
+                />
+              )}
+
+              {question.text && question.text.length > 0 && (
+                <div>
+                  {/* Said once, above the answers it applies to: on an
+                      anonymous survey this is the one thing that can still
+                      identify somebody. */}
+                  {results.anonymous && (
+                    <p className="pb-2 text-body-sm text-muted">
+                      What people write can give them away. Keep it private.
+                    </p>
+                  )}
+                  <ul className="divide-y divide-line border-y border-line">
                     {question.text.map((line, index) => (
-                      <p
+                      <li
                         key={`${question.id}-${index}`}
-                        className="rounded-lg border border-line p-3 text-body-sm"
+                        className="py-3 text-body-sm whitespace-pre-wrap text-body"
                       >
                         {line}
-                      </p>
+                      </li>
                     ))}
-                  </div>
-                )}
-              </CardBody>
-            </Card>
+                  </ul>
+                </div>
+              )}
+            </section>
           ))}
         </div>
       )}

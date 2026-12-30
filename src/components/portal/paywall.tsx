@@ -1,7 +1,7 @@
 "use client";
 
 import { CreditCard } from "lucide-react";
-import { Card, ButtonLink, EmptyState } from "@/components/ui";
+import { ButtonLink, EmptyState } from "@/components/ui";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDate } from "@/lib/time";
 import type { ApiBilling } from "@/lib/api/endpoints";
@@ -58,7 +58,7 @@ export function Paywall({
   const timeZone = useOrgTimezone();
   return (
     <>
-      <div className="grid-fade border-b border-line">
+      <div>
         <div className="px-5 pt-6 sm:px-7">
           <div className="flex flex-wrap items-start justify-between gap-4 pb-5">
             <div className="min-w-0">
@@ -70,23 +70,21 @@ export function Paywall({
         </div>
       </div>
       <div className="px-5 py-6 sm:px-7">
-        <Card>
-          <EmptyState
-            plain
-            icon={<CreditCard aria-hidden="true" />}
-            title={headingFor(billing, timeZone)}
-            description={
-              canPay ? undefined : "Ask your administrator to subscribe."
-            }
-            action={
-              canPay ? (
-                <ButtonLink href="/billing/pay" variant="accent">
-                  Subscribe / Pay
-                </ButtonLink>
-              ) : undefined
-            }
-          />
-        </Card>
+        <EmptyState
+          plain
+          icon={<CreditCard aria-hidden="true" />}
+          title={headingFor(billing, timeZone)}
+          description={
+            canPay ? undefined : "Ask your administrator to subscribe."
+          }
+          action={
+            canPay ? (
+              <ButtonLink href="/billing/pay" variant="accent">
+                Choose a plan
+              </ButtonLink>
+            ) : undefined
+          }
+        />
       </div>
     </>
   );

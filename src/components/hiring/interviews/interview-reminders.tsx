@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Switch } from "@/components/ui";
+import { StatusLine, Switch } from "@/components/ui";
 import type { InterviewStatus } from "@/lib/api/recruitment";
 import type { InterviewView } from "@/lib/hiring/interviews/model";
 import {
@@ -16,6 +16,7 @@ import {
   type ReminderGroup,
 } from "@/lib/hiring/interviews/reminders";
 import { formatWeekdayTime, zoneLabel } from "@/lib/time";
+import { NOTICE_TONE } from "./interview-emails";
 
 /**
  * The reminders on one interview: what is planned, what went, and why there may be none.
@@ -47,19 +48,17 @@ function Rows({
   zone,
   now,
   interviewStatus,
-  muted = false,
 }: {
   groups: ReminderGroup[];
   zone: string;
   /** The time now, in milliseconds. */
   now: number;
   interviewStatus: InterviewStatus;
-  muted?: boolean;
 }) {
   const when = (iso: string) =>
     `${formatWeekdayTime(iso, zone)} · ${zoneLabel(zone)}`;
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="divide-y divide-line">
       {groups.map((group) => {
         /* A closed interview's waiting reminder will be skipped when it falls
            due, so it says so rather than "Planned". */
@@ -69,17 +68,12 @@ function Rows({
           : reminderStatus(group.status);
         const reason = reasonOf(group.reason);
         return (
-          <li
-            key={group.key}
-            className={`flex flex-col gap-0.5 rounded-md bg-sunken px-3 py-2 ${muted ? "opacity-80" : ""}`}
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-body-sm font-medium text-ink">
-                {group.label}
-              </span>
-              <Badge tone={status.tone} size="sm">
+          <li key={group.key} className="py-2.5 text-body-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <span className="text-ink">{group.label}</span>
+              <StatusLine tone={NOTICE_TONE[status.tone]}>
                 {status.label}
-              </Badge>
+              </StatusLine>
             </div>
             <p className="text-meta text-muted">{recipientsWords(group)}</p>
             <p className="tabular text-meta text-muted">
@@ -87,7 +81,7 @@ function Rows({
                 ? `Was planned for ${when(group.dueAt)}`
                 : whenWords(group, when, now)}
             </p>
-            {reason && <p className="text-body-sm text-body">{reason}</p>}
+            {reason && <p className="text-meta text-muted">{reason}</p>}
           </li>
         );
       })}
@@ -129,19 +123,20 @@ export function InterviewReminders({
     interview.candidateReminders !== undefined;
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <p className="text-meta font-semibold text-muted">Reminders</p>
+    <div className="flex flex-col gap-1">
+      <p className="text-meta font-medium text-muted">Reminders</p>
 
-      {line && <p className="text-meta text-muted">{line}</p>}
+      {line && <p className="text-body-sm text-muted">{line}</p>}
 
       {canSwitch && (
         <Switch
-          label="Don't remind the candidate about this interview"
-          description="The panel's reminders are not changed."
-          checked={!candidateOn}
+          className="py-1.5"
+          label="Remind the candidate"
+          description="The interviewers' reminders are not changed."
+          checked={candidateOn}
           disabled={busy}
           onChange={(event) =>
-            onCandidateReminders(interview, !event.target.checked)
+            onCandidateReminders(interview, event.target.checked)
           }
         />
       )}
@@ -162,7 +157,7 @@ export function InterviewReminders({
       )}
 
       {earlier.length > 0 && (
-        <div className="flex flex-col gap-1.5">
+        <div className="mt-2 flex flex-col">
           <p className="text-meta text-muted">
             Planned for an earlier version of this interview
           </p>
@@ -171,7 +166,6 @@ export function InterviewReminders({
             zone={zone}
             now={clock}
             interviewStatus={interview.status}
-            muted
           />
         </div>
       )}

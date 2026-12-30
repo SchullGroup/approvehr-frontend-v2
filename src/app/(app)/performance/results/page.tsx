@@ -5,7 +5,7 @@ import { ResultsHome } from "./results-screen";
 export const metadata: Metadata = {
   title: "Results",
   description:
-    "How the company came out in an appraisal period: the average score, the average of each part and the average of each department.",
+    "How an appraisal period came out for the company, each department and each person, and every answer as a spreadsheet.",
 };
 
 export default function PerformanceResultsPage() {

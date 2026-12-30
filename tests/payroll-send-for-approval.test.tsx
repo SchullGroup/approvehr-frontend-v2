@@ -34,8 +34,7 @@ function draw(over: Partial<Parameters<typeof NextAction>[0]> = {}) {
     <NextAction
       stage="send"
       approval={tunde}
-      netKobo={1_500_000_00}
-      blockers={0}
+      people={0}
       canPrepare
       canSend
       busy={null}
@@ -66,10 +65,10 @@ describe("the one button on an open payroll", () => {
     expect(sendLabel(undefined)).toBe("Send for approval");
   });
 
-  it("is Approve, with the amount, for somebody who can", async () => {
+  it("is Approve for somebody who can", async () => {
     const { onApprove } = draw({ stage: "approve", canPrepare: false });
     await userEvent.click(
-      screen.getByRole("button", { name: "Approve ₦1,500,000.00" }),
+      screen.getByRole("button", { name: "Approve payroll" }),
     );
     expect(onApprove).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: /Send/ })).toBeNull();
@@ -81,8 +80,10 @@ describe("the one button on an open payroll", () => {
   });
 
   it("takes the preparer to what stops it, and nobody else", () => {
-    draw({ stage: "fix", blockers: 2 });
-    expect(screen.getByRole("button", { name: "Fix 2 things" })).toBeEnabled();
+    draw({ stage: "fix", people: 2 });
+    expect(
+      screen.getByRole("button", { name: "Sort out 2 people" }),
+    ).toBeEnabled();
   });
 
   it("points at roles when nobody can approve payroll", () => {

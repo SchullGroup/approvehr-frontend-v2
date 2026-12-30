@@ -54,16 +54,6 @@ export function lockedReason(ratingCount: number): string {
   return `Fixed: ${ratingsWords(ratingCount)} ${verb} recorded on this subsection, in any period, and how it is answered applies to every period.`;
 }
 
-/**
- * The same fact for the small lock after a subsection's name in a list: short,
- * because it is a hover and a screen reader's word for the lock, and the whole
- * reason is on the tab it points at.
- */
-export function lockedMark(ratingCount: number): string {
-  const verb = ratingCount === 1 ? "is" : "are";
-  return `Fixed: ${ratingsWords(ratingCount)} ${verb} recorded, in any period.`;
-}
-
 /** The button beside the locked control. */
 export const NEW_VERSION_BUTTON = "Start a new version";
 

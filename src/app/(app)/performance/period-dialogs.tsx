@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import {
   Button,
-  Callout,
   Checkbox,
   Field,
   IconButton,
@@ -576,9 +575,9 @@ export function QuestionsDialog({
         {/* Belongs to the whole form, so it sits above it rather than
             accusing the first field. */}
         {formError && (
-          <Callout tone="danger" title="That did not go through">
+          <p role="alert" className="text-body-sm text-ink">
             {formError}
-          </Callout>
+          </p>
         )}
 
         <Field
@@ -826,6 +825,7 @@ export function QuestionsDialog({
     <Modal
       open={open}
       onClose={requestClose}
+      unsaved={false}
       title="Questions"
       size="lg"
       footer={
@@ -841,7 +841,7 @@ export function QuestionsDialog({
               Keep editing
             </Button>
             <Button
-              variant="secondary"
+              variant="outline"
               disabled={saving}
               onClick={discardAndClose}
             >
@@ -872,7 +872,7 @@ export function QuestionsDialog({
               <p className="text-body-sm text-danger-text">{orderError}</p>
             )}
             {notice && (
-              <p role="alert" className="text-body-sm text-danger-text">
+              <p role="alert" className="text-body-sm text-ink">
                 {notice}
               </p>
             )}
@@ -978,7 +978,7 @@ function QuestionRow({
         />
       </div>
       {error && (
-        <p role="alert" className="text-body-sm text-danger-text">
+        <p role="alert" className="text-body-sm text-ink">
           {error}
         </p>
       )}

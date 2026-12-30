@@ -6,9 +6,9 @@ import { FileText, Search, ShieldCheck, User } from "lucide-react";
 import { NAV, type NavGroup } from "./nav";
 import { searchPages } from "./page-search";
 import { cn } from "@/lib/cn";
-import { fullName } from "@/lib/types";
 import { Input, Modal, Spinner } from "@/components/ui";
 import { useDebounced } from "@/lib/use-debounced";
+import { useOpensRecord } from "@/lib/opens-record";
 import { usePermissions } from "@/lib/permissions";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { useRoles } from "@/lib/store/permissions";
@@ -81,6 +81,10 @@ export function CommandPalette({
   );
   const roles = useRoles();
   const { permissions } = usePermissions();
+  const opens = useOpensRecord();
+  const hasDirectory = nav.some((group) =>
+    group.items.some((item) => item.href === "/people"),
+  );
 
   const pageResults: Result[] = useMemo(
     () =>
@@ -96,11 +100,15 @@ export function CommandPalette({
 
   const peopleResults: Result[] = !debounced
     ? []
-    : directory.employees.map((person) => ({
+    : directory.people.map((person) => ({
         key: `person-${person.id}`,
-        href: `/people/${person.id}`,
+        /* Their record for whoever may open one, and where they sit in the company
+           for everybody else, who used to be told nobody by that name existed. */
+        href: opens(person.id)
+          ? `/people/${person.id}`
+          : `/people/org-chart?q=${encodeURIComponent(person.fullName)}`,
         icon: <User aria-hidden="true" className="size-4" />,
-        label: fullName(person),
+        label: person.fullName,
         sublabel: person.jobTitle || "No job title on file",
       }));
 
@@ -145,9 +153,9 @@ export function CommandPalette({
 
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (results.length === 0) {
-      /* Nothing to land on by name — send them to the directory's own search
-         instead of doing nothing, so Enter is never a dead key. */
-      if (event.key === "Enter" && debounced) {
+      /* Nothing to land on by name: the directory's own search, for whoever has a
+         directory. Anybody else was sent to a page that refuses them. */
+      if (event.key === "Enter" && debounced && hasDirectory) {
         go(`/people?q=${encodeURIComponent(debounced)}`);
       }
       return;
