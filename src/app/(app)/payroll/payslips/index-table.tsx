@@ -128,6 +128,7 @@ function PayslipIndex() {
 
   const list = useListQuery<Filters>({
     filters: { delivery: "" },
+    sort: "name",
     pageSize: 25,
   });
 

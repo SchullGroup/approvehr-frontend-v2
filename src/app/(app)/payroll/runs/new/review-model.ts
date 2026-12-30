@@ -234,6 +234,10 @@ const SORT_VALUE: Record<
   net: (slip) => slip.netKobo,
 };
 
+const byName = (a: Payslip, b: Payslip): number =>
+  a.name.localeCompare(b.name, "en") ||
+  a.employeeNo.localeCompare(b.employeeNo, "en");
+
 /**
  * Who the toolbar shows.
  *
@@ -242,8 +246,8 @@ const SORT_VALUE: Record<
  * calling the result the order of the list is the defect `SortableTH` warns
  * about, and does not apply here because nothing was paged away.
  *
- * Ties break on staff number, so two people with one net pay do not swap places
- * between renders.
+ * By name until a column is chosen. Ties break the same way, then on staff
+ * number, so two people with one net pay do not swap places between renders.
  */
 export function visiblePayslips(
   payslips: readonly Payslip[],
@@ -273,16 +277,14 @@ export function visiblePayslips(
   });
 
   const sort = view.sort;
-  if (!sort) return kept;
+  if (!sort) return kept.sort(byName);
   const direction = sort.order === "asc" ? 1 : -1;
   return [...kept].sort((a, b) => {
     const compared =
       sort.column === "name"
         ? a.name.localeCompare(b.name, "en")
         : SORT_VALUE[sort.column](a) - SORT_VALUE[sort.column](b);
-    return compared !== 0
-      ? compared * direction
-      : a.employeeNo.localeCompare(b.employeeNo, "en");
+    return compared !== 0 ? compared * direction : byName(a, b);
   });
 }
 
