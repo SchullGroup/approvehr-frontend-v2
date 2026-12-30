@@ -38,6 +38,7 @@ import { PageMenu } from "../attendance/page-menu";
 import { useOpened } from "../attendance/use-opened";
 import { DeclineOvertimeModal } from "./decline-overtime";
 import { MyOvertime } from "./my-overtime";
+import { OnPayroll } from "./on-payroll";
 import { OvertimeList } from "./overtime-list";
 import { OvertimeSheet } from "./overtime-sheet";
 
@@ -201,7 +202,8 @@ function AllOvertime({
   const done = useOpened<Sum>();
 
   const overtime = useOvertime({ period, status });
-  const { policy, rows } = overtime;
+  const { policy, rows, onPayroll } = overtime;
+  const empty = rows.length === 0 && onPayroll.length === 0;
   const answered = useHasAnswered(overtime.loading);
   const month = monthLabel(period);
   /** "December": for a button, where the year is already on the page. */
@@ -304,7 +306,7 @@ function AllOvertime({
     </Button>
   ) : null;
 
-  if (off && answered && rows.length === 0 && status === "ALL") {
+  if (off && answered && empty && status === "ALL") {
     return (
       <LedgerPage>
         <PageHeader title="Overtime" />
@@ -395,17 +397,17 @@ function AllOvertime({
             subject={`the overtime for ${month}`}
             onRetry={overtime.reload}
             skeleton="table"
-            hasData={rows.length > 0}
+            hasData={!empty}
             className="flex flex-col gap-10"
           >
-            {rows.length === 0 ? (
+            {empty ? (
               <Nothing
                 status={status}
                 month={month}
                 policy={policy}
                 canWorkOut={canWorkOut}
               />
-            ) : (
+            ) : rows.length > 0 ? (
               <>
                 <Lead rows={rows} status={status} month={month} />
                 <OvertimeList
@@ -420,7 +422,7 @@ function AllOvertime({
                   onDecline={declining.show}
                 />
               </>
-            )}
+            ) : null}
             {/* A month past what is ever read in one go. Saying so beats a total
                 that quietly disagrees with the rows under it. */}
             {overtime.total > rows.length && (
@@ -428,6 +430,7 @@ function AllOvertime({
                 {`The first ${String(rows.length)} of ${String(overtime.total)} are shown and counted.`}
               </p>
             )}
+            <OnPayroll rows={onPayroll} month={month} />
           </LoadState>
         )}
       </PageBody>
