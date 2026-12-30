@@ -76,14 +76,14 @@ describe("incomplete records, guided", () => {
     expect(asked).toMatchObject({ payrollBlocked: true });
   });
 
-  it("opens monthly pay on the tab that holds it", () => {
+  it("opens pay on the tab that holds it", () => {
     employees = [
       person("p4", "Wu", {
         payrollGaps: [{ field: "grossMonthly", weight: "stops_pay" }],
       }),
     ];
     render(<IncompleteRecordsScreen />);
-    expect(screen.getByRole("link", { name: "Monthly pay" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Pay" })).toHaveAttribute(
       "href",
       "/people/p4?tab=employment&field=grossMonthly",
     );

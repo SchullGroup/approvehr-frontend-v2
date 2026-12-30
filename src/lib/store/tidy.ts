@@ -7,6 +7,7 @@ import {
   type TidyAccepted,
 } from "@/lib/api/tidy";
 import { tidyFindings, type TidyPatch } from "@/lib/tidy-rules";
+import { todayDate } from "@/lib/today";
 import type { Employee } from "@/lib/types";
 import { useFetched } from "@/lib/use-fetched";
 import { useEmployeeStore } from "./employees";
@@ -43,7 +44,7 @@ export function useTidyRecords() {
   const [gone, setGone] = useState<readonly string[]>([]);
 
   const demo = useMemo(
-    () => (isConnected ? null : tidyFindings(directory.map(row), new Date())),
+    () => (isConnected ? null : tidyFindings(directory.map(row), todayDate())),
     [isConnected, directory],
   );
 
