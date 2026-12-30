@@ -74,7 +74,7 @@ const STATUS_OPTIONS = [
   ["INACTIVE", "Inactive"],
 ] as const;
 
-type View = "active" | "incomplete" | "archived";
+type View = "active" | "incomplete" | "not-staff" | "archived";
 
 type Filters = {
   departmentId: string;
@@ -158,6 +158,7 @@ export function Directory({
         ? { archivedOnly: true, includeArchived: true }
         : {}),
       ...(view === "incomplete" ? { payrollBlocked: true } : {}),
+      ...(view === "not-staff" ? { notStaff: true } : {}),
     }),
     [view],
   );
@@ -431,6 +432,17 @@ export function Directory({
                   value: "incomplete",
                   label: label("Incomplete", summary.blockedEverywhere),
                 },
+                /* Only where there is one: most companies never mark anybody.
+                   Kept while it is the view on screen, so putting the last one
+                   back does not take the tab away under the reader. */
+                ...(summary.notStaff || view === "not-staff"
+                  ? [
+                      {
+                        value: "not-staff" as const,
+                        label: label("Not staff", summary.notStaff),
+                      },
+                    ]
+                  : []),
                 {
                   value: "archived",
                   label: label("Archived", summary.archived),
@@ -510,11 +522,13 @@ export function Directory({
               title={
                 view === "archived"
                   ? "Nobody archived"
-                  : applied.length > 0
-                    ? "No matches"
-                    : "Nothing here"
+                  : view === "not-staff" && applied.length === 0
+                    ? "Everybody is staff"
+                    : applied.length > 0
+                      ? "No matches"
+                      : "Nothing here"
               }
-              {...(view === "archived"
+              {...(view === "archived" || view === "not-staff"
                 ? {}
                 : {
                     description:
@@ -523,7 +537,7 @@ export function Directory({
                         : "Add somebody to get started.",
                   })}
               action={
-                view !== "archived" ? (
+                view !== "archived" && view !== "not-staff" ? (
                   <ButtonLink href="/people/new" variant="accent" size="sm">
                     <Plus aria-hidden="true" className="size-4" />
                     Add employee

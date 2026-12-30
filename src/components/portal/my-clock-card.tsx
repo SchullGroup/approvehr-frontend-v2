@@ -220,6 +220,9 @@ export function MyClockCard({
   const goOut = () => void run(() => clockOut());
   const undo = () => void run(() => undoClockOut());
 
+  /* Not a member of staff: nobody is waiting for them to clock in. */
+  if (roster.callerNotStaff) return null;
+
   /**
    * An account with no employee record cannot clock in, and saying so here is
    * two clicks earlier than the API does.

@@ -123,6 +123,13 @@ export type Employee = {
   notOnPayrollReason?: string | null;
 
   /**
+   * Not a member of staff: a sign-in that needed a record, such as the company's admin login. Every
+   * list and count of staff leaves them out, and they can still sign in. Set by hand on the record.
+   * Optional because an API that predates it does not send it, and absent reads as staff.
+   */
+  notStaff?: boolean;
+
+  /**
    * Contractual monthly gross in naira, or **null** where nobody has set one.
    *
    * Nullable because the API's column is: somebody can be on the staff list
@@ -263,6 +270,7 @@ type GapSource = Partial<
     | "grossMonthly"
     | "pensionExempt"
     | "notOnPayroll"
+    | "notStaff"
     | "hasBankAccount"
     | "hasPensionPin"
     | "hasTin"
@@ -284,7 +292,7 @@ export function payrollGapsFor(
   asks: PayrollAsks = ASK_ALL,
 ): PayrollGap[] {
   /* Payroll never reads somebody who is not paid through it. */
-  if (e.notOnPayroll) return [];
+  if (e.notOnPayroll || e.notStaff) return [];
   const gaps: RecordGap[] = [];
   if (e.payrollGaps) {
     gaps.push(...e.payrollGaps);

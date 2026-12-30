@@ -214,3 +214,44 @@ describe("the card", () => {
     ).toBeVisible();
   });
 });
+
+describe("the member of staff switch, beside it", () => {
+  it("takes somebody out of the staff list, and puts them back", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(
+      <PayrollStatusCard employee={person()} onSave={onSave} />,
+    );
+    await userEvent.click(
+      screen.getByRole("switch", { name: /Member of staff/ }),
+    );
+    expect(onSave).toHaveBeenLastCalledWith({ notStaff: true });
+
+    rerender(
+      <PayrollStatusCard
+        employee={person({ notStaff: true })}
+        onSave={onSave}
+      />,
+    );
+    /* Payroll never reads them, so it has nothing to ask. */
+    expect(screen.queryByText("On every payroll")).toBeNull();
+    await userEvent.click(
+      screen.getByRole("switch", { name: /Member of staff/ }),
+    );
+    expect(onSave).toHaveBeenLastCalledWith({ notStaff: false });
+  });
+
+  it("is not offered to somebody who cannot edit records", () => {
+    state.can = false;
+    render(
+      <PayrollStatusCard
+        employee={person({ notOnPayroll: true })}
+        onSave={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it("leaves nothing missing on their record", () => {
+    expect(payrollGapsFor(person({ notStaff: true }))).toEqual([]);
+  });
+});

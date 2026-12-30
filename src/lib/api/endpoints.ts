@@ -386,6 +386,8 @@ export type ApiEmployee = {
    */
   notOnPayroll?: boolean;
   notOnPayrollReason?: string | null;
+  /** Not a member of staff. See `Employee.notStaff`. */
+  notStaff?: boolean;
   /** Null where nobody has agreed a figure. Never rendered as ₦0.00. */
   grossMonthlyKobo: number | null;
   /**
@@ -492,6 +494,8 @@ export type EmployeeListParams = {
   includeArchived?: boolean;
   /** Narrows it to *only* the archived ones. A different question. */
   archivedOnly?: boolean;
+  /** Only the records marked as not a member of staff, which every other list leaves out. */
+  notStaff?: boolean;
   /**
    * Completeness. Three states, not two.
    *
@@ -543,6 +547,8 @@ export type EmployeeSummary = {
    */
   onPayroll?: number;
   notOnPayroll?: number;
+  /** Records marked as not a member of staff, in no other figure here. */
+  notStaff?: number;
   archived: number;
   payrollBlocked: number;
   payrollBlockedInFilter: number;
@@ -574,6 +580,7 @@ export function employeeQuery(params: EmployeeListParams) {
     ...params,
     includeArchived: params.includeArchived ? "true" : undefined,
     archivedOnly: params.archivedOnly ? "true" : undefined,
+    notStaff: params.notStaff ? "true" : undefined,
     payrollBlocked:
       params.payrollBlocked === undefined
         ? undefined
@@ -1474,6 +1481,7 @@ export function toEmployee(api: ApiEmployee): Employee {
     ...(api.notOnPayrollReason === undefined
       ? {}
       : { notOnPayrollReason: api.notOnPayrollReason }),
+    ...(api.notStaff === undefined ? {} : { notStaff: api.notStaff }),
     grossMonthly:
       api.grossMonthlyKobo === null ? null : toNaira(api.grossMonthlyKobo),
     ...(api.hasBankAccount !== undefined

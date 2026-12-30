@@ -182,9 +182,7 @@ export function useEmployeeDirectory(params: EmployeeListParams = {}) {
        moment a database arrives. */
     const parsed = JSON.parse(key) as EmployeeListParams;
     const rows = filterLocally(
-      parsed.archivedOnly || parsed.includeArchived
-        ? local.all
-        : local.directory,
+      localRows(parsed, local),
       parsed,
       new Set(local.archived),
     );
@@ -348,6 +346,20 @@ export function useEmployeeSearch({
   };
 }
 
+/** The demo records a query starts from, before any filter: the API's rule in `whereFor`. */
+function localRows(
+  params: EmployeeListParams,
+  local: { all: Employee[]; directory: Employee[]; archived: string[] },
+): Employee[] {
+  if (params.notStaff)
+    return local.all.filter(
+      (e) => e.notStaff && !local.archived.includes(e.id),
+    );
+  if (params.archivedOnly) return local.all;
+  if (params.includeArchived) return local.all.filter((e) => !e.notStaff);
+  return local.directory;
+}
+
 /**
  * The demo's copy of the API's `where`.
  *
@@ -473,6 +485,8 @@ export type DirectorySummary = {
    */
   onPayroll: number | undefined;
   notOnPayroll: number | undefined;
+  /** Records marked as not a member of staff. In no other figure here. */
+  notStaff: number | undefined;
   departments: number | undefined;
   /** Integer kobo. Summed by the database, or over the demo's own array. */
   grossMonthlyKobo: number | undefined;
@@ -555,18 +569,13 @@ export function useDirectorySummary(
     if (isConnected) return null;
     const parsed = JSON.parse(key) as EmployeeListParams;
     const archivedIds = new Set(local.archived);
-    const rows = filterLocally(
-      parsed.archivedOnly || parsed.includeArchived
-        ? local.all
-        : local.directory,
-      parsed,
-      archivedIds,
-    );
+    const rows = filterLocally(localRows(parsed, local), parsed, archivedIds);
     const unpaid = rows.filter((e) => e.notOnPayroll === true).length;
     return {
       total: rows.length,
       onPayroll: rows.length - unpaid,
       notOnPayroll: unpaid,
+      notStaff: localRows({ notStaff: true }, local).length,
       departments: new Set(
         rows.map((e) => e.department).filter((name) => Boolean(name)),
       ).size,
@@ -608,6 +617,7 @@ export function useDirectorySummary(
     total: row?.total,
     onPayroll: row?.onPayroll,
     notOnPayroll: row?.notOnPayroll,
+    notStaff: row?.notStaff,
     departments: row?.departments,
     grossMonthlyKobo: row?.grossMonthlyKobo,
     incomplete: row?.payrollBlockedInFilter,
