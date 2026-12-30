@@ -38,6 +38,7 @@ import { ApiError } from "@/lib/api/client";
 import { naira, type ApiLoan, type LoanStatus } from "@/lib/api/loans";
 import { sourceNote } from "@/lib/demo";
 import {
+  borrowedOf,
   groupLoansByPerson,
   loanFigures,
   matchesLoanSearch,
@@ -820,7 +821,7 @@ function FinishedTable({
                 {...(own || !loan.reason ? {} : { subtitle: loan.reason })}
               />
               <TD align="right">
-                <Money amount={naira(loan.principalKobo)} decimals />
+                <Money amount={naira(borrowedOf(loan))} decimals />
               </TD>
               <TD>
                 {outcome && (

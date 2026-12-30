@@ -167,6 +167,21 @@ describe("reading the figures behind a label", () => {
     expect(bonusOn(ADA)).toBeNull();
   });
 
+  it("adds every bonus line together, with their reasons", () => {
+    const two = slip({
+      id: "08",
+      name: "Hauwa S",
+      lines: [
+        line("EARNING", "Bonus — 13th month", 500_000_00),
+        line("EARNING", "Bonus — Offshore", 336_000_00),
+      ],
+    });
+    expect(bonusOn(two)).toEqual({
+      amountKobo: 836_000_00,
+      reason: "13th month, Offshore",
+    });
+  });
+
   it("reads the hours back out of the label, and fails to null rather than to a guess", () => {
     expect(manualOvertimeHours(CHIDI)).toBe(6);
     const garbled = slip({

@@ -23,6 +23,7 @@ import { ApiError } from "@/lib/api/client";
 import { TwoFactorStep } from "./two-factor-step";
 import {
   type TwoFactorChallengeState,
+  retrySession,
   signInOptions,
   useApiReachable,
   useSession,
@@ -47,7 +48,7 @@ import { fullName } from "@/lib/types";
  * The one thing this screen must never do is look connected when it is not.
  */
 export function AuthGate({ children }: { children: React.ReactNode }) {
-  const { isLoading, isSignedIn } = useSession();
+  const { isLoading, isSignedIn, isUnreachable } = useSession();
 
   /* Nothing at all while the session is being restored. Rendering the sign-in
      screen here would flash it at an already-signed-in user on every load,
@@ -58,6 +59,18 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         <Spinner />
         <span className="sr-only">Loading your session</span>
       </div>
+    );
+  }
+
+  /* Not the sign-in page: they are signed in, and the app looks again by itself. */
+  if (isUnreachable) {
+    return (
+      <AuthShell>
+        <Unreachable
+          text="ApproveHR is not answering right now. You are still signed in, and it will open by itself."
+          onRetry={retrySession}
+        />
+      </AuthShell>
     );
   }
 
@@ -362,7 +375,13 @@ function ConnectionBadge({ reachable }: { reachable: boolean | null }) {
  * action that can change the answer. `useApiReachable` checks once per mount,
  * so reloading is the retry.
  */
-function Unreachable() {
+function Unreachable({
+  text = "We cannot reach ApproveHR. Check your connection and try again.",
+  onRetry = () => window.location.reload(),
+}: {
+  text?: string;
+  onRetry?: () => void;
+}) {
   return (
     <>
       {/* The same blue mark as the offline page and the in-app No connection card. */}
@@ -372,12 +391,12 @@ function Unreachable() {
           <ConnectionGlyph size={56} />
         </span>
       </span>
-      <p className="mt-4">
-        We cannot reach ApproveHR. Check your connection and try again.
+      <p role="status" className="mt-4">
+        {text}
       </p>
 
       <div className="mt-7">
-        <Button variant="accent" onClick={() => window.location.reload()}>
+        <Button variant="accent" onClick={onRetry}>
           Try again
         </Button>
       </div>

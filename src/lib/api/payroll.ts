@@ -302,6 +302,8 @@ export type PayslipLoan = {
   loanId: string;
   /** The accumulated loan: what was originally lent. Never reduced. */
   accumulatedKobo: number;
+  /** New money lent this month on top of a loan still being repaid. Set only in that month. */
+  addedKobo?: number;
   /** Owed at the start of this pay period, before this month's deduction. */
   balanceBeforeKobo: number;
   /** This month's instalment. */

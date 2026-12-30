@@ -3,7 +3,7 @@
 import { Money, ProgressMeter, formatMoney } from "@/components/ui";
 import type { LedgerFact } from "@/components/ui/ledger";
 import { naira, type ApiLoan, type ApiLoanProgress } from "@/lib/api/loans";
-import { loanFinish } from "@/lib/loans/group";
+import { borrowedOf, loanFinish } from "@/lib/loans/group";
 import { monthSpan, spanOf } from "@/lib/loans/loan-rail";
 import { monthLabel, type Schedule } from "@/lib/loans/schedule";
 
@@ -51,7 +51,7 @@ export function loanFacts({
   const span = spanOf(priced);
 
   return [
-    running ? { label: "Borrowed", value: amount(loan.principalKobo) } : null,
+    running ? { label: "Borrowed", value: amount(borrowedOf(loan)) } : null,
     priced
       ? { label: "Comes off pay", value: amount(priced.instalmentKobo) }
       : running
@@ -90,8 +90,11 @@ export function PaidSoFar({
   /** From the single-loan read. Without it the bar is worked out from the totals. */
   progress?: ApiLoanProgress;
 }) {
-  const totalKobo = progress?.scheduledKobo ?? loan.totalRepayableKobo;
-  const paidKobo = progress?.paidKobo ?? totalKobo - loan.outstandingKobo;
+  const earlierKobo = loan.earlierRepaidKobo ?? 0;
+  const scheduledKobo = progress?.scheduledKobo ?? loan.totalRepayableKobo;
+  const totalKobo = scheduledKobo + earlierKobo;
+  const paidKobo =
+    (progress?.paidKobo ?? scheduledKobo - loan.outstandingKobo) + earlierKobo;
   const waivedKobo = progress?.waivedKobo ?? 0;
   if (!isRunning(loan) || totalKobo <= 0) return null;
   return (
