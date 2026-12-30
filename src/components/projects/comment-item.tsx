@@ -42,15 +42,18 @@ export function CommentItem({
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
+  /* Under a mouse these wait until the comment is pointed at; with a finger or a
+     keyboard they are simply there. */
   const quiet =
-    "text-meta text-muted underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
+    "rounded-sm text-meta text-muted underline-offset-4 transition-opacity hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text " +
+    "pointer-fine:opacity-0 pointer-fine:group-hover/comment:opacity-100 pointer-fine:group-focus-within/comment:opacity-100";
 
   return (
-    <li className="flex gap-3">
+    <li className="group/comment flex gap-2.5">
       <PersonAvatar
         people={people}
         id={comment.authorId}
-        size="sm"
+        size="xs"
         decorative
       />
       <div className="min-w-0 flex-1">
@@ -104,7 +107,7 @@ export function CommentItem({
               <button
                 type="button"
                 onClick={() => setConfirming(true)}
-                className={`${quiet} hover:text-danger-text`}
+                className={quiet}
               >
                 Delete
               </button>
@@ -132,10 +135,7 @@ export function CommentItem({
           <p className="mt-0.5 whitespace-pre-wrap break-words text-body-sm text-ink">
             {bodySegments(comment.body).map((segment, i) =>
               segment.kind === "mention" ? (
-                <span
-                  key={i}
-                  className="rounded-sm bg-accent-soft px-1 font-medium text-accent-text"
-                >
+                <span key={i} className="font-medium text-accent-text">
                   @{people.nameOf(segment.employeeId)}
                 </span>
               ) : (

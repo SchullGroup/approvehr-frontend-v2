@@ -110,7 +110,9 @@ describe("who may open it", () => {
     held = new Set();
     mineState = { ...mineState, data: page([summary()]) };
     mount();
-    expect(screen.getByText("Letters addressed to you")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Letter Q-2026-014/ }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByText("You cannot open the queries register"),
     ).not.toBeInTheDocument();
@@ -245,7 +247,7 @@ describe("the rows", () => {
     }
   });
 
-  it("says an outcome in words and none when there is none", () => {
+  it("says an outcome in words, under its own query and no other", () => {
     registerState = {
       data: page([
         summary({ outcome: "NO_FURTHER_ACTION", status: "CLOSED" }),
@@ -256,8 +258,8 @@ describe("the rows", () => {
       unavailable: false,
     };
     mount();
-    expect(screen.getByText("No further action")).toBeInTheDocument();
-    expect(screen.getByText("None")).toBeInTheDocument();
+    const outcome = screen.getByText("No further action");
+    expect(outcome.closest("tr")).toHaveTextContent("Q-2026-014");
   });
 
   it("is empty in words, and says which filter it is empty under", async () => {
@@ -320,7 +322,7 @@ describe("the filter", () => {
     expect(screen.queryByText("Drafted by managers")).not.toBeInTheDocument();
   });
 
-  it("narrows to one person when the record linked here", () => {
+  it("narrows to one person when the record linked here", async () => {
     mount({ subjectId: "6a3e2a30-1111-4222-8333-444455556666" });
     expect(registerHook).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -329,9 +331,13 @@ describe("the filter", () => {
       }),
       true,
     );
-    expect(
-      screen.getByRole("link", { name: "Show all queries" }),
-    ).toBeInTheDocument();
+    /* Said as a filter that can be taken off, which goes back to everybody's. */
+    await userEvent
+      .setup()
+      .click(
+        screen.getByRole("button", { name: /^Person.*Remove this filter/ }),
+      );
+    expect(replaceRoute).toHaveBeenCalledWith("/people/queries");
   });
 });
 

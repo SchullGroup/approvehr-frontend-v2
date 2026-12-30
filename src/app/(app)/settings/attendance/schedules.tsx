@@ -1,24 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
 import {
   Button,
-  Card,
-  CardBody,
-  CardHeader,
   ConfirmDialog,
   Field,
   FieldRow,
   FieldSet,
-  IconButton,
   Input,
+  LEDGER_TABLE,
   LoadState,
   Modal,
   Switch,
-  useToast,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
+  TableWrap,
+  rowClick,
 } from "@/components/ui";
-import { ApiError } from "@/lib/api/client";
+import { InfoTooltip } from "@/components/ui/field";
+import { useOpened } from "@/components/payroll/use-opened";
+import { Refusal, reasonOf } from "@/components/settings/setting-rows";
 import type { ApiWorkSchedule, WorkScheduleBody } from "@/lib/api/attendance";
 import { useDepartments } from "@/lib/store/departments";
 import { useWorkSchedules } from "@/lib/store/work-schedules";
@@ -30,6 +35,7 @@ import {
   WEEKDAYS,
   windowProblem,
 } from "@/lib/work-schedules";
+import { RowMenu } from "../../people/attendance/page-menu";
 import {
   DepartmentChecklist,
   PeopleChecklist,
@@ -39,18 +45,13 @@ import {
 /**
  * Schedules: a named week, and who works it.
  *
- * ## What this screen does not decide
+ * Whose hours apply on a given day is the server's to decide, in one order: a
+ * person's own schedule, then their department's, then the company's hours, with
+ * a special day above all of them. Nothing here works that out, and the one line
+ * that says it is behind the info icon.
  *
- * Whose hours apply on a given day is the server's, in one order: a person's own
- * schedule, then their department's, then the company's hours, with a special day
- * above all of them. Nothing here works that out, and the one line that says it
- * is behind the info icon rather than on the page.
- *
- * ## One editor per opening
- *
- * The editor stays mounted so the dialog can animate out, so its form is made
- * again, with a new key, every time it is opened. A form that copied its props
- * into state once would open every schedule as whichever one was edited first.
+ * The editor takes a new `key` each time it opens, or it would show every
+ * schedule as whichever one was edited first.
  */
 
 /** The company's own day, which a newly switched-on day starts from. */
@@ -83,169 +84,157 @@ function initialDays(
 
 const NO_PEOPLE: ApiWorkSchedule["people"] = [];
 
-export function SchedulesPanel({ hours }: { hours: CompanyHours }) {
+export function SchedulesPanel({
+  hours,
+  adding,
+}: {
+  hours: CompanyHours;
+  /** Opened by the button in the page's header. */
+  adding: { open: boolean; key: string; close: () => void };
+}) {
   const state = useWorkSchedules();
-  const toast = useToast();
-
-  const [session, setSession] = useState<{
-    id: number;
-    schedule: ApiWorkSchedule | null;
-  } | null>(null);
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [deleting, setDeleting] = useState<ApiWorkSchedule | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
+  const editing = useOpened<ApiWorkSchedule>();
+  const deleting = useOpened<ApiWorkSchedule>();
   const [busy, setBusy] = useState(false);
-
-  const openEditor = (schedule: ApiWorkSchedule | null) => {
-    setSession((previous) => ({ id: (previous?.id ?? 0) + 1, schedule }));
-    setEditorOpen(true);
-  };
-
-  const refused = (caught: unknown) =>
-    toast.push({
-      tone: "danger",
-      title: "That did not save",
-      detail:
-        caught instanceof ApiError
-          ? caught.message
-          : "Something went wrong. Try again.",
-    });
-
-  const save = async (body: WorkScheduleBody): Promise<boolean> => {
-    try {
-      if (session?.schedule) await state.update(session.schedule.id, body);
-      else await state.create(body);
-      toast.push({ tone: "success", title: "Saved" });
-      setEditorOpen(false);
-      return true;
-    } catch (caught) {
-      refused(caught);
-      return false;
-    }
-  };
+  const [refused, setRefused] = useState<string | null>(null);
 
   const confirmDelete = async () => {
-    if (!deleting) return;
+    if (!deleting.about) return;
     setBusy(true);
+    setRefused(null);
     try {
-      await state.remove(deleting.id);
-      toast.push({ tone: "success", title: "Deleted" });
-      setDeleteOpen(false);
+      await state.remove(deleting.about.id);
+      deleting.close();
     } catch (caught) {
-      toast.push({
-        tone: "danger",
-        title: "That did not delete",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-      });
+      setRefused(reasonOf(caught, "That did not delete. Try again."));
     } finally {
       setBusy(false);
     }
   };
 
-  const add = (
-    <Button variant="secondary" size="sm" onClick={() => openEditor(null)}>
-      <Plus aria-hidden="true" className="size-4" />
-      Add schedule
-    </Button>
-  );
-
   return (
     <>
-      <Card>
-        <CardHeader
-          title="Schedules"
-          info={PRECEDENCE}
-          action={
-            state.editable && state.schedules.length > 0 ? add : undefined
-          }
-        />
-        <LoadState
-          loading={state.loading}
-          error={state.error}
-          subject="the schedules"
-          onRetry={state.reload}
-          hasData={state.schedules.length > 0}
-          skeleton="list"
-        >
-          {state.schedules.length === 0 ? (
-            <CardBody>
-              {state.editable ? (
-                <button
-                  type="button"
-                  onClick={() => openEditor(null)}
-                  className="text-body-sm font-medium text-accent-text underline-offset-4 hover:underline"
-                >
-                  Add schedule
-                </button>
-              ) : (
-                <p className="text-body-sm text-muted">No schedules</p>
+      <LoadState
+        loading={state.loading}
+        error={state.error}
+        subject="the schedules"
+        onRetry={state.reload}
+        hasData={state.schedules.length > 0}
+        skeleton="table"
+      >
+        {state.schedules.length === 0 ? (
+          <p className="text-body-sm text-muted">
+            No schedules. Everybody works the company hours.
+          </p>
+        ) : (
+          <TableWrap caption="Schedules" className={LEDGER_TABLE}>
+            <THead>
+              <TH>Schedule</TH>
+              <TH className="max-md:hidden">Hours</TH>
+              <TH className="max-sm:hidden">
+                <span className="inline-flex items-center gap-1.5">
+                  Who works it
+                  <InfoTooltip text={PRECEDENCE} label="Whose hours apply" />
+                </span>
+              </TH>
+              {state.editable && (
+                <TH>
+                  <span className="sr-only">More</span>
+                </TH>
               )}
-            </CardBody>
-          ) : (
-            <ul className="divide-y divide-line">
+            </THead>
+            <TBody>
               {state.schedules.map((schedule) => (
-                <li
+                <TR
                   key={schedule.id}
-                  className="flex items-start gap-3 px-5 py-3.5"
+                  {...(state.editable
+                    ? {
+                        interactive: true,
+                        onClick: rowClick(() => editing.show(schedule)),
+                      }
+                    : {})}
                 >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-body-sm font-medium text-ink">
-                      {schedule.name}
-                    </p>
-                    <p className="tabular mt-0.5 text-meta text-muted">
-                      {summariseDays(schedule.days)}
-                    </p>
-                    <p className="text-meta text-muted">
-                      {scheduleAudience(schedule)}
-                    </p>
-                  </div>
+                  <TDPrimary
+                    title={
+                      state.editable ? (
+                        <button
+                          type="button"
+                          aria-label={`Edit ${schedule.name}`}
+                          onClick={() => editing.show(schedule)}
+                        >
+                          {schedule.name}
+                        </button>
+                      ) : (
+                        schedule.name
+                      )
+                    }
+                    subtitle={
+                      <span className="tabular md:hidden">
+                        {summariseDays(schedule.days)}
+                      </span>
+                    }
+                  />
+                  <TD className="tabular max-md:hidden">
+                    {summariseDays(schedule.days)}
+                  </TD>
+                  <TD className="max-sm:hidden">
+                    {scheduleAudience(schedule)}
+                  </TD>
                   {state.editable && (
-                    <div className="flex shrink-0 items-center gap-0.5">
-                      <IconButton
-                        label={`Edit ${schedule.name}`}
-                        size="sm"
-                        onClick={() => openEditor(schedule)}
-                      >
-                        <Pencil aria-hidden="true" className="size-4" />
-                      </IconButton>
-                      <IconButton
-                        label={`Delete ${schedule.name}`}
-                        size="sm"
-                        onClick={() => {
-                          setDeleting(schedule);
-                          setDeleteOpen(true);
-                        }}
-                      >
-                        <Trash2 aria-hidden="true" className="size-4" />
-                      </IconButton>
-                    </div>
+                    <TD align="right" className="w-12">
+                      <RowMenu
+                        label={`More for ${schedule.name}`}
+                        items={[
+                          {
+                            label: "Delete",
+                            tone: "danger",
+                            onSelect: () => {
+                              setRefused(null);
+                              deleting.show(schedule);
+                            },
+                          },
+                        ]}
+                      />
+                    </TD>
                   )}
-                </li>
+                </TR>
               ))}
-            </ul>
-          )}
-        </LoadState>
-      </Card>
+            </TBody>
+          </TableWrap>
+        )}
+      </LoadState>
 
-      {session && (
+      <ScheduleEditor
+        key={adding.key}
+        open={adding.open}
+        schedule={null}
+        hours={hours}
+        onClose={adding.close}
+        onSave={async (body) => {
+          await state.create(body);
+          adding.close();
+        }}
+      />
+      {editing.about && (
         <ScheduleEditor
-          key={session.id}
-          open={editorOpen}
-          schedule={session.schedule}
+          key={editing.key}
+          open={editing.open}
+          schedule={editing.about}
           hours={hours}
-          onClose={() => setEditorOpen(false)}
-          onSave={save}
+          onClose={editing.close}
+          onSave={async (body) => {
+            if (editing.about) await state.update(editing.about.id, body);
+            editing.close();
+          }}
         />
       )}
 
       <ConfirmDialog
-        open={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
+        open={deleting.open}
+        onClose={deleting.close}
         loading={busy}
-        title={`Delete ${deleting?.name ?? "this schedule"}?`}
+        notice={refused}
+        title={`Delete ${deleting.about?.name ?? "this schedule"}?`}
         confirmLabel="Delete"
         body="Everybody on it goes back to the company hours."
         onConfirm={() => void confirmDelete()}
@@ -268,8 +257,8 @@ export function ScheduleEditor({
   schedule: ApiWorkSchedule | null;
   hours: CompanyHours;
   onClose: () => void;
-  /** Resolves false when the API refused, so the dialog stays open. */
-  onSave: (body: WorkScheduleBody) => Promise<boolean>;
+  /** Rejects with the reason it was refused, and the dialog stays open. */
+  onSave: (body: WorkScheduleBody) => Promise<void>;
 }) {
   const [name, setName] = useState(schedule?.name ?? "");
   const [days, setDays] = useState(() => initialDays(schedule, hours));
@@ -281,6 +270,7 @@ export function ScheduleEditor({
   );
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const departments = useDepartments().flat;
   const { people, loading } = usePeopleOptions(schedule?.people ?? NO_PEOPLE);
@@ -305,6 +295,7 @@ export function ScheduleEditor({
     setAttempted(true);
     if (!valid) return;
     setBusy(true);
+    setRefused(null);
     try {
       await onSave({
         name: name.trim(),
@@ -316,7 +307,8 @@ export function ScheduleEditor({
         departmentIds,
         employeeIds,
       });
-    } finally {
+    } catch (caught) {
+      setRefused(reasonOf(caught));
       setBusy(false);
     }
   };
@@ -326,10 +318,10 @@ export function ScheduleEditor({
       open={open}
       onClose={onClose}
       size="lg"
-      title={schedule ? "Edit schedule" : "Add schedule"}
+      title={schedule ? schedule.name : "Add schedule"}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button variant="accent" loading={busy} onClick={() => void save()}>
@@ -341,7 +333,6 @@ export function ScheduleEditor({
       <div className="flex flex-col gap-6">
         <Field
           label="Name"
-          required
           error={attempted && nameMissing ? "Give it a name" : undefined}
         >
           <Input
@@ -401,7 +392,9 @@ export function ScheduleEditor({
                         />
                       </FieldRow>
                       {problem ? (
-                        <p className="text-meta text-warning-text">{problem}</p>
+                        <p className="text-body-sm text-danger-text">
+                          {problem}
+                        </p>
                       ) : endsNextMorning(day.start, day.end) ? (
                         <p className="text-meta text-muted">
                           Ends the next morning
@@ -414,7 +407,7 @@ export function ScheduleEditor({
             })}
           </ul>
           {attempted && noDays && (
-            <p className="text-meta text-warning-text">
+            <p className="text-body-sm text-danger-text">
               Switch on at least one day
             </p>
           )}
@@ -447,6 +440,7 @@ export function ScheduleEditor({
             )}
           </div>
         )}
+        <Refusal>{refused}</Refusal>
       </div>
     </Modal>
   );

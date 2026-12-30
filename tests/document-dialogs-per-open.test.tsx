@@ -630,13 +630,13 @@ describe("Stop asking", () => {
       screen.getByLabelText(/Why it is no longer needed/),
       "Left the company",
     );
-    await user.click(screen.getByRole("button", { name: "Drop it" }));
+    await user.click(screen.getByRole("button", { name: "Stop asking" }));
     expect(onWaive).toHaveBeenCalledWith("Left the company");
     await gone();
 
     await user.click(screen.getByRole("button", { name: "Drop the degree" }));
     expect(screen.getByLabelText(/Why it is no longer needed/)).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Drop it" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Stop asking" })).toBeDisabled();
     expect(onWaive).toHaveBeenCalledTimes(1);
   });
 
@@ -695,7 +695,7 @@ describe("Stop asking", () => {
       />,
     );
     expect(screen.getByLabelText(/Why it is no longer needed/)).toHaveValue("");
-    expect(screen.getByRole("button", { name: "Drop it" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Stop asking" })).toBeDisabled();
   });
 });
 
@@ -752,7 +752,10 @@ describe("Remind", () => {
     expect(onRemind).toHaveBeenCalledTimes(2);
     expect(onRemind).toHaveBeenLastCalledWith("req-1");
 
+    /* "Not notified" has two causes (no sign-in, or the company switched the
+       notice off), and the API does not say which: so neither is claimed. */
     release({ notifiedEmployee: false });
     expect(await screen.findByText(/Nothing reached Ada/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/sign-in/)).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ import {
   type ApprovalModule,
   type ApprovalRow,
 } from "@/lib/api/approvals";
+import { periodLabel } from "@/lib/api/payroll";
 import type { DecisionRecord } from "@/lib/store/approvals";
 import { clashesWith } from "./leave";
 
@@ -194,6 +195,15 @@ export type QueueItem = {
   leaveRequestId?: string;
   /** On a leave row the server described (U22): what the decider needs. */
   leave?: QueueLeave;
+  /**
+   * The payroll or the loan behind an API row. Those two are decided through
+   * their own module, so the inbox has to be able to open the record itself.
+   */
+  subjectId?: string;
+  /** A change to somebody's record: its full values are a read of their own. */
+  changesRecord?: true;
+  /** What the server says about taking a decision back. Absent on an older one. */
+  undoable?: boolean;
 };
 
 export type QueueLeave = {
@@ -316,8 +326,8 @@ export function toQueueItem(item: ApprovalItem): QueueItem {
  * `offer` stays on `HREF[offer]`, the `/hiring/offers` hub, deliberately —
  * `subjectId` there is the *offer's* id, and the candidate page it would need
  * to deep-link into resolves an application or candidate id, neither of which
- * an offer id is. Same shape as `payroll_run`/`loan`/`expense`: a hub rather
- * than a row this file cannot cheaply resolve.
+ * an offer id is. Same shape as `payroll_run`/`loan`: a hub rather than a row
+ * this file cannot cheaply resolve.
  */
 export function queueItemFromApproval(
   row: ApprovalRow,
@@ -336,7 +346,10 @@ export function queueItemFromApproval(
           : row.subjectType === "employment_changes"
             ? /* Opens that change's decide dialog (U17). */
               `/people/changes?change=${row.subjectId}`
-            : HREF[row.kind];
+            : row.subjectType === "reimbursements"
+              ? /* That claim, not whichever has waited longest. */
+                `/payroll/expenses?claim=${row.subjectId}`
+              : HREF[row.kind];
 
   return {
     id: row.id,
@@ -352,8 +365,12 @@ export function queueItemFromApproval(
     ...(label ? { deadline: label } : {}),
     ...(isPastDeadline(row.deadlineAt) ? { pastDeadline: true } : {}),
     ref: { store: "approval", id: row.id },
+    ...(row.undoable === undefined ? {} : { undoable: row.undoable }),
     ...(row.subjectType === "leave_requests"
       ? { leaveRequestId: row.subjectId }
+      : {}),
+    ...(row.subjectType === "employee_change_requests"
+      ? { changesRecord: true as const }
       : {}),
     ...(row.leave
       ? {
@@ -364,10 +381,18 @@ export function queueItemFromApproval(
           },
         }
       : {}),
+    ...(row.kind === "payroll_run" || row.kind === "loan"
+      ? { subjectId: row.subjectId }
+      : {}),
   };
 }
 
-/** The API writes "Kind — Person"; the inbox reads "Kind for Person". */
-function plainTitle(title: string): string {
-  return title.replace(/ — /g, " for ");
+/**
+ * The API writes "Kind — Person" and "2026-10 payroll"; the inbox reads
+ * "Kind for Person" and "October 2026 payroll".
+ */
+export function plainTitle(title: string): string {
+  return title
+    .replace(/ — /g, " for ")
+    .replace(/^(\d{4}-\d{2})(?= payroll\b)/, (period) => periodLabel(period));
 }

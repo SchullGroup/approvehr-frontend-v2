@@ -1,6 +1,5 @@
 "use client";
 
-import { QuerySection } from "@/components/queries/section";
 import {
   QUERY_CHANGES_NOTHING,
   SERVED_HOW_LABEL,
@@ -12,7 +11,7 @@ import { formatDateTime } from "@/lib/time";
 import { QueryFiles } from "./query-files";
 
 /**
- * The letter as it was issued, read only.
+ * The letter as it was issued, read only, laid out as a letter.
  *
  * Typed text is shown as typed (line breaks kept) and **never turned into links**. A letter about
  * somebody's conduct is not a place for a clickable address somebody pasted in, and what was
@@ -36,110 +35,102 @@ export function LetterView({
     served.how === "IN_PRODUCT" && !served.nobodyToldInProduct
       ? null
       : "Nobody was told in ApproveHR.";
+  const from = [
+    detail.issuedBy ? `Issued by ${detail.issuedBy}` : null,
+    detail.issuedAt ? formatDateTime(detail.issuedAt, timeZone) : null,
+  ].filter(Boolean);
 
   return (
-    <QuerySection
-      title="The letter"
-      {...(detail.reference
-        ? {
-            description: `${detail.reference}${detail.issuedBy ? `, issued by ${detail.issuedBy}` : ""}${detail.issuedAt ? ` on ${formatDateTime(detail.issuedAt, timeZone)}` : ""}.`,
-          }
-        : {})}
+    <section
+      aria-labelledby="letter-subject"
+      className="flex max-w-prose flex-col gap-6"
     >
-      <div className="flex flex-col gap-5">
-        <Block label="Subject">
-          <p className="text-h4 text-ink">{detail.subjectLine}</p>
-        </Block>
-
-        {detail.whatHappened && (
-          <Block label="What happened">
-            <Typed>{detail.whatHappened}</Typed>
-            {detail.incidentOn && (
-              <p className="mt-1 text-meta text-muted">
-                {detail.incidentUntil
-                  ? `From ${dayLabel(detail.incidentOn)} to ${dayLabel(detail.incidentUntil)}`
-                  : `On ${dayLabel(detail.incidentOn)}`}
-              </p>
-            )}
-          </Block>
+      <div>
+        <h2 id="letter-subject" className="text-h4 text-ink">
+          {detail.subjectLine}
+        </h2>
+        {from.length > 0 && (
+          <p className="mt-1 text-body-sm text-muted">{from.join(" · ")}</p>
         )}
-
-        {detail.rulesRelied && (
-          <Block label="Rules or policies relied on">
-            <Typed>{detail.rulesRelied}</Typed>
-          </Block>
-        )}
-
-        {detail.question && (
-          <Block label="The question">
-            <Typed>{detail.question}</Typed>
-          </Block>
-        )}
-
-        <dl className="grid gap-x-8 gap-y-3 border-t border-line pt-4 sm:grid-cols-2">
-          {detail.replyBy && (
-            <Fact label="Reply by">
-              {formatDateTime(detail.replyBy, timeZone)}
-            </Fact>
-          )}
-          {served.how && (
-            <Fact label="Delivered">
-              {SERVED_HOW_LABEL[served.how]}
-              {served.how === "IN_PERSON" && served.at && (
-                <span className="block text-meta text-muted">
-                  Handed over {formatDateTime(served.at, timeZone)}
-                  {served.handedByName ? ` by ${served.handedByName}` : ""}
-                  {served.witnessName
-                    ? `, witnessed by ${served.witnessName}`
-                    : ""}
-                </span>
-              )}
-              {served.refusedToReceive && (
-                <span className="block text-meta text-muted">
-                  Recorded: they refused to receive it when it was handed over.
-                </span>
-              )}
-              {served.note && (
-                <span className="block text-meta text-muted">
-                  {served.note}
-                </span>
-              )}
-              {told && (
-                <span className="block text-meta text-muted">{told}</span>
-              )}
-            </Fact>
-          )}
-        </dl>
-
-        {detail.extensions.length > 0 && (
-          <div className="flex flex-col gap-1 text-body-sm text-body">
-            {detail.extensions.map((extension) => (
-              <p key={extension.createdAt + extension.newReplyBy}>
-                The reply-by time was moved from{" "}
-                {formatDateTime(extension.previousReplyBy, timeZone)} to{" "}
-                {formatDateTime(extension.newReplyBy, timeZone)}
-                {extension.reason ? `: ${extension.reason}` : "."}
-              </p>
-            ))}
-          </div>
-        )}
-
-        {letterFiles.length > 0 && (
-          <Block label="Attached to the letter">
-            <QueryFiles
-              queryId={detail.id}
-              role="LETTER"
-              files={letterFiles}
-              canAdd={false}
-              canRemove={false}
-              onChanged={refresh}
-            />
-          </Block>
-        )}
-
-        <p className="text-meta text-muted">{QUERY_CHANGES_NOTHING}</p>
       </div>
-    </QuerySection>
+
+      {detail.whatHappened && (
+        <Block label="What happened">
+          <Typed>{detail.whatHappened}</Typed>
+          {detail.incidentOn && (
+            <p className="mt-1 text-body-sm text-muted">
+              {detail.incidentUntil
+                ? `From ${dayLabel(detail.incidentOn)} to ${dayLabel(detail.incidentUntil)}`
+                : `On ${dayLabel(detail.incidentOn)}`}
+            </p>
+          )}
+        </Block>
+      )}
+
+      {detail.rulesRelied && (
+        <Block label="Rules or policies relied on">
+          <Typed>{detail.rulesRelied}</Typed>
+        </Block>
+      )}
+
+      {detail.question && (
+        <Block label="The question">
+          <Typed>{detail.question}</Typed>
+        </Block>
+      )}
+
+      {detail.replyBy && (
+        <Block label="Reply by">
+          <p className="text-body-md font-semibold text-ink">
+            {formatDateTime(detail.replyBy, timeZone)}
+          </p>
+          {detail.extensions.map((extension) => (
+            <p
+              key={extension.createdAt + extension.newReplyBy}
+              className="text-body-sm text-muted"
+            >
+              The reply-by time was moved from{" "}
+              {formatDateTime(extension.previousReplyBy, timeZone)} to{" "}
+              {formatDateTime(extension.newReplyBy, timeZone)}
+              {extension.reason ? `: ${extension.reason}` : "."}
+            </p>
+          ))}
+        </Block>
+      )}
+
+      {letterFiles.length > 0 && (
+        <Block label="Attached to the letter">
+          <QueryFiles
+            queryId={detail.id}
+            role="LETTER"
+            files={letterFiles}
+            canAdd={false}
+            canRemove={false}
+            onChanged={refresh}
+          />
+        </Block>
+      )}
+
+      {served.how && (
+        <div className="flex flex-col gap-0.5 text-body-sm text-muted">
+          <p>Delivered: {SERVED_HOW_LABEL[served.how]}</p>
+          {served.how === "IN_PERSON" && served.at && (
+            <p>
+              Handed over {formatDateTime(served.at, timeZone)}
+              {served.handedByName ? ` by ${served.handedByName}` : ""}
+              {served.witnessName ? `, witnessed by ${served.witnessName}` : ""}
+            </p>
+          )}
+          {served.refusedToReceive && (
+            <p>Recorded: they refused to receive it when it was handed over.</p>
+          )}
+          {served.note && <p>{served.note}</p>}
+          {told && <p>{told}</p>}
+        </div>
+      )}
+
+      <p className="text-body-sm text-muted">{QUERY_CHANGES_NOTHING}</p>
+    </section>
   );
 }
 
@@ -152,33 +143,16 @@ function Block({
 }) {
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-meta font-semibold text-muted">{label}</p>
+      <p className="text-body-sm font-semibold text-ink">{label}</p>
       {children}
     </div>
   );
 }
 
-function Typed({ children }: { children: string }) {
+export function Typed({ children }: { children: string }) {
   return (
-    <p className="whitespace-pre-line break-words text-body-sm text-ink">
+    <p className="max-w-prose whitespace-pre-line break-words text-body-md text-body">
       {children}
     </p>
   );
 }
-
-function Fact({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-meta font-semibold text-muted">{label}</dt>
-      <dd className="text-body-sm text-ink">{children}</dd>
-    </div>
-  );
-}
-
-export { Block, Fact, Typed };

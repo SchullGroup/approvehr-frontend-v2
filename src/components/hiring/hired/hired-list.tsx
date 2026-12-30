@@ -1,18 +1,19 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { Download, Link2, UserCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
 import {
   Button,
-  Callout,
-  Card,
+  ButtonLink,
   Checkbox,
   EmptyState,
   Field,
   FilterBar,
   Input,
-  SegmentedControl,
+  LEDGER_TABLE,
+  RowActions,
   Select,
+  StatusLine,
   TableWrap,
   TBody,
   TD,
@@ -21,8 +22,10 @@ import {
   THead,
   TH,
   TR,
+  rowClick,
   useToast,
   type AppliedFilter,
+  type StatusTone,
   LoadState,
 } from "@/components/ui";
 import {
@@ -70,7 +73,6 @@ import {
   type LinkOffer,
 } from "./hired-dialogs";
 import { ExportDialog } from "./export-dialog";
-import { HireStateBadge } from "./state-badge";
 import { candidateHref } from "@/lib/hiring/candidate-href";
 
 /**
@@ -87,7 +89,7 @@ import { candidateHref } from "@/lib/hiring/candidate-href";
  *
  * - **Say an employee exists when one does not.** The state comes from the API.
  * - **Offer what would be refused.** Create employee is absent where there is no Core
- *   HR, and off, with the reason beside it, where this person cannot be made one.
+ *   HR, and where this person cannot be made one the reason stands in its place.
  * - **Merge by accident.** An existing employee with the same email is shown, by name,
  *   and linking is its own explicit choice.
  * - **Act on a list nobody looked at.** "Everyone matching" is confirmed by its exact
@@ -97,6 +99,13 @@ import { candidateHref } from "@/lib/hiring/candidate-href";
 const STATES: HireState[] = ["HIRED", "EMPLOYEE_CREATED", "DID_NOT_JOIN"];
 
 const SORTS = Object.keys(SORT_LABEL) as HiredSort[];
+
+/** Hired still has a step to go, an employee is done, and not joining is neither. */
+const TONE: Record<HireState, StatusTone> = {
+  HIRED: "waiting",
+  EMPLOYEE_CREATED: "good",
+  DID_NOT_JOIN: "quiet",
+};
 
 type Pending =
   | { kind: "create"; person: HiredPerson }
@@ -114,6 +123,14 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
   const settings = useHiredSettings();
   const timeZone = useOrgTimezone();
   const toast = useToast();
+  const router = useRouter();
+
+  const coreHr = settings.settings?.coreHr ?? null;
+  /* Without Core HR there is no record to wait for, so nothing is said to be missing. */
+  const stateWord = (value: HireState) =>
+    value === "HIRED" && coreHr !== false
+      ? "No record yet"
+      : STATE_LABEL[value];
 
   /* ---------------------------------------------------------------- the question */
   const [search, setSearch] = useState("");
@@ -127,6 +144,7 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
   const [startFrom, setStartFrom] = useState("");
   const [startTo, setStartTo] = useState("");
   const [sort, setSort] = useState<HiredSort>("accepted-desc");
+  const [moreFilters, setMoreFilters] = useState(false);
 
   /* A range that runs backwards matches nobody and says so, instead of sending it. */
   const acceptedBackwards =
@@ -193,7 +211,6 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
   });
 
   const stale = list.settling || search.trim() !== q;
-  const coreHr = settings.settings?.coreHr ?? null;
 
   /* ------------------------------------------------------------------ selection */
   const selection = useBulkSelection(JSON.stringify([gateway.mode, filters]));
@@ -205,7 +222,7 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
     list.hasMore &&
     total > ids.length &&
     selection.allOf(ids)
-      ? { count: total, where: "on the Hired list" }
+      ? { count: total, where: "here" }
       : null;
 
   const [everyoneOpen, setEveryoneOpen] = useState(false);
@@ -293,7 +310,6 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
 
   async function act(
     work: () => Promise<void>,
-    failed: string,
     /** Handles a refusal that is not a failure. Returns true when it has dealt with it. */
     handled?: (error: unknown) => boolean,
   ) {
@@ -309,11 +325,6 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
       /* A refusal often means the row is out of date: the job filled up meanwhile,
          somebody else made the record. Ask again so the row says so. */
       if (error instanceof ApiError && error.status === 409) list.reload();
-      toast.push({
-        title: failed,
-        tone: "danger",
-        detail: sentenceOf(error),
-      });
     } finally {
       setBusy(false);
     }
@@ -321,14 +332,10 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
 
   const createFor = (person: HiredPerson) =>
     act(
+      /* The row says so when the list comes back, with the way to the record. */
       async () => {
-        const made = await gateway.createEmployee(person);
-        toast.push({
-          title: `Employee record created for ${made.name ?? person.name}`,
-          tone: "success",
-        });
+        await gateway.createEmployee(person);
       },
-      `No employee record was created for ${person.name}`,
       (error) => {
         /* An employee with the same email is not a failure: it is a question. Show
            who it is, and let a person decide whether it is the same human. */
@@ -348,19 +355,14 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
       },
     );
 
-  const linkFor = (person: HiredPerson, employeeId: string, name: string) =>
+  const linkFor = (person: HiredPerson, employeeId: string) =>
     act(async () => {
       await gateway.linkEmployee(person, employeeId);
       setLearned(({ [person.id]: _gone, ...rest }) => {
         void _gone;
         return rest;
       });
-      toast.push({
-        title: `${person.name} is linked to ${name}`,
-        tone: "success",
-        detail: "Nothing was merged and no new record was created.",
-      });
-    }, `${person.name} was not linked`);
+    });
 
   const notJoinedFor = (person: HiredPerson, reason: string) =>
     act(async () => {
@@ -378,11 +380,20 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
             : `Their place on ${person.role} is free.`
         }${turned}`,
       });
-    }, `${person.name} was not marked`);
+    });
 
   /* ------------------------------------------------------------------ the chips */
   const jobs = facets.data?.jobs ?? [];
   const chips: AppliedFilter[] = [
+    ...(state
+      ? [
+          {
+            label: "Status",
+            value: stateWord(state),
+            onClear: () => setState(""),
+          },
+        ]
+      : []),
     ...(job
       ? [
           {
@@ -407,7 +418,7 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
     ...(source
       ? [
           {
-            label: "Heard via",
+            label: "Heard about it from",
             value: channelLabel(source),
             onClear: () => setSource(""),
           },
@@ -434,7 +445,7 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
     ...(startFrom
       ? [
           {
-            label: "Starting from",
+            label: "Starts from",
             value: dayOf(startFrom) ?? startFrom,
             onClear: () => setStartFrom(""),
           },
@@ -443,14 +454,14 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
     ...(startTo
       ? [
           {
-            label: "Starting to",
+            label: "Starts to",
             value: dayOf(startTo) ?? startTo,
             onClear: () => setStartTo(""),
           },
         ]
       : []),
   ];
-  const narrowed = chips.length > 0 || search.trim() !== "" || state !== "";
+  const narrowed = chips.length > 0 || search.trim() !== "";
 
   function clearAll() {
     setSearch("");
@@ -498,183 +509,140 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
     }
   }
 
-  const stateOptions: { value: "all" | HireState; label: string }[] = [
-    {
-      value: "all",
-      label: counts ? `All ${counts.all.toLocaleString("en-NG")}` : "All",
-    },
-    ...STATES.map((value) => ({
-      value,
-      label: counts
-        ? `${STATE_LABEL[value]} ${counts[value].toLocaleString("en-NG")}`
-        : STATE_LABEL[value],
-    })),
-  ];
-
   /* ------------------------------------------------------------------ one row */
+  /** What stands under the status: a reason, or how they came to have a record. */
+  const detail = (person: HiredPerson): string | null => {
+    if (person.state === "DID_NOT_JOIN")
+      return person.didNotJoin?.reason ?? null;
+    if (person.state === "EMPLOYEE_CREATED")
+      return person.employeeVia === "LINKED"
+        ? "Linked to an employee who was already here."
+        : null;
+    return coreHr === true && !person.createEmployee.allowed
+      ? whyNoEmployee(person, true)
+      : null;
+  };
+
   /* A practice list has no employee directory to open a record in, so it draws no
      link rather than a dead one. Neither does a company without Core HR. */
-  const employeeLink = (person: HiredPerson) =>
-    person.employee && coreHr && gateway.mode === "api" ? (
-      <TextLink href={`/people/${person.employee.id}`}>
-        Open their employee record
-      </TextLink>
-    ) : null;
+  const recordOf = (person: HiredPerson): string | null =>
+    person.employee && coreHr && gateway.mode === "api"
+      ? `/people/${person.employee.id}`
+      : null;
 
-  const detail = (person: HiredPerson) => {
-    if (person.state === "EMPLOYEE_CREATED") {
+  const action = (person: HiredPerson) => {
+    const record = recordOf(person);
+    if (record)
       return (
-        <div className="mt-1 flex flex-col gap-0.5 text-meta text-muted">
-          {person.employeeVia === "LINKED" && (
-            <span>Linked to an employee who was already here.</span>
-          )}
-          {employeeLink(person)}
-        </div>
-      );
-    }
-    if (person.state === "DID_NOT_JOIN" && person.didNotJoin) {
-      return (
-        <p className="mt-1 text-meta text-muted">{person.didNotJoin.reason}</p>
-      );
-    }
-    return null;
-  };
-
-  const actions = (person: HiredPerson) => {
-    if (person.state !== "HIRED") return null;
-    const reason = whyNoEmployee(person, coreHr ?? true);
-    return (
-      <div className="flex flex-wrap items-start gap-2">
-        {coreHr === true &&
-          (learned[person.id] ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              onClick={() => {
-                const offer = learned[person.id];
-                if (offer) ask({ kind: "link", offer });
-              }}
-            >
-              <Link2 aria-hidden="true" className="size-3.5" />
-              Link to existing employee
-            </Button>
-          ) : person.createEmployee.allowed ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              onClick={() => ask({ kind: "create", person })}
-              aria-label={`Create employee record for ${person.name}`}
-            >
-              <UserCheck aria-hidden="true" className="size-3.5" />
-              Create employee
-            </Button>
-          ) : (
-            <span className="flex max-w-56 flex-col gap-1">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled
-                aria-label={`Create employee record for ${person.name}`}
-              >
-                <UserCheck aria-hidden="true" className="size-3.5" />
-                Create employee
-              </Button>
-              {reason && <span className="text-meta text-muted">{reason}</span>}
-            </span>
-          ))}
-        <Button
+        <ButtonLink
+          href={record}
           variant="ghost"
           size="sm"
-          disabled={busy}
-          onClick={() => ask({ kind: "not-joined", person })}
-          aria-label={`Mark ${person.name} as did not join`}
+          aria-label={`Open ${person.name}'s employee record`}
         >
-          Did not join
+          Open record
+        </ButtonLink>
+      );
+    if (person.state !== "HIRED" || coreHr !== true) return null;
+    const known = learned[person.id];
+    if (known)
+      return (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          aria-label={`Link ${person.name} to an existing employee`}
+          onClick={() => ask({ kind: "link", offer: known })}
+        >
+          Link to employee
         </Button>
-      </div>
-    );
+      );
+    return person.createEmployee.allowed ? (
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={busy}
+        aria-label={`Create employee record for ${person.name}`}
+        onClick={() => ask({ kind: "create", person })}
+      >
+        Create record
+      </Button>
+    ) : null;
   };
 
-  const nameOf = (person: HiredPerson) =>
-    person.applicationId ? (
-      <TextLink href={candidateHref(person.applicationId, "application")}>
-        {person.name}
-      </TextLink>
-    ) : (
-      person.name
-    );
+  const hrefOf = (person: HiredPerson): string | null =>
+    person.applicationId
+      ? candidateHref(person.applicationId, "application")
+      : null;
 
-  const contact = (person: HiredPerson) =>
-    [person.email, person.phone].filter(Boolean).join(" · ");
+  const status = (person: HiredPerson) => (
+    <>
+      <StatusLine tone={coreHr === false ? "quiet" : TONE[person.state]}>
+        {stateWord(person.state)}
+      </StatusLine>
+      {detail(person) && (
+        <span className="mt-0.5 block max-w-64 text-body-sm text-muted">
+          {detail(person)}
+        </span>
+      )}
+    </>
+  );
 
   /* ------------------------------------------------------------------- the view */
   return (
     <div className="flex flex-col gap-5">
-      {DEMO_ENABLED && gateway.mode === "demo" && (
-        <Callout tone="info" title="A practice list">
-          Employee records, links and did-not-join marks made here are kept in
-          this browser and nothing is sent to anybody.
-        </Callout>
-      )}
-
-      {coreHr === false && (
-        <Callout tone="info" title="Your company does not use Core HR">
-          People stay on this list, and you can export it. Employee records are
-          not made from here, because there is nowhere in your plan to keep
-          them.
-        </Callout>
-      )}
-
       <FilterBar
         search={search}
         onSearchChange={setSearch}
-        searchPlaceholder="Find a name, email or reference"
-        searchLabel="Find somebody on the Hired list"
+        searchPlaceholder="Name, email or reference"
+        searchLabel="Find somebody who was hired"
         applied={chips}
         onClearAll={clearAll}
-        count={list.total ?? undefined}
-        noun={["person", "people"]}
-        sort={
+        actions={
+          <RowActions
+            label="More for this list"
+            items={[
+              {
+                label: "Export…",
+                available: (list.total ?? 0) > 0,
+                onSelect: () => {
+                  setExportError(null);
+                  setExportTarget({
+                    target: {
+                      kind: "filter",
+                      filters,
+                      expected: list.total ?? 0,
+                    },
+                    scope: narrowed
+                      ? "everyone on the list under these filters"
+                      : "everyone on the list",
+                    count: list.total ?? 0,
+                  });
+                },
+              },
+              {
+                label: "What happens when an offer is accepted",
+                href: "/hiring/settings/accepted-offers",
+              },
+            ]}
+          />
+        }
+      >
+        <Field label="Status">
           <Select
-            aria-label="Sort the Hired list"
-            value={sort}
-            onChange={(event) => setSort(event.target.value as HiredSort)}
-            className="w-auto"
+            value={state}
+            onChange={(event) => setState(event.target.value as "" | HireState)}
           >
-            {SORTS.map((value) => (
+            <option value="">Everyone</option>
+            {STATES.map((value) => (
               <option key={value} value={value}>
-                {SORT_LABEL[value]}
+                {counts
+                  ? `${stateWord(value)} (${counts[value].toLocaleString("en-NG")})`
+                  : stateWord(value)}
               </option>
             ))}
           </Select>
-        }
-        actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={list.total === 0}
-            onClick={() => {
-              setExportError(null);
-              setExportTarget({
-                target: {
-                  kind: "filter",
-                  filters,
-                  expected: list.total ?? 0,
-                },
-                scope: narrowed
-                  ? "everyone on the list under these filters"
-                  : "everyone on the list",
-                count: list.total ?? 0,
-              });
-            }}
-          >
-            <Download aria-hidden="true" className="size-3.5" />
-            Export…
-          </Button>
-        }
-      >
+        </Field>
         <Field label="Job">
           <Select value={job} onChange={(event) => setJob(event.target.value)}>
             <option value="">Any job</option>
@@ -686,90 +654,73 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
             ))}
           </Select>
         </Field>
-        <Field label="Department">
+        <Field label="Sort by">
           <Select
-            value={departmentId}
-            onChange={(event) => setDepartmentId(event.target.value)}
+            value={sort}
+            onChange={(event) => setSort(event.target.value as HiredSort)}
           >
-            <option value="">Any department</option>
-            {(facets.data?.departments ?? []).map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name}
+            {SORTS.map((value) => (
+              <option key={value} value={value}>
+                {SORT_LABEL[value]}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Heard via">
-          <Select
-            value={source}
-            onChange={(event) => setSource(event.target.value)}
-          >
-            <option value="">Any source</option>
-            {(facets.data?.sources ?? []).map((name) => (
-              <option key={name} value={name}>
-                {channelLabel(name)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Accepted from" optional>
-          <Input
-            type="date"
-            value={acceptedFrom}
-            max={acceptedTo || undefined}
-            onChange={(event) => setAcceptedFrom(event.target.value)}
-          />
-        </Field>
-        <Field
-          label="Accepted to"
-          optional
-          {...(acceptedBackwards
-            ? {
-                error:
-                  "That is before the start date, so no dates are applied.",
-              }
-            : {})}
+        {moreFilters && (
+          <>
+            <Field label="Department">
+              <Select
+                value={departmentId}
+                onChange={(event) => setDepartmentId(event.target.value)}
+              >
+                <option value="">Any department</option>
+                {(facets.data?.departments ?? []).map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Heard about it from">
+              <Select
+                value={source}
+                onChange={(event) => setSource(event.target.value)}
+              >
+                <option value="">Anywhere</option>
+                {(facets.data?.sources ?? []).map((name) => (
+                  <option key={name} value={name}>
+                    {channelLabel(name)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <DateRange
+              what="Accepted"
+              from={acceptedFrom}
+              to={acceptedTo}
+              onFrom={setAcceptedFrom}
+              onTo={setAcceptedTo}
+              backwards={acceptedBackwards}
+            />
+            <DateRange
+              what="Starts"
+              from={startFrom}
+              to={startTo}
+              onFrom={setStartFrom}
+              onTo={setStartTo}
+              backwards={startBackwards}
+            />
+          </>
+        )}
+        <button
+          type="button"
+          aria-expanded={moreFilters}
+          className="self-start text-body-sm font-medium text-accent-text underline-offset-2 hover:underline"
+          onClick={() => setMoreFilters((was) => !was)}
         >
-          <Input
-            type="date"
-            value={acceptedTo}
-            min={acceptedFrom || undefined}
-            onChange={(event) => setAcceptedTo(event.target.value)}
-          />
-        </Field>
-        <Field label="Starting from" optional>
-          <Input
-            type="date"
-            value={startFrom}
-            max={startTo || undefined}
-            onChange={(event) => setStartFrom(event.target.value)}
-          />
-        </Field>
-        <Field
-          label="Starting to"
-          optional
-          {...(startBackwards
-            ? {
-                error:
-                  "That is before the start date, so no dates are applied.",
-              }
-            : {})}
-        >
-          <Input
-            type="date"
-            value={startTo}
-            min={startFrom || undefined}
-            onChange={(event) => setStartTo(event.target.value)}
-          />
-        </Field>
+          {moreFilters ? "Fewer" : "More filters"}
+        </button>
       </FilterBar>
-
-      <SegmentedControl
-        label="Show people who are"
-        options={stateOptions}
-        value={state === "" ? "all" : state}
-        onChange={(value) => setState(value === "all" ? "" : value)}
-      />
 
       <BulkBar
         selection={selection}
@@ -790,24 +741,19 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
 
       <LoadState
         loading={list.loading}
-        subject="the Hired list"
+        subject="the people you have hired"
         error={list.error}
         onRetry={list.reload}
         skeleton="table"
       >
         {list.rows.length === 0 && !stale ? (
-          <Card>
-            <EmptyState
-              mood={narrowed ? "search" : "nothing"}
-              icon={<UserCheck aria-hidden="true" />}
-              title={narrowed ? "Nobody matches" : "Nobody has been hired yet"}
-              description={
-                narrowed
-                  ? undefined
-                  : "When an offer is recorded as accepted, the person appears here."
-              }
-            />
-          </Card>
+          <EmptyState
+            mood={narrowed ? "search" : "nothing"}
+            title={narrowed ? "Nobody matches" : "Nobody has been hired yet"}
+            description={
+              narrowed ? undefined : "People appear here once they accept."
+            }
+          />
         ) : (
           <div
             aria-busy={stale}
@@ -817,30 +763,42 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
                 : "flex flex-col gap-3 transition-opacity"
             }
           >
-            <div className="hidden sm:block">
-              <TableWrap caption="People who accepted an offer, and what became of them">
-                <THead>
-                  <TH>
-                    <Checkbox
-                      hiddenLabel="Select everyone shown"
-                      checked={selection.allOf(ids)}
-                      indeterminate={selection.someOf(ids)}
-                      disabled={Boolean(selection.everyone)}
-                      onChange={() => selection.toggleMany(ids)}
-                    />
-                  </TH>
-                  <TH>Person</TH>
-                  <TH>Role</TH>
-                  <TH>Accepted</TH>
-                  <TH>Starts</TH>
-                  <TH>State</TH>
-                  <TH align="right">
-                    <span className="sr-only">Actions</span>
-                  </TH>
-                </THead>
-                <TBody>
-                  {list.rows.map((person) => (
-                    <TR key={person.id}>
+            <TableWrap
+              caption="People who accepted an offer"
+              className={LEDGER_TABLE}
+            >
+              <THead>
+                <TH className="w-8">
+                  <Checkbox
+                    hiddenLabel="Select everyone shown"
+                    checked={selection.allOf(ids)}
+                    indeterminate={selection.someOf(ids)}
+                    disabled={Boolean(selection.everyone)}
+                    onChange={() => selection.toggleMany(ids)}
+                  />
+                </TH>
+                <TH>Person</TH>
+                <TH className="max-lg:hidden">Accepted</TH>
+                <TH className="max-md:hidden">Starts</TH>
+                <TH className="max-sm:hidden">
+                  {coreHr === false ? "Status" : "Employee record"}
+                </TH>
+                <TH>
+                  <span className="sr-only">Next step</span>
+                </TH>
+              </THead>
+              <TBody>
+                {list.rows.map((person) => {
+                  const href = hrefOf(person);
+                  const starts = dayOf(person.startDate);
+                  return (
+                    <TR
+                      key={person.id}
+                      interactive={href !== null}
+                      {...(href
+                        ? { onClick: rowClick(() => router.push(href)) }
+                        : {})}
+                    >
                       <TD>
                         <Checkbox
                           hiddenLabel={`Select ${person.name}`}
@@ -850,92 +808,93 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
                         />
                       </TD>
                       <TDPrimary
-                        title={nameOf(person)}
-                        subtitle={[contact(person), person.reference]
-                          .filter(Boolean)
-                          .join(" · ")}
+                        title={
+                          href ? (
+                            <TextLink href={href} className="text-ink">
+                              {person.name}
+                            </TextLink>
+                          ) : (
+                            person.name
+                          )
+                        }
+                        subtitle={
+                          <>
+                            {person.role}
+                            {/* The columns after this one are not on a phone. */}
+                            {starts && (
+                              <span className="block md:hidden">
+                                Starts {starts}
+                              </span>
+                            )}
+                            <span className="mt-1 block sm:hidden">
+                              {status(person)}
+                            </span>
+                          </>
+                        }
                       />
-                      <TD>
-                        <span className="block font-medium text-ink">
-                          {person.role}
-                        </span>
-                        <span className="block text-meta text-muted">
-                          {[person.requisitionReference, person.department]
-                            .filter(Boolean)
-                            .join(" · ")}
+                      <TD className="whitespace-nowrap max-lg:hidden">
+                        {dayOf(person.acceptedAt, timeZone)}
+                      </TD>
+                      <TD className="whitespace-nowrap max-md:hidden">
+                        {starts ?? "Not set"}
+                      </TD>
+                      <TD className="max-sm:hidden">{status(person)}</TD>
+                      <TD align="right">
+                        <span className="flex items-center justify-end gap-1 max-sm:flex-col max-sm:items-end">
+                          {action(person)}
+                          <RowActions
+                            label={`More for ${person.name}`}
+                            items={[
+                              {
+                                label: "Open the job",
+                                href: `/hiring/requisitions/${person.requisitionId}`,
+                                available: Boolean(person.requisitionId),
+                              },
+                              {
+                                label: "They did not join",
+                                tone: "danger",
+                                available: person.state === "HIRED",
+                                disabled: busy,
+                                onSelect: () =>
+                                  ask({ kind: "not-joined", person }),
+                              },
+                            ]}
+                          />
                         </span>
                       </TD>
-                      <TD>{dayOf(person.acceptedAt, timeZone) ?? "—"}</TD>
-                      <TD>{dayOf(person.startDate) ?? "—"}</TD>
-                      <TD>
-                        <HireStateBadge state={person.state} />
-                        {detail(person)}
-                      </TD>
-                      <TD align="right">{actions(person)}</TD>
                     </TR>
-                  ))}
-                </TBody>
-              </TableWrap>
-            </div>
+                  );
+                })}
+              </TBody>
+            </TableWrap>
 
-            <ul className="flex flex-col gap-3 sm:hidden">
-              {list.rows.map((person) => (
-                <li key={person.id}>
-                  <Card className="flex flex-col gap-2.5 p-4">
-                    <div className="flex items-start gap-2.5">
-                      <Checkbox
-                        hiddenLabel={`Select ${person.name}`}
-                        checked={selection.isSelected(person.id)}
-                        disabled={Boolean(selection.everyone)}
-                        onChange={() => selection.toggle(person.id)}
-                      />
-                      <div className="min-w-0">
-                        <p className="text-body-sm font-medium text-ink">
-                          {nameOf(person)}
-                        </p>
-                        <p className="break-words text-body-sm text-muted">
-                          {contact(person)}
-                        </p>
-                      </div>
-                    </div>
-                    <div>
-                      <p className="text-body-sm font-medium text-ink">
-                        {person.role}
-                      </p>
-                      <p className="text-meta text-muted">
-                        {[person.requisitionReference, person.department]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                    </div>
-                    <p className="text-meta text-muted">
-                      Accepted {dayOf(person.acceptedAt, timeZone) ?? "—"}
-                      {person.startDate
-                        ? `, starts ${dayOf(person.startDate) ?? person.startDate}`
-                        : ""}
-                    </p>
-                    <div>
-                      <HireStateBadge state={person.state} />
-                      {detail(person)}
-                    </div>
-                    {actions(person)}
-                  </Card>
-                </li>
-              ))}
-            </ul>
-
-            <LoadMore
-              shown={list.rows.length}
-              total={list.total}
-              noun={["person", "people"]}
-              hasMore={list.hasMore}
-              loading={list.loadingMore}
-              error={list.moreError}
-              onLoadMore={list.loadMore}
-            />
+            {(list.hasMore || list.moreError) && (
+              <LoadMore
+                shown={list.rows.length}
+                total={list.total}
+                noun={["person", "people"]}
+                hasMore={list.hasMore}
+                loading={list.loadingMore}
+                error={list.moreError}
+                onLoadMore={list.loadMore}
+              />
+            )}
           </div>
         )}
       </LoadState>
+
+      {coreHr === false && (
+        <p className="text-body-sm text-muted">
+          Your company does not use Core HR, so no employee records are made
+          from here.
+        </p>
+      )}
+      {DEMO_ENABLED && gateway.mode === "demo" && (
+        <p className="text-body-sm text-muted">
+          This is a practice list. It is kept in this browser and nothing is
+          sent to anybody.
+        </p>
+      )}
 
       <CreateEmployeeDialog
         open={pending?.kind === "create"}
@@ -951,13 +910,7 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
         offer={pending?.kind === "link" ? pending.offer : null}
         busy={busy}
         error={dialogError}
-        onConfirm={(person, employeeId) =>
-          void linkFor(
-            person,
-            employeeId,
-            pending?.kind === "link" ? pending.offer.existing.name : "them",
-          )
-        }
+        onConfirm={(person, employeeId) => void linkFor(person, employeeId)}
       />
       <DidNotJoinDialog
         open={pending?.kind === "not-joined"}
@@ -983,7 +936,7 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
           setEveryoneOpen(false);
         }}
         count={offer?.count ?? total}
-        where="on the Hired list"
+        where="hired"
         applied={chips}
       />
       <ExportDialog
@@ -999,5 +952,48 @@ export function HiredList({ initialJob = "" }: { initialJob?: string }) {
         onExport={(extras) => void runExport(extras)}
       />
     </div>
+  );
+}
+
+/** Two dates that mean one thing, side by side in the filters. */
+function DateRange({
+  what,
+  from,
+  to,
+  onFrom,
+  onTo,
+  backwards,
+}: {
+  what: string;
+  from: string;
+  to: string;
+  onFrom: (day: string) => void;
+  onTo: (day: string) => void;
+  backwards: boolean;
+}) {
+  return (
+    <>
+      <Field label={`${what} from`}>
+        <Input
+          type="date"
+          value={from}
+          max={to || undefined}
+          onChange={(event) => onFrom(event.target.value)}
+        />
+      </Field>
+      <Field
+        label={`${what} to`}
+        {...(backwards
+          ? { error: "That is before the first date, so neither is used." }
+          : {})}
+      >
+        <Input
+          type="date"
+          value={to}
+          min={from || undefined}
+          onChange={(event) => onTo(event.target.value)}
+        />
+      </Field>
+    </>
   );
 }

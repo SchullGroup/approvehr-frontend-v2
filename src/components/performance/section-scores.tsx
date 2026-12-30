@@ -1,34 +1,77 @@
 "use client";
 
-import { useId } from "react";
-import { ProgressMeter } from "@/components/ui/progress";
+import {
+  AttentionMark,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+  TableWrap,
+} from "@/components/ui";
+import { LedgerSection } from "@/components/ui/ledger";
 import type { ApiSectionScores } from "@/lib/api/performance";
+import { cn } from "@/lib/cn";
 import {
   sectionLinesOf,
   type SectionLine,
   type SubsectionLine,
 } from "@/lib/performance/section-scores";
-import { partScoreWords } from "./score-parts";
+import { outOf5FromBp, outOf5Label } from "@/lib/api/performance";
+
+type Side = "manager" | "self";
+type Row = {
+  key: string;
+  name: string;
+  under: boolean;
+  manager: SectionLine | SubsectionLine | null;
+  self: SectionLine | SubsectionLine | null;
+};
+
+/** Both sides' lines on one list, in the server's order, matched by section. */
+function rowsOf(
+  manager: readonly SectionLine[],
+  self: readonly SectionLine[],
+): Row[] {
+  const order = [
+    ...manager,
+    ...self.filter((one) => !manager.some((other) => other.key === one.key)),
+  ];
+  return order.flatMap(({ key, name }) => {
+    const mine = manager.find((one) => one.key === key) ?? null;
+    const theirs = self.find((one) => one.key === key) ?? null;
+    const subs = [
+      ...(mine?.subsections ?? []),
+      ...(theirs?.subsections ?? []).filter(
+        (one) => !mine?.subsections?.some((other) => other.key === one.key),
+      ),
+    ];
+    return [
+      { key, name, under: false, manager: mine, self: theirs },
+      ...subs.map((sub) => ({
+        key: `${key}:${sub.key}`,
+        name: sub.name,
+        under: true,
+        manager: mine?.subsections?.find((one) => one.key === sub.key) ?? null,
+        self: theirs?.subsections?.find((one) => one.key === sub.key) ?? null,
+      })),
+    ];
+  });
+}
 
 /**
- * A person's score by section, under the parts of the score.
+ * A person's score by section: what the manager recorded beside what the person
+ * answered themselves, in the order the settings give the sections.
  *
- * Two lists and they are never mixed: what the manager recorded about the person,
- * and what the person answered themselves. Each lists the company's sections in
- * the order the settings give them, and under a section its subsections only where
- * the company uses subsections (the server sends them or sends `null`).
+ * ## Display only, and an absence is never a figure
  *
- * ## Display only, and the server's sentences
+ * Every figure is the server's and moves nothing: the parts above this are what
+ * the score is made of, and a section is a closer look at one of them. A side
+ * with nothing recorded is an empty cell, never 0. A section or subsection
+ * nobody recorded anything for is not a row; it is named in the one tooltip,
+ * with the server's own sentence for why.
  *
- * Every figure is the server's and moves nothing: the parts above this list are
- * what the mark is made of, and a section's figure is a closer look at one of
- * them. A section that is not asked, or has nothing recorded, is a line of the
- * server's own sentence and **no figure**: never 0%, and never a sentence written
- * here. A written subsection says it is read and never counts, in the server's
- * words, the same way.
- *
- * Absent where the server did not send the sections (an older one) or sent none,
- * so a screen says nothing about sections rather than that there are none.
+ * Nothing at all where the server sent no sections or none has a figure.
  */
 export function SectionScores({
   sections,
@@ -36,96 +79,82 @@ export function SectionScores({
   sections: ApiSectionScores | undefined;
 }) {
   if (!sections) return null;
-  const manager = sectionLinesOf(sections.manager);
-  const self = sectionLinesOf(sections.self);
-  if (manager.length === 0 && self.length === 0) return null;
-
-  return (
-    <section aria-label="Score by section" className="flex flex-col gap-4">
-      <h3 className="text-body-sm font-semibold text-ink">Score by section</h3>
-      <Side title="Recorded by the manager" lines={manager} />
-      <Side title="Answered by the employee" lines={self} />
-    </section>
+  const rows = rowsOf(
+    sectionLinesOf(sections.manager),
+    sectionLinesOf(sections.self),
   );
-}
+  const has = (side: Side) => rows.some((row) => row[side]?.scoreBp != null);
+  const sides: { side: Side; label: string }[] = [
+    ...(has("manager") ? [{ side: "manager" as const, label: "Manager" }] : []),
+    ...(has("self") ? [{ side: "self" as const, label: "Employee" }] : []),
+  ];
+  if (sides.length === 0) return null;
 
-function Side({
-  title,
-  lines,
-}: {
-  title: string;
-  lines: readonly SectionLine[];
-}) {
-  const heading = useId();
-  if (lines.length === 0) return null;
+  const drawn = rows.filter(
+    (row) => row.manager?.scoreBp != null || row.self?.scoreBp != null,
+  );
+  const left = rows.flatMap((row) => {
+    if (drawn.includes(row)) return [];
+    const note = row.manager?.note ?? row.self?.note;
+    return [note ? `${row.name}: ${note}` : row.name];
+  });
+
   return (
-    <div className="flex flex-col gap-3">
-      <h4 id={heading} className="text-meta font-medium text-muted">
-        {title}
-      </h4>
-      <ul aria-labelledby={heading} className="flex flex-col gap-4">
-        {lines.map((line) => (
-          <li key={line.key} className="flex flex-col gap-2">
-            {line.scoreBp !== null ? (
-              <ProgressMeter
-                size="sm"
-                label={line.name}
-                value={line.scoreBp}
-                max={10000}
-                valueLabel={
-                  <>
-                    <span className="text-ink">
-                      {partScoreWords(line.scoreBp)}
-                    </span>
-                    {line.counted && (
-                      <span className="ml-2 text-meta text-faint">
-                        {line.counted}
-                      </span>
-                    )}
-                  </>
-                }
-              />
-            ) : (
-              <div className="flex flex-col gap-0.5">
-                <p className="text-body-sm font-medium text-body">
-                  {line.name}
-                </p>
-                {line.note && (
-                  <p className="text-meta text-muted">{line.note}</p>
+    <LedgerSection title="By section">
+      <TableWrap caption="Score by section, out of 5">
+        <THead>
+          <TH>
+            <span className="inline-flex items-center gap-1.5">
+              Section
+              <AttentionMark text={left} label="Sections not in this list" />
+            </span>
+          </TH>
+          {sides.map(({ side, label }) => (
+            <TH key={side} align="right" className="w-28">
+              {label}
+            </TH>
+          ))}
+        </THead>
+        <TBody>
+          {drawn.map((row) => (
+            <TR key={row.key}>
+              <th
+                scope="row"
+                className={cn(
+                  "px-4 py-3 text-left text-body-sm",
+                  row.under
+                    ? "font-normal text-body"
+                    : "font-semibold text-ink",
                 )}
-              </div>
-            )}
-            {line.subsections && line.subsections.length > 0 && (
-              <ul className="ml-3 flex flex-col gap-1.5 border-l border-line pl-3">
-                {line.subsections.map((sub) => (
-                  <SubsectionRow key={sub.key} line={sub} />
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
+              >
+                {row.name}
+              </th>
+              {sides.map(({ side }) => (
+                <TD
+                  key={side}
+                  align="right"
+                  className={cn(
+                    "tabular",
+                    row.under ? "text-body" : "font-semibold text-ink",
+                  )}
+                >
+                  <Figure line={row[side]} />
+                </TD>
+              ))}
+            </TR>
+          ))}
+        </TBody>
+      </TableWrap>
+    </LedgerSection>
   );
 }
 
-function SubsectionRow({ line }: { line: SubsectionLine }) {
+/** The figure, and how many answers it is over where that is more than one. */
+function Figure({ line }: { line: SectionLine | SubsectionLine | null }) {
+  if (line === null || line.scoreBp === null) return null;
   return (
-    <li className="flex flex-col gap-0.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="text-meta text-body">{line.name}</span>
-        {line.scoreBp !== null && (
-          <span className="tabular shrink-0 text-meta text-ink">
-            {partScoreWords(line.scoreBp)}
-            {line.counted && (
-              <span className="ml-2 text-faint">{line.counted}</span>
-            )}
-          </span>
-        )}
-      </div>
-      {line.scoreBp === null && line.note && (
-        <p className="text-meta text-muted">{line.note}</p>
-      )}
-    </li>
+    <span {...(line.counted ? { title: `From ${line.counted}` } : {})}>
+      {outOf5Label(outOf5FromBp(line.scoreBp))}
+    </span>
   );
 }

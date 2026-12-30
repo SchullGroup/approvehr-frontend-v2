@@ -46,7 +46,8 @@ export function AttendanceByDay() {
         day.date <= today,
     )
     .slice(-10);
-  if (month.error || days.length === 0) return null;
+  /* Nobody clocks in here, so ten empty columns would say nothing. */
+  if (month.error || days.every((day) => day.present === 0)) return null;
 
   return (
     <Card as="article" className="h-full">
@@ -59,7 +60,7 @@ export function AttendanceByDay() {
             label: String(Number(day.date.slice(8, 10))),
             value: day.present,
           }))}
-          format={(n) => `${String(n)} in`}
+          format={(n) => String(n)}
           caption={`People who clocked in on each of the last ${String(days.length)} working days.`}
         />
       </CardBody>

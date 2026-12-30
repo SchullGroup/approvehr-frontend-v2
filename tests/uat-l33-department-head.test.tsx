@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -13,8 +14,27 @@ const state = vi.hoisted(() => ({
   reload: vi.fn(),
 }));
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  usePathname: () => "/people/departments/d-ops",
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({
+    title,
+    subline,
+    action,
+  }: {
+    title: string;
+    subline?: React.ReactNode;
+    action?: React.ReactNode;
+  }) => (
+    <header>
+      <h1>{title}</h1>
+      {subline}
+      {action}
+    </header>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -66,11 +86,20 @@ beforeEach(() => {
   state.reload.mockClear();
 });
 
+const chooseHead = async () => {
+  await userEvent.click(
+    screen.getByRole("button", { name: "More for Operations" }),
+  );
+  await userEvent.click(
+    screen.getByRole("menuitem", { name: "Choose a head" }),
+  );
+};
+
 describe("a department's own page", () => {
   it("offers to assign a head where there is none", async () => {
     state.canManage = true;
     render(<DepartmentDetailScreen id="d-ops" />);
-    act(() => screen.getByRole("button", { name: "Assign a head" }).click());
+    await chooseHead();
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Head of Operations");
   });
@@ -78,7 +107,7 @@ describe("a department's own page", () => {
   it("saves the head and reads the unit again", async () => {
     state.canManage = true;
     render(<DepartmentDetailScreen id="d-ops" />);
-    act(() => screen.getByRole("button", { name: "Assign a head" }).click());
+    await chooseHead();
     const select = (await screen.findByRole("dialog")).querySelector("select")!;
     act(() => {
       select.value = "e-ada";
@@ -94,7 +123,7 @@ describe("a department's own page", () => {
   it("offers nothing to somebody who cannot change the structure", () => {
     state.canManage = false;
     render(<DepartmentDetailScreen id="d-ops" />);
-    expect(screen.queryByRole("button", { name: "Assign a head" })).toBeNull();
-    expect(screen.getAllByText("Nobody assigned").length).toBeGreaterThan(0);
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.getByText("Nobody leads it yet")).toBeInTheDocument();
   });
 });

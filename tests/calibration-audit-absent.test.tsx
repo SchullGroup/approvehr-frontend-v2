@@ -62,7 +62,9 @@ describe("the calibration audit", () => {
     render(<CalibrationAudit cycleId="c1" />);
     expect(screen.getByText("Ada Obi")).toBeInTheDocument();
     expect(screen.getByText("Agreed at the meeting")).toBeInTheDocument();
-    expect(screen.queryByRole("heading")).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Score changes" }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Scores moved")).toBeNull();
     expect(screen.queryByText("Moved up")).toBeNull();
     expect(screen.queryByText("Latest moves")).toBeNull();

@@ -1,56 +1,54 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
-import { DecidedCard } from "@/components/payroll/decided-card";
 import { ClaimForm } from "@/app/(app)/payroll/expenses/claim-form";
 import type { ExpenseType } from "@/lib/store/reimbursements";
 
 /**
- * Where the words from `expense-moments-copy` land on screen.
- *
- * The sentences themselves are tested beside their functions. What is tested
- * here is the behaviour around them: that sending a claim turns the dialog into
- * the statement rather than closing it behind a toast, that the dialog is not
- * closed until somebody says so, that "Add another" gives back a clean form, and
- * that a decision card can be closed.
+ * Sending a claim ends in what was sent, for how much, and stays until somebody
+ * closes it. A kind's limit and receipt rule are said before it is sent.
  */
 
-beforeAll(() => {
-  Element.prototype.scrollIntoView = vi.fn();
+const people = [{ value: "amara", label: "Amara Nwachukwu" }];
+vi.mock("@/lib/store/employees-api", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/store/employees-api")>()),
+  useEmployeeSearch: () => ({
+    search: () => {},
+    options: people,
+    pending: false,
+    failed: false,
+    retry: () => {},
+    more: false,
+  }),
+}));
+
+const kind = (over: Partial<ExpenseType>): ExpenseType => ({
+  id: "t-fuel",
+  name: "Fuel",
+  description: null,
+  requiresReceipt: false,
+  cap: null,
+  active: true,
+  archived: false,
+  claimCount: 0,
+  claimable: true,
+  ...over,
 });
-
-const types: ExpenseType[] = [
-  {
-    id: "t-fuel",
-    name: "Fuel",
-    description: null,
-    requiresReceipt: false,
-    cap: null,
-    active: true,
-    archived: false,
-    claimCount: 0,
-    claimable: true,
-  },
+const types = [
+  kind({}),
+  kind({ id: "t-meals", name: "Meals", cap: 20000, requiresReceipt: true }),
 ];
 
-const colleagues = [
-  { id: "me", name: "Chidi Nwosu" },
-  { id: "amara", name: "Amara Nwachukwu" },
-];
+const amount = () => screen.getByLabelText(/^amount/i);
+const what = () => screen.getByLabelText(/what was it for/i);
+const send = () => screen.getByRole("button", { name: "Send for approval" });
 
-function fill() {
-  fireEvent.change(screen.getByLabelText(/what was it for/i), {
-    target: { value: "t-fuel" },
+function fill(type = "t-fuel") {
+  fireEvent.change(screen.getByLabelText(/kind of expense/i), {
+    target: { value: type },
   });
-  fireEvent.change(
-    screen.getByPlaceholderText(
-      "Diesel for the office generator during the outage",
-    ),
-    { target: { value: "Diesel for the generator" } },
-  );
-  fireEvent.change(screen.getByPlaceholderText("0.00"), {
-    target: { value: "12000" },
-  });
+  fireEvent.change(what(), { target: { value: "Diesel for the generator" } });
+  fireEvent.change(amount(), { target: { value: "12000" } });
 }
 
 function renderForm(
@@ -64,7 +62,6 @@ function renderForm(
         open
         onClose={onClose}
         types={types}
-        myEmployeeId="me"
         onSubmit={onSubmit}
         {...over}
       />
@@ -74,110 +71,88 @@ function renderForm(
 }
 
 describe("sending an expense claim", () => {
-  it("turns the dialog into what was sent, and does not close it", async () => {
+  it("ends in what was sent, and closes only on Done", async () => {
     const { onClose, onSubmit } = renderForm();
     fill();
-    fireEvent.click(screen.getByRole("button", { name: "Send for approval" }));
+    fireEvent.click(send());
 
     expect(
-      await screen.findByRole("heading", {
+      await screen.findByRole("dialog", {
         name: "Your claim is sent for approval",
       }),
-    ).toBeInTheDocument();
+    ).toHaveTextContent("₦12,000.00");
     expect(onSubmit).toHaveBeenCalledOnce();
-    expect(
-      screen.getByText(/₦12,000\.00 under Fuel, spent /),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Nothing is owed to you until somebody approves it."),
-    ).toBeInTheDocument();
-    /* The form and its footer are gone, and nothing has closed the dialog. */
-    expect(
-      screen.queryByRole("button", { name: "Send for approval" }),
-    ).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it("says one thing once: no toast alongside the statement", async () => {
-    renderForm();
-    fill();
-    fireEvent.click(screen.getByRole("button", { name: "Send for approval" }));
-    await screen.findByRole("heading", { name: /sent for approval/ });
-
-    expect(screen.queryByText("Sent for approval")).toBeNull();
-  });
-
-  it("moves focus to the statement, because the button that was pressed has gone", async () => {
-    renderForm();
-    fill();
-    fireEvent.click(screen.getByRole("button", { name: "Send for approval" }));
-
-    const heading = await screen.findByRole("heading", {
-      name: "Your claim is sent for approval",
-    });
-    await waitFor(() => expect(heading).toHaveFocus());
-  });
-
-  it("closes on Done, and only then", async () => {
-    const { onClose } = renderForm();
-    fill();
-    fireEvent.click(screen.getByRole("button", { name: "Send for approval" }));
-    await screen.findByRole("button", { name: "Done" });
 
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("gives back a clean form on Add another, for the same person", async () => {
-    renderForm({ colleagues });
-    fireEvent.change(screen.getByLabelText(/who is claiming/i), {
-      target: { value: "amara" },
-    });
+  it("files it for the person chosen, and keeps them for the next one", async () => {
+    const { onSubmit } = renderForm({ canFileForOthers: true });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Claim for somebody else" }),
+    );
     fill();
-    fireEvent.click(screen.getByRole("button", { name: "Send for approval" }));
-    expect(
-      await screen.findByRole("heading", {
-        name: "Amara Nwachukwu's claim is sent for approval",
-      }),
-    ).toBeInTheDocument();
+    expect(send()).toBeDisabled();
+    fireEvent.click(screen.getByRole("combobox", { name: /who is it for/i }));
+    fireEvent.click(screen.getByRole("option", { name: /Amara Nwachukwu/ }));
+    fireEvent.click(send());
+
+    await screen.findByRole("dialog", {
+      name: "Amara Nwachukwu's claim is sent for approval",
+    });
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ employeeId: "amara", amount: 12000 }),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Add another" }));
+    expect(amount()).toHaveValue("");
+    expect(what()).toHaveValue("");
+    expect(
+      screen.getByRole("combobox", { name: /who is it for/i }),
+    ).toHaveValue("Amara Nwachukwu");
+    expect(send()).toBeDisabled();
+  });
 
-    expect(screen.getByPlaceholderText("0.00")).toHaveValue("");
+  it("does not offer to claim for somebody else without the permission", () => {
+    renderForm();
     expect(
-      screen.getByPlaceholderText(
-        "Diesel for the office generator during the outage",
-      ),
-    ).toHaveValue("");
-    expect(screen.getByLabelText(/who is claiming/i)).toHaveValue("amara");
+      screen.queryByRole("button", { name: "Claim for somebody else" }),
+    ).toBeNull();
+  });
+
+  it("holds a claim over the limit, and says the limit", () => {
+    renderForm();
+    fill("t-meals");
+    fireEvent.change(screen.getByLabelText(/^receipt/i), {
+      target: { value: "No. 4471" },
+    });
+    expect(screen.getByText("Up to ₦20,000.00 a claim")).toBeInTheDocument();
+    expect(send()).toBeEnabled();
+
+    fireEvent.change(amount(), { target: { value: "20000.01" } });
     expect(
-      screen.getByRole("button", { name: "Send for approval" }),
-    ).toBeDisabled();
+      screen.getByText("Meals is up to ₦20,000.00 a claim"),
+    ).toBeInTheDocument();
+    expect(send()).toBeDisabled();
+  });
+
+  it("holds a claim with no receipt when the kind needs one", () => {
+    renderForm();
+    fill("t-meals");
+    expect(send()).toBeDisabled();
   });
 
   it("keeps the form, and says why, when the API refuses", async () => {
-    const onSubmit = vi
-      .fn()
-      .mockRejectedValue(new Error("Something went wrong. Try again."));
-    renderForm({ onSubmit });
+    renderForm({ onSubmit: vi.fn().mockRejectedValue(new Error("no")) });
     fill();
-    fireEvent.click(screen.getByRole("button", { name: "Send for approval" }));
+    fireEvent.click(send());
 
     expect(
       await screen.findByText("Something went wrong. Try again."),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: /sent for approval/ }),
-    ).toBeNull();
-    expect(screen.getByPlaceholderText("0.00")).toHaveValue("12000");
-  });
-});
-
-describe("a decision card", () => {
-  it("can be closed", () => {
-    const onDismiss = vi.fn();
-    render(<DecidedCard title="Approved" onDismiss={onDismiss} />);
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(onDismiss).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+    expect(what()).toHaveValue("Diesel for the generator");
   });
 });

@@ -10,7 +10,7 @@ import { ToastProvider } from "@/components/ui";
  * What is proved: each kind sends exactly the body the server wants (an id for the four that are
  * records, a date for the two that are days); leave is offered as dates and a status with the
  * sentence that the type and the reason are deliberately not cited; the server's refusal is shown as
- * it came with the choice still made; a toast says an act and never what was cited; and the dialog
+ * it came with the choice still made; nothing outside the letter says what was cited; and the dialog
  * starts blank each time it opens, so a reference chosen for one letter is never left for the next.
  */
 
@@ -204,8 +204,8 @@ describe("a refusal", () => {
   });
 });
 
-describe("a toast", () => {
-  it("says a reference was added and never what was cited", async () => {
+describe("once it is added", () => {
+  it("closes on the list it is now in, and says nothing of what was cited anywhere else", async () => {
     optionsFor.mockReturnValue({
       options: [{ value: "r-1", label: "A SECRET POLICY NAME, version 9" }],
       loading: false,
@@ -218,9 +218,9 @@ describe("a toast", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Add the reference" }),
     );
-    expect(await screen.findByText("Reference added")).toBeInTheDocument();
-    const toast = screen.getByText("Reference added").closest("div");
-    expect(toast?.textContent ?? "").not.toMatch(/SECRET/);
+    await waitFor(() => expect(onAdded).toHaveBeenCalled());
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 });
 

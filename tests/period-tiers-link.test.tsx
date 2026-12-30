@@ -2,7 +2,6 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiTierMap } from "@/lib/api/appraiser-tiers";
-import { TiersLinkCard } from "@/components/performance/tiers-link-card";
 import { mapView } from "./appraiser-tiers-fixtures";
 
 /**
@@ -13,36 +12,6 @@ import { mapView } from "./appraiser-tiers-fixtures";
  * server says the period uses tiers, for somebody who may manage it, and for a period that is running as well as
  * a draft: the tiers can still be changed while it runs.
  */
-
-describe("the card", () => {
-  it("links to the tiers for this period and says what the server says about empty spots", () => {
-    render(
-      <TiersLinkCard
-        cycleId="cycle-1"
-        summary="Ada has nobody in a tier. This never stops the period from starting."
-      />,
-    );
-    expect(
-      screen.getByText(
-        "Ada has nobody in a tier. This never stops the period from starting.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Review who appraises whom" }),
-    ).toHaveAttribute("href", "/performance/appraisers?period=cycle-1");
-  });
-
-  it("says nothing of its own about a spot when every spot is filled", () => {
-    render(<TiersLinkCard cycleId="cycle-1" summary={null} />);
-    expect(
-      screen.getByText(
-        "Each person's tiers come from the reporting line. Change anyone if you like.",
-      ),
-    ).toBeInTheDocument();
-  });
-});
-
-/* ---- the period page ---- */
 
 let stage: "DRAFT" | "SELF" | "PUBLISHED" = "DRAFT";
 let canManage = true;
@@ -138,9 +107,7 @@ vi.mock("@/lib/store/performance", async (original) => ({
 vi.mock("@/app/(app)/performance/period-dialogs", () => ({
   QuestionsDialog: () => null,
 }));
-vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({
-  AskPeersButton: () => null,
-}));
+vi.mock("@/app/(app)/performance/periods/[id]/ask-peers", () => ({}));
 vi.mock(
   "@/app/(app)/performance/periods/[id]/fairness/calibration-audit",
   () => ({ CalibrationAudit: () => null }),
@@ -177,44 +144,37 @@ beforeEach(() => {
   asked.length = 0;
 });
 
-const whoAppraisesStep = async () => {
+const whoAppraisesStep = () => {
   render(
     <ToastProvider>
       <PeriodScreen cycleId="cycle-1" />
     </ToastProvider>,
   );
-  await userEvent
-    .setup()
-    .click(screen.getByRole("button", { name: /Get ready: .* ready/ }));
   return within(
     screen.getByText("Who appraises whom").closest("li") as HTMLElement,
   );
 };
 
 describe("the Get ready list", () => {
-  it("says what the server says about an empty tier, where the period uses tiers", async () => {
-    const step = await whoAppraisesStep();
+  it("says what the server says about an empty tier, where the period uses tiers", () => {
+    const step = whoAppraisesStep();
     expect(
       step.getByText(/Bo Test has nobody in a tier\. A tier with nobody in it/),
     ).toBeInTheDocument();
   });
 
-  it("says the tiers come from the reporting line when the server has no empty tier to name", async () => {
+  it("says the tiers come from the reporting line when the server has no empty tier to name", () => {
     tiers = { map: mapView({ summary: null }) };
-    const step = await whoAppraisesStep();
+    const step = whoAppraisesStep();
     expect(
-      step.getByText(
-        "By tier, from the reporting line. Change anyone if you like.",
-      ),
+      step.getByText("By tier, from the reporting line."),
     ).toBeInTheDocument();
   });
 
-  it("keeps its older line for a period that uses no tiers, or where the server has none", async () => {
+  it("keeps its older line for a period that uses no tiers, or where the server has none", () => {
     tiers = { map: mapView({ inUse: false }) };
-    const step = await whoAppraisesStep();
-    expect(
-      step.getByText("From the reporting line. Change anyone if you like."),
-    ).toBeInTheDocument();
+    const step = whoAppraisesStep();
+    expect(step.getByText("From the reporting line.")).toBeInTheDocument();
     expect(step.queryByText(/has nobody in a tier/)).toBeNull();
   });
 });
@@ -222,34 +182,29 @@ describe("the Get ready list", () => {
 describe("the period's Settings tab", () => {
   it("links to the tiers of a draft that uses them, with the server's sentence", async () => {
     await openSettings();
-    expect(
-      screen.getByRole("link", { name: "Review who appraises whom" }),
-    ).toHaveAttribute("href", "/performance/appraisers?period=cycle-1");
+    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
+      "href",
+      "/performance/appraisers?period=cycle-1",
+    );
   });
 
   it("links to the tiers of a period that is running, because they can still change", async () => {
     stage = "SELF";
     await openSettings();
-    expect(
-      screen.getByRole("link", { name: "Review who appraises whom" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review" })).toBeInTheDocument();
     expect(asked).toContain("cycle-1");
   });
 
   it("draws no link for a period that uses no tiers", async () => {
     tiers = { map: mapView({ inUse: false }) };
     await openSettings();
-    expect(
-      screen.queryByRole("link", { name: "Review who appraises whom" }),
-    ).toBeNull();
+    expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
   });
 
   it("draws no link while the read is on its way, or where the server has no tiers", async () => {
     tiers = { map: null };
     await openSettings();
-    expect(
-      screen.queryByRole("link", { name: "Review who appraises whom" }),
-    ).toBeNull();
+    expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
   });
 
   it("asks nothing of the server for somebody who may not manage the period", () => {

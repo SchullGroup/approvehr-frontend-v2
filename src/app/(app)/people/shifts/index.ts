@@ -17,4 +17,3 @@
  */
 export { MyRota } from "./my-rota";
 export { RequestSwapModal } from "./request-swap";
-export { SwapPanel } from "./swaps";

@@ -135,8 +135,10 @@ export function useDragInto({
   const start = useCallback(
     (id: string, kind: string) => (event: React.PointerEvent<HTMLElement>) => {
       /* Primary button only: a right-click is a context menu and a middle-click
-         is a paste on Linux. Neither is a drag. */
-      if (event.button !== 0) return;
+         is a paste on Linux. Neither is a drag. A move carries no button of its
+         own (-1), and is what starts a drag of a whole card once it has gone a
+         few pixels. */
+      if (event.button > 0) return;
       event.preventDefault();
       commit({ id, kind, x: event.clientX, y: event.clientY, over: null });
       /* Capture, so the drag survives the pointer leaving the handle — which it

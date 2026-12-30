@@ -4,19 +4,17 @@ import { describe, expect, it, vi } from "vitest";
 import { ChoosePaidDialog } from "@/components/payroll/choose-paid-dialog";
 
 /**
- * Choosing who is paid on an extra payroll.
+ * Choosing who is paid on an extra payroll that exists.
  *
- * An extra payroll starts with everybody on it, and the reason to make one is
- * usually to pay one person. So the list has to get from "everybody" to "just
- * them" in a few presses, write nothing until the button is pressed, leave
- * exactly the unticked people off and, when somebody does not go through, say
- * who and keep them unticked so pressing it again is the retry.
+ * Whoever is on it is ticked. One list takes people off and puts people on, writes nothing until
+ * Save, changes exactly the ones that moved and, when somebody does not go through, says who and
+ * tries only them again.
  */
 
 const people = [
-  { employeeId: "a", name: "Ada Obi", employeeNo: "EMP-001" },
-  { employeeId: "b", name: "Bola Ade", employeeNo: "EMP-002" },
-  { employeeId: "c", name: "Chike Eze", employeeNo: "EMP-003" },
+  { employeeId: "a", name: "Ada Obi", employeeNo: "EMP-001", on: true },
+  { employeeId: "b", name: "Bola Ade", employeeNo: "EMP-002", on: true },
+  { employeeId: "c", name: "Chike Eze", employeeNo: "EMP-003", on: false },
 ];
 
 function setup(
@@ -25,86 +23,70 @@ function setup(
   const onDone = vi.fn();
   const onClose = vi.fn();
   const leave = vi.fn(leaveOff);
+  const putBack = vi.fn<(id: string) => Promise<void>>(() => Promise.resolve());
   render(
     <ChoosePaidDialog
-      open
       onClose={onClose}
       people={people}
       leaveOff={leave}
+      putBack={putBack}
       onDone={onDone}
     />,
   );
-  return { leave, onDone, onClose };
+  return { leave, putBack, onDone, onClose };
 }
 
+const box = (name: RegExp) => screen.getByRole("checkbox", { name });
+const save = () => screen.getByRole("button", { name: "Save" });
+
 describe("ChoosePaidDialog", () => {
-  it("starts with everybody ticked and nothing to press", () => {
+  it("starts with whoever is on it ticked, and nobody else", () => {
     setup();
-    expect(screen.getByText("3 of 3 ticked")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Pay 3 people" })).toBeDisabled();
+    expect(screen.getByText("2 of 3 chosen")).toBeInTheDocument();
+    expect(box(/Ada Obi/)).toBeChecked();
+    expect(box(/Chike Eze/)).not.toBeChecked();
   });
 
   it("will not leave everybody off", async () => {
     const user = userEvent.setup();
     setup();
-    await user.click(screen.getByRole("button", { name: "Untick everyone" }));
-    expect(screen.getByText("0 of 3 ticked")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Tick at least one" }),
-    ).toBeDisabled();
+    await user.click(box(/Ada Obi/));
+    await user.click(box(/Bola Ade/));
+    expect(save()).toBeDisabled();
   });
 
-  it("leaves off everybody who is not ticked, and only them", async () => {
+  it("changes exactly the people who moved, both ways, and only on Save", async () => {
     const user = userEvent.setup();
-    const { leave, onDone } = setup();
-
-    await user.click(screen.getByRole("button", { name: "Untick everyone" }));
-    await user.click(screen.getByRole("checkbox", { name: /Bola Ade/ }));
-    await user.click(screen.getByRole("button", { name: "Pay 1 person" }));
-
-    await waitFor(() =>
-      expect(onDone).toHaveBeenCalledWith({ leftOff: 2, failed: 0 }),
-    );
-    expect(leave.mock.calls.map(([id]) => id)).toEqual(["a", "c"]);
-  });
-
-  it("writes nothing until the button is pressed", async () => {
-    const user = userEvent.setup();
-    const { leave } = setup();
-    await user.click(screen.getByRole("button", { name: "Untick everyone" }));
-    await user.click(screen.getByRole("checkbox", { name: /Ada Obi/ }));
+    const { leave, putBack, onDone, onClose } = setup();
+    await user.click(box(/Bola Ade/));
+    await user.click(box(/Chike Eze/));
     expect(leave).not.toHaveBeenCalled();
+    expect(putBack).not.toHaveBeenCalled();
+
+    await user.click(save());
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(leave.mock.calls).toEqual([["b"]]);
+    expect(putBack.mock.calls).toEqual([["c"]]);
+    expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  it("finds somebody by name or staff number", async () => {
+  it("says who did not go through and tries only them again", async () => {
     const user = userEvent.setup();
-    setup();
-    await user.type(screen.getByLabelText("Search people"), "emp-003");
-    expect(
-      screen.getByRole("checkbox", { name: /Chike Eze/ }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("checkbox", { name: /Ada Obi/ }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("says who did not go through and keeps only them unticked", async () => {
-    const user = userEvent.setup();
-    const { onDone } = setup((id) =>
-      id === "c" ? Promise.reject(new Error("no")) : Promise.resolve(),
+    let refuse = true;
+    const { leave, putBack, onClose } = setup(() =>
+      refuse ? Promise.reject(new Error("no")) : Promise.resolve(),
     );
+    await user.click(box(/Ada Obi/));
+    await user.click(box(/Chike Eze/));
+    await user.click(save());
 
-    await user.click(screen.getByRole("button", { name: "Untick everyone" }));
-    await user.click(screen.getByRole("checkbox", { name: /Ada Obi/ }));
-    await user.click(screen.getByRole("button", { name: "Pay 1 person" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ada Obi");
+    expect(onClose).not.toHaveBeenCalled();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Chike Eze");
-    /* Bola went through; Chike is the only one still to try. */
-    expect(onDone).toHaveBeenCalledWith({ leftOff: 1, failed: 1 });
-    expect(screen.getByText("2 of 3 ticked")).toBeInTheDocument();
-    expect(
-      screen.getByRole("checkbox", { name: /Chike Eze/ }),
-    ).not.toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /Bola Ade/ })).toBeChecked();
+    refuse = false;
+    await user.click(save());
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(leave.mock.calls).toEqual([["a"], ["a"]]);
+    expect(putBack).toHaveBeenCalledTimes(1);
   });
 });

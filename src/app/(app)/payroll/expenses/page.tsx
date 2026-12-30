@@ -1,14 +1,23 @@
 import type { Metadata } from "next";
 import { ExpensesScreen } from "./expenses-screen";
+import { EXPENSE_TABS } from "./tabs";
 
 export const metadata: Metadata = {
   title: "Expenses",
   description: "Claims, approvals, and what you still owe staff.",
 };
 
-/* A client screen: approving a claim moves the outstanding total, the queue and
-   the register in one breath, so all three are live state. Only the metadata
-   stays on the server. */
-export default function ExpensesPage() {
-  return <ExpensesScreen />;
+/** `?view=types` is the old address of the list of what can be claimed. */
+export default async function ExpensesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    tab?: string | string[];
+    view?: string | string[];
+  }>;
+}) {
+  const { tab, view } = await searchParams;
+  const asked =
+    view === "types" ? "types" : EXPENSE_TABS.find((one) => one === tab);
+  return <ExpensesScreen asked={asked ?? null} />;
 }

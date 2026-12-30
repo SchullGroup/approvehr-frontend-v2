@@ -14,7 +14,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/assistant",
     "title": "Assistant",
-    "description": "Ask about your own records, and confirm any change it offers to make. Nothing is written until you press confirm."
+    "description": "Ask about your company's records and how to do things in ApproveHR."
   },
   {
     "href": "/billing/pay",
@@ -53,8 +53,13 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/hiring",
-    "title": "Hiring",
-    "description": "Every advertised role and everybody waiting on a decision."
+    "title": "Jobs",
+    "description": "Every job you are hiring for."
+  },
+  {
+    "href": "/hiring/candidates",
+    "title": "Candidates",
+    "description": "Everybody who has applied, and the ones nobody has looked at."
   },
   {
     "href": "/hiring/hired",
@@ -64,27 +69,17 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/hiring/interviews",
     "title": "Interviews",
-    "description": "Everything scheduled, and every scorecard still owed."
+    "description": "What is booked, what needs finishing and what is over."
   },
   {
     "href": "/hiring/my-interviews",
     "title": "My interviews",
-    "description": "The interviews you were invited to score."
+    "description": "The interviews you were asked to run."
   },
   {
     "href": "/hiring/offers",
-    "title": "Offer approvals",
-    "description": "Offers waiting on a decision before they reach a candidate."
-  },
-  {
-    "href": "/hiring/postings",
-    "title": "Job adverts",
-    "description": "Every job advert on your careers page: what is live, what is still a draft, and the link to share."
-  },
-  {
-    "href": "/hiring/postings/applications",
-    "title": "Applications",
-    "description": "Everyone who applied through your careers page, with screening in and turning down on the row."
+    "title": "Offers",
+    "description": "Offers to candidates, and where each one stands."
   },
   {
     "href": "/hiring/postings/settings",
@@ -93,17 +88,17 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/hiring/requisitions/new",
-    "title": "New requisition",
-    "description": "Open a new role in five steps."
+    "title": "New job",
+    "description": "Open a job and write its advert."
   },
   {
     "href": "/hiring/settings/accepted-offers",
-    "title": "Accepted offers",
+    "title": "When an offer is accepted",
     "description": "What happens when somebody accepts an offer."
   },
   {
     "href": "/hiring/settings/emails",
-    "title": "Candidate emails",
+    "title": "Emails to candidates",
     "description": "The wording of emails sent to candidates, and who they come from."
   },
   {
@@ -113,8 +108,8 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/hiring/settings/pipelines",
-    "title": "Pipeline templates",
-    "description": "The stages a new role starts with, and what each stage is for."
+    "title": "Hiring stages",
+    "description": "The stages a new job starts with, and what each stage is for."
   },
   {
     "href": "/hiring/settings/rejection-reasons",
@@ -123,8 +118,8 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/hiring/settings/retention",
-    "title": "Data retention",
-    "description": "How long rejected and withdrawn candidates are kept."
+    "title": "How long candidates are kept",
+    "description": "When rejected and withdrawn candidates are deleted, and what is never deleted."
   },
   {
     "href": "/hiring/settings/tags",
@@ -134,7 +129,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/hiring/talent-pool",
     "title": "Talent pool",
-    "description": "People kept on file for another role."
+    "description": "Candidates kept in mind for another job."
   },
   {
     "href": "/notifications",
@@ -164,7 +159,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/payroll/pay-setup",
     "title": "Pay setup",
-    "description": "Allowances, bonuses, deductions and payroll settings in one place, with what each one does to tax, pension and take-home pay."
+    "description": "What people are paid and what comes off it: salary, allowances, tax, pension, deductions and benefits."
   },
   {
     "href": "/payroll/payments",
@@ -189,7 +184,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/payroll/statutory",
     "title": "Statutory filings",
-    "description": "What August owes, to whom, and by when."
+    "description": "What is owed, to whom, and by when."
   },
   {
     "href": "/people",
@@ -244,7 +239,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/people/incomplete",
     "title": "Incomplete records",
-    "description": "Every employee missing a bank account, pension PIN or TIN, one click from the exact field."
+    "description": "Everybody missing a bank account, pension PIN or TIN."
   },
   {
     "href": "/people/leave",
@@ -254,7 +249,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/people/new",
     "title": "Add employee",
-    "description": "Create a record for a new starter, in two required steps."
+    "description": "Create a record for a new starter."
   },
   {
     "href": "/people/offboarding",
@@ -348,18 +343,18 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/performance/kpis/new",
-    "title": "New objective",
-    "description": "Write an objective one question at a time: the aim, the target, the period it counts in, then send it to be agreed."
+    "title": "Add objectives",
+    "description": "Write one objective or several, say whose they are and what they count in, then send them to be agreed."
   },
   {
     "href": "/performance/periods/new",
-    "title": "Draft a period",
-    "description": "Describe an appraisal period in a sentence or two and edit the goals and questions that come back. Nothing is created until the last screen."
+    "title": "New appraisal period",
+    "description": "Describe an appraisal period in a sentence or two and edit the objectives and questions that come back. Nothing is created until the last screen."
   },
   {
     "href": "/performance/results",
     "title": "Results",
-    "description": "How the company came out in an appraisal period: the average score, the average of each part and the average of each department."
+    "description": "How an appraisal period came out for the company, each department and each person, and every answer as a spreadsheet."
   },
   {
     "href": "/performance/skills",
@@ -423,8 +418,8 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/settings/ai",
-    "title": "Assistant settings",
-    "description": "Whether the assistant is switched on, which model answers, what is sent to it, and everywhere it appears."
+    "title": "AI",
+    "description": "What AI may help with in this company, and what each choice sends."
   },
   {
     "href": "/settings/announcements",
@@ -463,7 +458,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   },
   {
     "href": "/settings/features",
-    "title": "Turn on more features",
+    "title": "Features",
     "description": "Every capability in the product, one line each, with a switch."
   },
   {
@@ -514,7 +509,27 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/settings/performance",
     "title": "Appraisal scoring",
-    "description": "How an appraisal score is made, which sections and subsections an appraisal asks about and of whom, how an appraiser rule reaches people, what each rating is called, and what work is kept with a final rating."
+    "description": "How an appraisal score is made, how an appraiser rule reaches people, what each rating is called, and what work is kept with a final rating."
+  },
+  {
+    "href": "/settings/performance/competencies",
+    "title": "Competencies",
+    "description": "The competencies an appraisal asks about, under the section each belongs to."
+  },
+  {
+    "href": "/settings/performance/departments",
+    "title": "Department weights",
+    "description": "Which departments are scored on the company's weights, and which have their own."
+  },
+  {
+    "href": "/settings/performance/parts",
+    "title": "Parts of the score",
+    "description": "What an appraisal score is made of, and how much each part counts for."
+  },
+  {
+    "href": "/settings/performance/sections",
+    "title": "Appraisal sections",
+    "description": "The sections and subsections an appraisal asks about, and who is asked each."
   },
   {
     "href": "/settings/policies",

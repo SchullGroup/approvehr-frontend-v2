@@ -18,7 +18,6 @@
  * - **Done** is the status's *category*, never its name, as everywhere else.
  */
 
-import { isPastDue } from "./due";
 import { addDays, daysBetween } from "./dates";
 import { sumPoints } from "./progress";
 import { BREAKDOWN_TYPES, displayType } from "./terms";
@@ -52,43 +51,24 @@ export type ReportTiles = {
   overdue: number;
 };
 
-/** Days the "Done in 7 days" tile looks back, today included. */
+/** Days "done in the last 7 days" looks back, today included. */
 export const DONE_WINDOW_DAYS = 7;
 
-/**
- * The three tiles.
- *
- * - **Open**: not done, not an epic; the points still to do.
- * - **Done in 7 days**: finished today or in the six days before it, in the
- *   company's calendar; the points that shipped.
- * - **Overdue**: not done and past its deadline: an earlier day, or today at
- *   or after its due time (`nowHHMM`, the company's clock; without it, days only).
- */
-export function reportTiles(args: {
+/** Tasks finished today or in the six days before it, in the company's calendar. */
+export function doneInWeek(args: {
   statuses: readonly ProjectStatus[];
   issues: readonly Issue[];
   today: string;
   dayOf: (instant: string) => string | null;
-  nowHHMM?: string;
-}): ReportTiles {
+}): number {
   const { statuses, today, dayOf } = args;
-  const all = args.issues.filter(isCounted);
-  const open = all.filter((issue) => !isDone(statuses, issue));
   const since = addDays(today, -(DONE_WINDOW_DAYS - 1));
-  const doneInWeek = all.filter((issue) => {
-    if (!isDone(statuses, issue) || !issue.doneAt) return false;
+  return args.issues.filter((issue) => {
+    if (!isCounted(issue) || !isDone(statuses, issue) || !issue.doneAt)
+      return false;
     const day = dayOf(issue.doneAt);
     return day !== null && day >= since;
-  });
-  return {
-    open: { issues: open.length, points: pointsOf(open) },
-    doneInWeek: { issues: doneInWeek.length, points: pointsOf(doneInWeek) },
-    overdue: open.filter((issue) =>
-      args.nowHHMM
-        ? isPastDue(issue, today, args.nowHHMM)
-        : issue.dueDate !== null && issue.dueDate < today,
-    ).length,
-  };
+  }).length;
 }
 
 /* ------------------------------------------------------------------ scale -- */

@@ -61,8 +61,8 @@ describe("the screens that showed ISO dates", () => {
     const raw = [
       ["app/(app)/people/leave/leave-screen.tsx", "{r.from} → {r.to}"],
       ["app/(app)/people/leave/leave-screen.tsx", "{clash.from} → {clash.to}"],
-      ["app/(app)/approvals/inbox.tsx", "{row.decidedAt.slice(0, 10)}"],
-      ["app/(app)/approvals/inbox.tsx", "{lead} {row.requestedAt}"],
+      ["app/(app)/approvals/history-list.tsx", "{row.decidedAt.slice(0, 10)}"],
+      ["app/(app)/approvals/history-list.tsx", "{lead} {row.requestedAt}"],
       [
         "app/(app)/people/one-on-ones/one-on-ones-screen.tsx",
         "Due {series.nextDueOn}",
@@ -71,22 +71,14 @@ describe("the screens that showed ISO dates", () => {
         "app/(app)/people/one-on-ones/[id]/one-on-one-screen.tsx",
         "by {item.dueDate}",
       ],
+      ["app/(app)/hiring/candidates/new-applicants.tsx", "{row.appliedAt"],
+      ["app/(app)/hiring/candidates/all-applicants.tsx", "{row.appliedAt"],
       [
-        "app/(app)/hiring/postings/applications/applications-screen.tsx",
-        "Applied {application.appliedAt.slice(0, 10)}",
+        "app/(app)/hiring/candidates/[id]/candidate-screen.tsx",
+        "on {record.appliedOn}",
       ],
-      [
-        "app/(app)/hiring/requisitions/[id]/screening.tsx",
-        "Applied {row.appliedOn}",
-      ],
-      [
-        "app/(app)/hiring/postings/postings-screen.tsx",
-        '{posting.closesOn ?? "Open"}',
-      ],
-      [
-        "app/(app)/hiring/candidates/[id]/real-pipeline.tsx",
-        "from {offer.startDate}",
-      ],
+      ["components/hiring/advert/advert-panel.tsx", "{posting.closesOn}"],
+      ["app/(app)/hiring/candidates/[id]/offer.tsx", "from {offer.startDate}"],
       ["app/(app)/payroll/payroll-screen.tsx", "{run.payDate}</"],
       ["app/(app)/payroll/runs/new/wizard.tsx", "run.preparedAt.slice(0, 10)"],
       ["app/(app)/people/directory.tsx", "{e.startDate}</"],

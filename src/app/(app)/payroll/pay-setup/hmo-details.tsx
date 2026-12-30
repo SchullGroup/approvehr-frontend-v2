@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Disclosure } from "@/components/ui";
+import { DescriptionList, Disclosure } from "@/components/ui";
 import type { ApiComponentPeople } from "@/lib/api/pay-components";
 
 /**
@@ -12,13 +12,7 @@ import type { ApiComponentPeople } from "@/lib/api/pay-components";
  * looking at the HMO. Absent and null are different: a list with no such key is
  * not claiming that nobody has an ID, so this renders nothing for it.
  *
- * ## Why it counts only people who are on it
- *
- * Somebody who is not on the HMO has no card to enter, so they are not "missing"
- * anything. The count is "of the people who have it".
- *
- * Both fields are optional everywhere, so none of this is a warning: a company
- * that never enters a member ID sees "0 of 29 on file" and nothing in red.
+ * It counts only people who are on it: somebody who is not has no card to enter.
  */
 export function HmoDetails({ data }: { data: ApiComponentPeople }) {
   const carriesIds = data.people.some((person) => "memberNumber" in person);
@@ -29,31 +23,30 @@ export function HmoDetails({ data }: { data: ApiComponentPeople }) {
   const onFile = covered.length - missing.length;
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-line bg-canvas p-4">
-      <dl className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <dt className="text-meta text-muted">HMO provider</dt>
-          <dd className="mt-0.5 text-body-sm font-medium text-ink">
-            {data.provider ? (
+    <div>
+      <DescriptionList
+        layout="rows"
+        items={[
+          {
+            term: "HMO provider",
+            value: data.provider ? (
               data.provider
             ) : (
-              <span className="font-normal text-muted">Not on file</span>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-meta text-muted">Member IDs</dt>
-          <dd className="mt-0.5 text-body-sm font-medium text-ink">
-            {covered.length === 0
-              ? "Nobody is on it yet"
-              : `${onFile} of ${covered.length} on file`}
-          </dd>
-        </div>
-      </dl>
+              <span className="text-muted">Not on file</span>
+            ),
+          },
+          {
+            term: "Member IDs",
+            value:
+              covered.length === 0
+                ? "Nobody is on it yet"
+                : `${onFile} of ${covered.length} on file`,
+          },
+        ]}
+      />
 
       {missing.length > 0 && (
         <Disclosure
-          dense
           level={4}
           title="Still without a member ID"
           meta={
@@ -61,7 +54,9 @@ export function HmoDetails({ data }: { data: ApiComponentPeople }) {
               {missing.length}
             </span>
           }
-          hint="Add it on their record, under Pay & statutory."
+          className="mt-2.5 rounded-none border-x-0"
+          buttonClassName="rounded-none px-0"
+          panelClassName="border-t-0 px-0 pt-0"
         >
           <ul className="flex max-h-56 flex-col divide-y divide-line overflow-y-auto">
             {missing.map((person) => (

@@ -27,6 +27,7 @@ const row: QueueItem = {
 let setArchived: Mock<(...args: unknown[]) => Promise<void>>;
 
 vi.mock("@/lib/store/approvals-api", () => ({
+  useRecordChanges: () => null,
   useApprovalQueue: () => ({
     items: [row],
     counts: { pending: 1, withDeadline: 0, ageing: 0, atStake: 0 },

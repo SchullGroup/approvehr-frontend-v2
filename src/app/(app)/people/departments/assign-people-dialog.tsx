@@ -3,14 +3,7 @@
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/cn";
-import {
-  Badge,
-  Button,
-  Callout,
-  Checkbox,
-  Input,
-  Modal,
-} from "@/components/ui";
+import { Button, Checkbox, Input, Modal } from "@/components/ui";
 
 /**
  * Put a set of people into a department, or onto a team.
@@ -54,9 +47,6 @@ export function AssignPeopleDialog({
   title,
   description,
   effect,
-  extraContent,
-  countLabel,
-  statusOnly = false,
   candidates,
   confirmLabel,
   busy = false,
@@ -68,28 +58,6 @@ export function AssignPeopleDialog({
   description?: string;
   /** What this does to pay reporting. Always rendered when present. */
   effect?: string;
-  /**
-   * Say only "Added" or "Not added" beside each name, and nothing about where
-   * they sit or what they do. For a pay component, where the one question is
-   * who has it.
-   */
-  statusOnly?: boolean;
-  /**
-   * Fields specific to one caller — an amount, a start date — that belong
-   * above the picker rather than beside it. Generic on purpose: this dialog
-   * stays the one place "search, tick, confirm" is implemented, and a caller
-   * with something extra to ask owns that state itself and reads it back in
-   * its own `onAssign`, the same way it already owns `candidates`.
-   */
-  extraContent?: React.ReactNode;
-  /**
-   * What the footer count says is about to happen. Defaults to "move" — the
-   * department and team case this was written for — because that default
-   * has to keep reading right for the three existing callers with no change
-   * on their part. A caller assigning something that is not a move, an
-   * allowance rather than a person's department, passes its own verb.
-   */
-  countLabel?: (count: number) => string;
   candidates: AssignCandidate[];
   confirmLabel: string;
   busy?: boolean;
@@ -121,7 +89,6 @@ export function AssignPeopleDialog({
 
   /* Only the people whose unit actually changes. Sending somebody who is
      already here would make the API's "moved" count a lie. */
-  const chosen = [...picked];
   const moving = candidates.filter(
     (person) => picked.has(person.id) && !person.already,
   );
@@ -138,13 +105,9 @@ export function AssignPeopleDialog({
           <p className="text-body-sm text-muted">
             {moving.length === 0
               ? "Nobody chosen yet"
-              : (
-                  countLabel ??
-                  ((count) =>
-                    count === 1
-                      ? "1 person will move"
-                      : `${count} people will move`)
-                )(moving.length)}
+              : moving.length === 1
+                ? "1 person will move"
+                : `${moving.length} people will move`}
           </p>
           <div className="flex gap-2">
             <Button variant="secondary" onClick={onClose}>
@@ -163,19 +126,13 @@ export function AssignPeopleDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        {effect && (
-          <Callout tone="info" title="What this changes">
-            {effect}
-          </Callout>
-        )}
+        {effect && <p className="text-body-sm text-muted">{effect}</p>}
 
         {failed && (
-          <p role="status" className="text-body-sm text-danger-text">
+          <p role="status" className="text-body-sm text-ink">
             {failed}
           </p>
         )}
-
-        {extraContent}
 
         {/* `Input` has no `prefix` prop — wrapped by hand, the same way the
             directory's search box does it. */}
@@ -186,7 +143,7 @@ export function AssignPeopleDialog({
           />
           <Input
             value={query}
-            placeholder="Search by name, job title or where they are now"
+            placeholder="Search name, job title or department"
             className="pl-9"
             onChange={(event) => {
               const value = event.target.value;
@@ -204,38 +161,25 @@ export function AssignPeopleDialog({
             Nobody matches &ldquo;{query.trim()}&rdquo;.
           </p>
         ) : (
-          <ul className="flex max-h-[22rem] flex-col divide-y divide-line overflow-y-auto rounded-md border border-line">
+          <ul className="flex max-h-[22rem] flex-col divide-y divide-line overflow-y-auto border-y border-line">
             {visible.map((person) => (
               <li
                 key={person.id}
                 className={cn(
-                  "flex items-center justify-between gap-3 px-3 py-2.5",
-                  person.already && "bg-canvas",
+                  "flex items-center justify-between gap-3 py-2.5 pr-1",
                 )}
               >
                 <Checkbox
                   label={person.name}
-                  {...(person.jobTitle && !statusOnly
-                    ? { description: person.jobTitle }
-                    : {})}
+                  {...(person.jobTitle ? { description: person.jobTitle } : {})}
                   checked={person.already === true || picked.has(person.id)}
                   disabled={person.already === true || busy}
                   onChange={() => toggle(person.id)}
                 />
-                {statusOnly ? (
-                  person.already ? (
-                    <Badge tone="success" size="sm" dot>
-                      Added
-                    </Badge>
-                  ) : (
-                    <Badge tone="neutral" size="sm">
-                      Not added
-                    </Badge>
-                  )
-                ) : person.already ? (
-                  <Badge tone="neutral" size="sm">
+                {person.already ? (
+                  <span className="shrink-0 text-meta text-muted">
                     Already here
-                  </Badge>
+                  </span>
                 ) : person.currentLabel ? (
                   <span className="shrink-0 text-meta text-muted">
                     Now in {person.currentLabel}
@@ -248,14 +192,6 @@ export function AssignPeopleDialog({
               </li>
             ))}
           </ul>
-        )}
-
-        {chosen.length > moving.length && (
-          <p className="text-body-sm text-muted">
-            {statusOnly
-              ? "People already added are ticked and will not be added again."
-              : "People already here are ticked and will not be sent again."}
-          </p>
         )}
       </div>
     </Modal>

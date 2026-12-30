@@ -3,7 +3,7 @@ import { MyInterviewsScreen } from "./my-interviews-screen";
 
 export const metadata: Metadata = {
   title: "My interviews",
-  description: "The interviews you were invited to score.",
+  description: "The interviews you were asked to run.",
 };
 
 export default function MyInterviewsPage() {

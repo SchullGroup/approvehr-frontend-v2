@@ -1,7 +1,7 @@
 /**
- * What is said when a rating is made final.
+ * What is said when a score is made final.
  *
- * One of the two evidential moments of an appraisal: a rating becomes what a
+ * One of the two evidential moments of an appraisal: a score becomes what a
  * person was told. It is one-way, so what the screen says afterwards is worth
  * getting exactly right and worth testing without rendering anything. Two things
  * it is careful about:
@@ -14,9 +14,6 @@
  *   that says it five times.
  * - **Nothing is said about a person who was told.** `undefined` is an older API
  *   that does not send the field, which is not the same as "could not be told".
- *
- * Acknowledging has no copy of its own any more: it closes the dialog and the
- * screen says "Acknowledged" in a toast.
  */
 
 export type SignOffCopy = {
@@ -40,7 +37,7 @@ export function finalisedCopy({
 }): SignOffCopy {
   const first = subjectName.split(" ")[0] ?? subjectName;
   return {
-    title: `${subjectName}'s rating is final`,
+    title: `${subjectName}'s score is final`,
     details:
       subjectNotified === false
         ? [`${first} could not be told in the app. Tell them yourself.`]

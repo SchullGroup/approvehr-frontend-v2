@@ -281,6 +281,8 @@ function BulkCreateWindow({
       <Modal
         open={open}
         onClose={requestClose}
+        /* Asks for itself, with a draft to download. */
+        unsaved={false}
         dismissible={!busy}
         title={title}
         {...(description ? { description } : {})}
@@ -578,7 +580,7 @@ function DownloadMenu({
           />
           <div
             role="menu"
-            className={`${closing ? "animate-scale-out" : "animate-scale-in"} origin-top-right absolute right-0 z-50 mt-1.5 w-64 rounded-lg border border-line bg-surface p-1.5 shadow-lg`}
+            className={`${closing ? "motion-menu-out" : "motion-menu-in"} origin-top-right absolute right-0 z-50 mt-1.5 w-64 rounded-lg border border-line bg-surface p-1.5 shadow-lg`}
           >
             {(
               [
@@ -700,7 +702,11 @@ function Problems({
           <Callout
             key={kind}
             tone="warning"
-            title={rule?.title ?? `Some ${kind} were not found`}
+            title={
+              rule
+                ? `${String(names.length)} ${names.length === 1 ? rule.one : rule.many}`
+                : `Some ${kind} were not found`
+            }
           >
             {`${names.slice(0, 8).join(", ")}${names.length > 8 ? ` and ${String(names.length - 8)} more` : ""}. `}
             {rule?.action && (
@@ -834,15 +840,12 @@ function ResultView({
 }) {
   const noun = surface.dictionary.noun;
   const made = outcome.created + outcome.updated;
-  const extras = (surface.linkedStats ?? [])
-    .map((stat) => ({
-      label: stat.label,
-      value: outcome.extras[stat.key as keyof typeof outcome.extras],
-    }))
-    .filter(
-      (entry): entry is { label: string; value: number } =>
-        typeof entry.value === "number",
-    );
+  const extras = (surface.linkedStats ?? []).flatMap((stat) => {
+    const value = outcome.extras[stat.key as keyof typeof outcome.extras];
+    return typeof value === "number"
+      ? [`${String(value)} ${value === 1 ? stat.one : stat.many}`]
+      : [];
+  });
   const left = drafts
     .map((draft, index) => ({ draft, index }))
     .filter(({ draft }) => outcome.notLanded.includes(draft.key));
@@ -855,13 +858,7 @@ function ResultView({
           icon={<CheckCircle2 />}
           title={`${cap(countOf(made, noun))} created`}
         >
-          {extras.length > 0 && (
-            <p>
-              {extras
-                .map((entry) => `${entry.label}: ${String(entry.value)}`)
-                .join(" · ")}
-            </p>
-          )}
+          {extras.length > 0 && <p>{extras.join(" · ")}</p>}
           {outcome.notes.map((note) => (
             <p key={note}>{note}</p>
           ))}

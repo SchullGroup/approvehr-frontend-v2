@@ -159,7 +159,7 @@ describe("the person the review is about", () => {
     state.actingId = "emp-subject";
     mount();
     expect(
-      screen.getByRole("heading", { name: "Your manager review" }),
+      screen.getByRole("heading", { name: "Your appraisal" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Exceeds Expectations · 4.1")).toBeInTheDocument();
     /* The words over the figure are gone: the title says whose it is. */
@@ -182,8 +182,8 @@ describe("the person the review is about", () => {
     state.actingId = "emp-subject";
     state.review = review({ outcome: null });
     mount();
-    expect(screen.getByText("Score")).toBeInTheDocument();
-    expect(screen.getByText("2.1 out of 5")).toBeInTheDocument();
+    expect(screen.getByText("Score so far")).toBeInTheDocument();
+    expect(screen.getByText("2.1")).toBeInTheDocument();
     expect(screen.getByText("Objectives")).toBeInTheDocument();
   });
 
@@ -252,7 +252,7 @@ describe("what the person reads about their own sign-off", () => {
     mount();
     expect(screen.getByText(/acknowledged 23 Nov 2026/)).toBeInTheDocument();
     expect(
-      screen.getByRole("region", { name: "Their comment" }),
+      screen.getByRole("region", { name: "Emeka's comment" }),
     ).toHaveTextContent("Noted, thanks.");
     expect(screen.queryByText(/Emeka Anyanwu acknowledged this/)).toBeNull();
   });
@@ -292,13 +292,15 @@ describe("whoever decides", () => {
     state.review = review({ outcome: null });
     mount();
     expect(screen.queryByText("28%")).toBeNull();
-    expect(screen.getByText("2.1 out of 5")).toBeInTheDocument();
-    expect(screen.getByText("3.0 out of 5")).toBeInTheDocument();
+    expect(screen.getByText("Score so far")).toBeInTheDocument();
+    expect(screen.getByText("2.1")).toBeInTheDocument();
+    expect(screen.getByText("3.0")).toBeInTheDocument();
   });
 
   it("does not say the score a second time once the headline is the score of record", () => {
     mount();
-    expect(screen.queryByText("Score")).toBeNull();
-    expect(screen.queryByText("2.1 out of 5")).toBeNull();
+    expect(screen.getByText("Exceeds Expectations · 4.1")).toBeInTheDocument();
+    expect(screen.queryByText("Score so far")).toBeNull();
+    expect(screen.queryByText("2.1")).toBeNull();
   });
 });

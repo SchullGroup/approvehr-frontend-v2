@@ -175,7 +175,7 @@ describe("the tag", () => {
   });
 });
 
-describe("a card's objective and due date", () => {
+describe("a card's due date", () => {
   const base = (patch: Partial<Issue>): Issue => ({
     ...sampleData().issues.find((i) => i.key === "CHK-10")!,
     ...patch,
@@ -184,12 +184,10 @@ describe("a card's objective and due date", () => {
     render(
       <IssueCard
         issue={issue}
-        epic={null}
         people={people as never}
         statuses={[]}
         today="2026-11-12"
         done={false}
-        subtasks={null}
         dragging={false}
         canMove={false}
         onGrab={vi.fn()}
@@ -198,7 +196,7 @@ describe("a card's objective and due date", () => {
       />,
     );
 
-  it("shows the due date even when it is not late, and the objective as text", () => {
+  it("shows the due date even when it is not late, and leaves the objective to the panel", () => {
     draw(
       base({
         dueDate: "2026-12-12",
@@ -215,14 +213,13 @@ describe("a card's objective and due date", () => {
         },
       }),
     );
-    expect(screen.getByText(/^Due /)).toBeVisible();
-    expect(screen.getByText("Objective: Grow revenue")).toBeVisible();
+    expect(screen.getByText(/^Due/)).toBeVisible();
+    expect(screen.queryByText(/Grow revenue/)).toBeNull();
   });
 
-  it("draws neither for a task with no date and no objective", () => {
+  it("draws none for a task with no date", () => {
     draw(base({ dueDate: null }));
-    expect(screen.queryByText(/^Due /)).toBeNull();
-    expect(screen.queryByText(/^Objective:/)).toBeNull();
+    expect(screen.queryByText(/^Due/)).toBeNull();
   });
 });
 
@@ -235,12 +232,10 @@ describe("the board's card", () => {
     render(
       <IssueCard
         issue={issue}
-        epic={null}
         people={people as never}
         statuses={[]}
         today="2026-11-12"
         done
-        subtasks={null}
         dragging={false}
         canMove={false}
         onGrab={vi.fn()}
@@ -272,7 +267,6 @@ describe("the backlog's row", () => {
       <ul>
         <BacklogRow
           issue={issue}
-          epic={null}
           status={{
             id: "s",
             name: "Done",
@@ -284,7 +278,8 @@ describe("the backlog's row", () => {
           done
           dragging={false}
           canMove={false}
-          hasSprints={false}
+          today="2026-11-12"
+          timeZone="Africa/Lagos"
           options={[]}
           onGrab={vi.fn()}
           onOpen={vi.fn()}
@@ -299,37 +294,13 @@ describe("the backlog's row", () => {
 
   it("says a task was closed as won't do, beside its stage", () => {
     backlog(issueWith({ wontDo: WONT_DO }));
-    expect(screen.getByText("Won't do")).toBeInTheDocument();
+    /* Written for a phone and for a wide screen; CSS shows one of the two. */
+    expect(screen.getAllByText("Won't do")).toHaveLength(2);
   });
 
   it("says nothing for a task nobody marked", () => {
     backlog(issueWith({}));
     expect(screen.queryByText("Won't do")).toBeNull();
-  });
-  it("says the objective and the due date in plain text on a row", () => {
-    backlog(
-      issueWith({
-        dueDate: "2026-12-12",
-        objective: {
-          state: "LINKED",
-          source: "TASK",
-          goalId: "g1",
-          title: "Grow revenue",
-          level: "company",
-          keyResultId: null,
-          keyResultTitle: null,
-          visible: true,
-          message: "Linked",
-        },
-      }),
-    );
-    expect(screen.getByText("Grow revenue")).toBeVisible();
-    expect(screen.getByText(/^Due .*12/)).toBeVisible();
-  });
-
-  it("says nothing about an objective or a date a task does not have", () => {
-    backlog(issueWith({ dueDate: null }));
-    expect(screen.queryByText(/^Due /)).toBeNull();
   });
 });
 
@@ -337,9 +308,10 @@ describe("the Master list", () => {
   it("says which rows were closed as won't do, and only those", () => {
     rows = [row(1, { wontDo: true }), row(2)];
     render(<WorkTasks showProgram />);
-    const closed = screen.getByText("Task 1").closest("li")!;
-    expect(within(closed).getByText("Won't do")).toBeInTheDocument();
-    const finished = screen.getByText("Task 2").closest("li")!;
+    const closed = screen.getByText("Task 1").closest("tr")!;
+    /* Written for a phone and for a wide screen; CSS shows one of the two. */
+    expect(within(closed).getAllByText("Won't do").length).toBeGreaterThan(0);
+    const finished = screen.getByText("Task 2").closest("tr")!;
     expect(within(finished).queryByText("Won't do")).toBeNull();
   });
 
@@ -349,11 +321,15 @@ describe("the Master list", () => {
       row(2, { archivedBecause: "done" }),
     ];
     render(<WorkTasks showProgram archive />);
-    const closed = screen.getByText("Task 1").closest("li")!;
-    expect(within(closed).getByText("Closed as won't do")).toBeInTheDocument();
+    const closed = screen.getByText("Task 1").closest("tr")!;
+    expect(
+      within(closed).getAllByText("Closed as won't do").length,
+    ).toBeGreaterThan(0);
     expect(within(closed).queryByText(/^Finished /)).toBeNull();
-    const finished = screen.getByText("Task 2").closest("li")!;
-    expect(within(finished).getByText(/^Finished /)).toBeInTheDocument();
+    const finished = screen.getByText("Task 2").closest("tr")!;
+    expect(within(finished).getAllByText(/^Finished /).length).toBeGreaterThan(
+      0,
+    );
   });
 });
 

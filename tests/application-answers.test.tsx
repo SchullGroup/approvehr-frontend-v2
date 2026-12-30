@@ -173,7 +173,7 @@ describe("files", () => {
     const { rerender } = render(
       <ApplicationAnswers extras={extras({ answers: [file()] })} />,
     );
-    expect(screen.getByText(/Attached file/)).toHaveTextContent("PDF, 54 KB");
+    expect(screen.getByText("PDF, 54 KB")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Open file/ }),
     ).not.toBeInTheDocument();
@@ -209,7 +209,9 @@ describe("files", () => {
         openFile={opened}
       />,
     );
-    expect(screen.getByText("Flagged by the virus check")).toBeInTheDocument();
+    expect(
+      screen.getByText(/This file failed the virus check/),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Open file/ }),
     ).not.toBeInTheDocument();
@@ -233,58 +235,47 @@ describe("needs a look", () => {
     flagCount: 1,
   });
 
-  it("says one answer raised a flag, and that a flag is not a decision", () => {
-    render(<ApplicationAnswers extras={flagged} />);
-    /* A quiet line now: the title is visible and the rest sits behind its
-       info icon, still in the page for a screen reader. */
-    const note = screen
-      .getAllByText("Needs a look")
-      .find((el) => el.closest("p")?.textContent?.includes("raised a flag"));
-    expect(note).toBeDefined();
-    const region = note!.closest("p") as HTMLElement;
-    expect(region).toHaveTextContent("One answer raised a flag.");
-    expect(region).toHaveTextContent(
-      "It is not a decision, and nobody is rejected because of it.",
-    );
-  });
-
   it("marks the answer itself, with the reason, and leaves the others unmarked", () => {
     render(<ApplicationAnswers extras={flagged} />);
     const rows = screen.getAllByTestId("answer-row");
     expect(rows[0]).toHaveAttribute("data-flagged", "true");
     expect(rows[1]).toHaveAttribute("data-flagged", "false");
-    expect(within(rows[0]!).getByText("Needs a look")).toBeInTheDocument();
     expect(
       within(rows[0]!).getByText('Answered No to "Right to work in Nigeria?"'),
     ).toBeInTheDocument();
+    expect(within(rows[1]!).queryByText(/Answered/)).not.toBeInTheDocument();
   });
 
-  it("is never drawn as a rejection: no danger tone, no 'rejected' on the flag", () => {
+  it("still marks it when the API gives no reason", () => {
+    render(
+      <ApplicationAnswers
+        extras={extras({
+          answers: [row({ flagged: true, flagReason: null })],
+          flagCount: 1,
+        })}
+      />,
+    );
+    expect(screen.getByText("Worth a second look")).toBeInTheDocument();
+  });
+
+  it("is never drawn as a rejection: no danger tone, and nothing says they are out", () => {
     const { container } = render(<ApplicationAnswers extras={flagged} />);
     expect(container.innerHTML).not.toMatch(/danger/);
-    for (const flag of screen.getAllByText("Needs a look")) {
-      expect(
-        flag.closest("[data-testid=answer-row], div")?.textContent ?? "",
-      ).not.toMatch(/rejected\b(?! because)/i);
-    }
-    expect(
-      screen.queryByText(/disqualif|knocked out|auto/i),
-    ).not.toBeInTheDocument();
+    expect(container.textContent).not.toMatch(
+      /reject|turned down|disqualif|knocked out|auto/i,
+    );
   });
 
-  it("says several when there are several", () => {
-    render(<ApplicationAnswers extras={{ ...flagged, flagCount: 3 }} />);
-    expect(screen.getByText(/3 answers raised a flag\./)).toBeInTheDocument();
-  });
-
-  it("shows no note at all when nothing was flagged", () => {
+  it("says nothing of the kind when nothing was flagged", () => {
     render(<ApplicationAnswers extras={extras()} />);
-    expect(screen.queryByText("Needs a look")).not.toBeInTheDocument();
+    for (const answer of screen.getAllByTestId("answer-row"))
+      expect(answer).toHaveAttribute("data-flagged", "false");
+    expect(screen.queryByText("Worth a second look")).not.toBeInTheDocument();
   });
 });
 
 describe("a possible duplicate", () => {
-  it("names who, why, and links to the earlier application", () => {
+  it("says why, and links to the earlier application", () => {
     render(
       <ApplicationAnswers
         extras={extras({
@@ -298,24 +289,11 @@ describe("a possible duplicate", () => {
     );
     const marker = screen.getByTestId("duplicate-marker");
     expect(marker).toHaveTextContent(
-      "Possible duplicate: Ada Okafor gave the same phone number.",
+      "May have applied before, with the same phone number",
     );
     expect(
       within(marker).getByRole("link", { name: "See the earlier one" }),
     ).toHaveAttribute("href", "/hiring/candidates/earlier-1?kind=applicant");
-  });
-
-  it("copes with not knowing the name", () => {
-    render(
-      <ApplicationAnswers
-        extras={extras({
-          duplicate: { reason: "SAME_EMAIL", ofId: "e", ofName: null },
-        })}
-      />,
-    );
-    expect(screen.getByTestId("duplicate-marker")).toHaveTextContent(
-      "an earlier application gave the same email address",
-    );
   });
 
   it("does not merge or hide anything: the answers are still all there", () => {
@@ -330,7 +308,7 @@ describe("a possible duplicate", () => {
   });
 });
 
-describe("consent, source and reference", () => {
+describe("consent", () => {
   it("shows the date they agreed and the notice exactly as they were shown it", async () => {
     const user = userEvent.setup();
     render(
@@ -344,55 +322,21 @@ describe("consent, source and reference", () => {
         })}
       />,
     );
-    const record = screen.getByTestId("consent-record");
-    expect(record).toHaveTextContent(
-      "Agreed to the privacy notice on 15 Oct 2026",
-    );
     await user.click(
-      within(record).getByRole("button", {
-        name: /The notice they were shown/,
+      screen.getByRole("button", {
+        name: "Agreed to the privacy notice on 15 Oct 2026",
       }),
     );
+    const record = screen.getByTestId("consent-record");
     expect(record).toHaveTextContent("We keep it for a year.");
     expect(record).toHaveTextContent("Ask us to delete it.");
-    expect(record).toHaveTextContent("custom-2");
   });
 
   it("shows no consent line when none was given", () => {
     render(<ApplicationAnswers extras={extras()} />);
-    expect(screen.queryByTestId("consent-record")).not.toBeInTheDocument();
-  });
-
-  it("shows the reference and where they came from", () => {
-    render(
-      <ApplicationAnswers
-        extras={extras({ reference: "APP-7K2M9Q3X", source: "LinkedIn" })}
-      />,
-    );
-    expect(screen.getByText("APP-7K2M9Q3X")).toBeInTheDocument();
-    expect(screen.getByText("LinkedIn")).toBeInTheDocument();
-  });
-});
-
-describe("a row in the queue", () => {
-  it("keeps the answers behind a disclosure that says how many are answered", async () => {
-    const user = userEvent.setup();
-    render(
-      <ApplicationAnswers
-        compact
-        extras={extras({
-          answers: [
-            row({ id: "1" }),
-            row({ id: "2", label: "Blank", text: null }),
-          ],
-          flagCount: 1,
-        })}
-      />,
-    );
-    const toggle = screen.getByRole("button", { name: /Their answers/ });
-    expect(toggle).toHaveAccessibleName(/1 of 2 answered/);
-    await user.click(toggle);
-    expect(screen.getAllByTestId("answer-row")).toHaveLength(2);
+    expect(
+      screen.queryByRole("button", { name: /privacy notice/ }),
+    ).not.toBeInTheDocument();
   });
 });
 

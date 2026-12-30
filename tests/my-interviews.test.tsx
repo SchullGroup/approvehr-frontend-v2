@@ -48,50 +48,57 @@ beforeEach(() => {
 });
 
 describe("my interviews", () => {
-  it("says what the page shows and what it does not", async () => {
+  it("shows a name and a job, and never contact details or pay", async () => {
     renderInToasts(<MyInterviewsScreen />);
-    expect(
-      await screen.findByText(
-        /You see each candidate's name, the role and their CV, and nothing else about hiring/,
-      ),
-    ).toBeInTheDocument();
+    await screen.findByRole("table", { name: /waiting for your scorecard/ });
+    const page = document.body.textContent ?? "";
+    expect(page).not.toMatch(/@mail\.com/);
+    expect(page).not.toMatch(/\+234/);
+    expect(page).not.toMatch(/salary/i);
   });
 
   it("starts with the interviews that are waiting for the person's scorecard", async () => {
     renderInToasts(<MyInterviewsScreen />);
-    const owed = await screen.findByText("Your scorecard is owed");
-    expect(owed).toBeInTheDocument();
-    expect(screen.queryByText("Your scorecard is in")).not.toBeInTheDocument();
-    const row = owed.closest("li") as HTMLElement;
-    expect(within(row).getByText("Coming up")).toBeInTheDocument();
-    /* The candidate's name, not the link to join the call that is beside it. */
+    const table = await screen.findByRole("table", {
+      name: /waiting for your scorecard/,
+    });
+    const row = within(table).getAllByRole("row")[1] as HTMLElement;
     expect(
-      within(row).getByRole("link", { name: /^(?!Join)\w+ \w+$/ }),
-    ).toHaveAttribute(
+      within(row).getByRole("button", { name: "Add scorecard" }),
+    ).toBeInTheDocument();
+    expect(within(row).getByRole("link")).toHaveAttribute(
       "href",
       expect.stringMatching(/^\/hiring\/my-interviews\/app-/),
     );
   });
 
-  it("shows all of them on request, with the ones already scored marked", async () => {
+  it("keeps the one still to come on its own tab, with the link to join", async () => {
     const user = userEvent.setup();
     renderInToasts(<MyInterviewsScreen />);
-    await screen.findByText("Your scorecard is owed");
-    await user.click(screen.getByRole("radio", { name: "All of mine" }));
-    expect(await screen.findByText("Your scorecard is in")).toBeInTheDocument();
-    expect(screen.getByText("Your scorecard is owed")).toBeInTheDocument();
+    await user.click(await screen.findByRole("tab", { name: /Coming up/ }));
+    const table = await screen.findByRole("table", { name: /coming up/ });
+    expect(within(table).getAllByRole("row")).toHaveLength(2);
+    expect(
+      within(table).getByRole("link", { name: /^Join the call with/ }),
+    ).toHaveAttribute("href", "https://meet.google.com/abc-defg-hij");
+    /* Nothing is due before it happens. */
+    expect(
+      within(table).queryByRole("button", { name: "Add scorecard" }),
+    ).toBeNull();
   });
 
   it("lists the candidates they can see, with why, and how many scorecards are owed", async () => {
+    const user = userEvent.setup();
     renderInToasts(<MyInterviewsScreen />);
+    await user.click(await screen.findByRole("tab", { name: /Candidates/ }));
+    const table = await screen.findByRole("table", {
+      name: "Candidates you can see",
+    });
     expect(
-      await screen.findByText("Candidates you can see"),
-    ).toBeInTheDocument();
-    expect(screen.getAllByText("Invited to interview").length).toBeGreaterThan(
-      0,
-    );
+      within(table).getAllByText("Invited to interview").length,
+    ).toBeGreaterThan(0);
     /* One candidate for the interview still to come, one for the one that took place. */
-    expect(screen.getAllByText("1 scorecard owed")).toHaveLength(2);
+    expect(within(table).getAllByText("1 to add")).toHaveLength(2);
   });
 });
 
@@ -111,22 +118,20 @@ describe("one candidate", () => {
     expect(page).not.toMatch(/salary/i);
   });
 
-  it("says a scorecard is owed, and that scoring is blind", async () => {
+  it("asks for their scorecard, and says who reads it", async () => {
+    const user = userEvent.setup();
     open("app-01");
-    expect(
-      await screen.findByText("One scorecard is waiting for you"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /you see only your own, and what everybody wrote is for the hiring manager/,
-      ),
-    ).toBeInTheDocument();
+    await user.click(
+      await screen.findByRole("button", { name: "Add my scorecard" }),
+    );
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "Only you and the hiring manager see what you write.",
+    );
   });
 
   it("shows who else was invited and whether theirs is in, but never what they wrote", async () => {
     open("app-01");
-    await screen.findByText("One scorecard is waiting for you");
-    expect(screen.getByText(/Invited to score it:/)).toBeInTheDocument();
+    expect(await screen.findByText(/Invited to score it:/)).toBeInTheDocument();
     expect(screen.queryByText("Everyone's scorecards")).not.toBeInTheDocument();
   });
 
@@ -134,7 +139,7 @@ describe("one candidate", () => {
     const user = userEvent.setup();
     open("app-01");
     await user.click(
-      await screen.findByRole("button", { name: "Hand in my scorecard" }),
+      await screen.findByRole("button", { name: "Add my scorecard" }),
     );
     const dialog = await screen.findByRole("dialog", {
       name: "Submit a scorecard",
@@ -151,17 +156,13 @@ describe("one candidate", () => {
     );
     await user.click(within(dialog).getByRole("button", { name: "Submit" }));
 
-    expect(await screen.findByText("Your scorecard is in")).toBeInTheDocument();
-    expect(await screen.findByText("Your scorecard")).toBeInTheDocument();
+    const mine = await screen.findByText("Your scorecard");
     expect(
       screen.getByText(/^Technical depth:/).closest("li"),
     ).toHaveTextContent("Technical depth: 5 / 5");
-    expect(screen.getByText("Score 5.00")).toBeInTheDocument();
+    expect(mine.parentElement).toHaveTextContent("Score 5.00");
     expect(
-      screen.queryByText("One scorecard is waiting for you"),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Hand in my scorecard" }),
+      screen.queryByRole("button", { name: "Add my scorecard" }),
     ).not.toBeInTheDocument();
     expect(demoPipeline.current().scorecards).toHaveLength(1);
   });
@@ -170,13 +171,14 @@ describe("one candidate", () => {
     const user = userEvent.setup();
     open("app-01");
     await user.click(
-      await screen.findByRole("button", { name: "Hand in my scorecard" }),
+      await screen.findByRole("button", { name: "Add my scorecard" }),
     );
     const dialog = await screen.findByRole("dialog");
     await user.selectOptions(
       within(dialog).getByRole("combobox", { name: "Score for Communication" }),
       "4",
     );
+    await user.click(within(dialog).getByRole("button", { name: "More" }));
     await user.clear(
       within(dialog).getByRole("textbox", { name: "Weight for Communication" }),
     );
@@ -203,7 +205,7 @@ describe("one candidate", () => {
   it("has no CV link in a place that has no files, and says so", async () => {
     open("app-02");
     await waitFor(() =>
-      expect(screen.getByText("There is no CV on file.")).toBeInTheDocument(),
+      expect(screen.getByText("No CV on file")).toBeInTheDocument(),
     );
     expect(
       screen.queryByRole("button", { name: "Open CV" }),

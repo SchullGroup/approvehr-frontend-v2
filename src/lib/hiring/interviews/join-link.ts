@@ -42,18 +42,6 @@ export function joinLinkProblem(value: string): string | null {
   return null;
 }
 
-/** What kind of call a link looks like, for the line under it. `null` when it is none we know. */
-export function joinLinkProvider(value: string): string | null {
-  const text = value.trim();
-  if (joinLinkProblem(text) !== null || text === "") return null;
-  const host = new URL(text).hostname.toLowerCase();
-  if (host === "meet.google.com") return "Google Meet";
-  if (host === "zoom.us" || host.endsWith(".zoom.us")) return "Zoom";
-  if (host === "teams.microsoft.com" || host === "teams.live.com")
-    return "Microsoft Teams";
-  return null;
-}
-
 /** The link as it should be stored: trimmed, or `null` when there is none. */
 export function cleanJoinLink(value: string): string | null {
   const text = value.trim();

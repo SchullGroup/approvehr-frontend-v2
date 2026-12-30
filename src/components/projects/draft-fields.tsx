@@ -16,10 +16,12 @@ import { cn } from "@/lib/cn";
  * `clean` normalises what was typed before it is compared and sent; returning
  * `null` rejects it and puts the saved value back (an empty title, for instance).
  *
- * `buttons` adds Save and Cancel under the field while it is being edited, and a
- * short "Saved" after. Leaving the field still saves; the buttons are there
- * because a field that saves itself with nothing on screen to say so reads as
- * one that has not been saved at all.
+ * `data-saves-itself` tells the panel round it that closing loses nothing here.
+ *
+ * `buttons` adds Save and Cancel under the field while it is being edited.
+ * Leaving the field still saves; the buttons are there because a field that saves
+ * itself with nothing on screen to say so reads as one that has not been saved at
+ * all. "Saved" is said to a screen reader; on the page the text itself says it.
  */
 
 type CommonProps = {
@@ -109,6 +111,7 @@ export function DraftInput({
   return (
     <Input
       {...props}
+      data-saves-itself=""
       value={field.draft}
       onChange={(event) => field.setDraft(event.target.value)}
       onFocus={field.focus}
@@ -128,9 +131,13 @@ export function DraftTextarea({
   onCommit,
   clean,
   buttons = false,
+  quiet = false,
+  className,
   ...props
 }: CommonProps & {
   buttons?: boolean;
+  /** Reads as text until it is pointed at or typed in, and grows with what is in it. */
+  quiet?: boolean;
 } & Omit<
     React.TextareaHTMLAttributes<HTMLTextAreaElement>,
     "value" | "onChange" | "onBlur" | "onFocus"
@@ -138,10 +145,15 @@ export function DraftTextarea({
   const field = useDraft(value, onCommit, clean);
   const ref = useRef<HTMLTextAreaElement>(null);
   return (
-    <div>
+    <div data-saves-itself="">
       <Textarea
         {...props}
         ref={ref}
+        className={cn(
+          quiet &&
+            "-mx-[calc(0.5rem+1px)] block min-h-10 w-[calc(100%+1rem+2px)] resize-none border-transparent bg-transparent px-2 py-1.5 leading-relaxed field-sizing-content hover:border-transparent hover:bg-canvas focus:bg-surface",
+          className,
+        )}
         value={field.draft}
         onChange={(event) => field.setDraft(event.target.value)}
         onFocus={field.focus}
@@ -171,7 +183,7 @@ function DraftButtons({
       <div className="mt-2 flex items-center gap-2">
         <Button
           size="sm"
-          variant="primary"
+          variant="outline"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             field.save();
@@ -196,7 +208,7 @@ function DraftButtons({
   }
   if (field.saved) {
     return (
-      <p role="status" className="mt-1 text-meta text-success-text">
+      <p role="status" className="sr-only">
         Saved
       </p>
     );
@@ -248,7 +260,7 @@ export function DraftHeading({
   }
 
   return (
-    <div>
+    <div data-saves-itself="">
       <textarea
         ref={ref}
         rows={1}
@@ -265,7 +277,7 @@ export function DraftHeading({
           }
         }}
         className={cn(
-          "block w-full resize-none overflow-hidden rounded-md border border-transparent bg-transparent px-2 py-1 -mx-2 text-h4 text-ink",
+          "block w-[calc(100%+0.5rem)] resize-none overflow-hidden rounded-md border border-transparent bg-transparent px-2 py-1 -ml-2 text-h4 text-ink",
           "hover:bg-canvas focus:border-accent-text focus:bg-surface focus:outline-none focus:ring-3 focus:ring-accent/25",
           "disabled:hover:bg-transparent",
           className,

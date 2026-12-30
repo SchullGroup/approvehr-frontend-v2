@@ -618,14 +618,37 @@ describe("Find", () => {
     }
   });
 
+  it("still finds Recruitment by the rows it used to have", () => {
+    /* Nine rows became six. Somebody who learned the old ones types their names. */
+    for (const [old, row] of [
+      ["new role", "Jobs"],
+      ["job adverts", "Jobs"],
+      ["requisition", "Jobs"],
+      ["applications", "Candidates"],
+      ["cv", "Candidates"],
+      ["hired", "Offers"],
+      ["hiring settings", "Settings"],
+      ["pipelines", "Settings"],
+      ["careers page", "Settings"],
+    ] as const) {
+      expect(names(old)[0], `"${old}"`).toBe(`Recruitment › ${row}`);
+    }
+  });
+
   it("finds My tasks by the old word for a task", () => {
     expect(names("issues")).toContain("Projects › My tasks");
   });
 
   it("finds every door in a group by the group's name, label matches first", () => {
     const found = names("recruitment");
-    /* Eight doors, and Hired (where an accepted offer lands) is the ninth. */
-    expect(found.filter((n) => n.startsWith("Recruitment ›")).length).toBe(9);
+    expect(found.filter((n) => n.startsWith("Recruitment ›"))).toEqual([
+      "Recruitment › Jobs",
+      "Recruitment › Candidates",
+      "Recruitment › Interviews",
+      "Recruitment › Offers",
+      "Recruitment › Talent pool",
+      "Recruitment › Settings",
+    ]);
   });
 
   it("finds a door added to a group tomorrow, with no change here", () => {

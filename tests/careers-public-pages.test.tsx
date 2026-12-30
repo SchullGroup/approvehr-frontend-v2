@@ -121,7 +121,11 @@ describe("the list of open roles", () => {
       screen.getByRole("heading", { name: "Payroll Analyst" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Apply by 30 November 2026")).toBeInTheDocument();
-    const links = screen.getAllByRole("link", { name: /See the role/ });
+    /* The job title is the link, so a list of links reads as a list of jobs. */
+    const links = [
+      screen.getByRole("link", { name: "Payroll Analyst" }),
+      screen.getByRole("link", { name: "HR Officer" }),
+    ];
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "/careers/acme/payroll-analyst",
       "/careers/acme/hr-officer",
@@ -133,7 +137,7 @@ describe("the list of open roles", () => {
     fetchMock.mockResolvedValue(json(200, { data: [], meta: { total: 0 } }));
     await openList();
 
-    expect(screen.getByText("Nothing open right now")).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is open right now/)).toBeInTheDocument();
     expect(screen.queryByTestId("careers-notice")).not.toBeInTheDocument();
   });
 
@@ -176,7 +180,7 @@ describe("the list of open roles", () => {
       within(notice).getByRole("link", { name: "Try again" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText("Nothing open right now"),
+      screen.queryByText(/Nothing is open right now/),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/could not load/i)).not.toBeInTheDocument();
   });
@@ -465,5 +469,38 @@ describe("one role", () => {
     expect(
       within(notice).getByRole("link", { name: "Try again" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("the link to a job that is no longer open", () => {
+  const gone = (reason: string) =>
+    json(404, {
+      error: {
+        code: "not_found",
+        message: "Not found.",
+        details: { reason, title: "Payroll Analyst", company: "Acme Ltd" },
+      },
+    });
+
+  it.each([
+    ["filled", "This job has been filled"],
+    ["closed", "This job has closed"],
+  ])("says it is %s, with a way to the others", async (reason, heading) => {
+    fetchMock.mockResolvedValue(gone(reason));
+    await openRole();
+    expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "See what else is open" }),
+    ).toHaveAttribute("href", "/careers/acme");
+  });
+
+  it("stays a plain 404 when the API says nothing about it", async () => {
+    fetchMock.mockResolvedValue(
+      json(404, { error: { code: "not_found", message: "Not found." } }),
+    );
+    const { one } = await pages();
+    await expect(
+      one({ params: Promise.resolve({ org: "acme", role: "typo" }) }),
+    ).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
   });
 });

@@ -1,24 +1,29 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ClipboardCheck } from "lucide-react";
 import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
   Checkbox,
-  EmptyState,
   LoadState,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
+  TableWrap,
   TextLink,
-  useToast,
+  rowClick,
 } from "@/components/ui";
+import { LedgerSection } from "@/components/ui/ledger";
+import { NoAccess } from "@/components/portal/require-permission";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import { ApiError } from "@/lib/api/client";
 import { employees, type ApiRequiredOverview } from "@/lib/api/endpoints";
 import { useCan } from "@/lib/permissions";
 import { useSession } from "@/lib/store/session";
+import { refusalText } from "../setting-rows";
+import { SaveBar } from "../save-bar";
 
 /**
  * Which personal details staff must fill in, and who still has gaps.
@@ -32,11 +37,12 @@ import { useSession } from "@/lib/store/session";
 export function RequiredDetailsScreen() {
   const canManage = useCan("MANAGE_SETTINGS");
   const { isConnected } = useSession();
-  const toast = useToast();
+  const router = useRouter();
   const [overview, setOverview] = useState<ApiRequiredOverview | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
@@ -69,14 +75,11 @@ export function RequiredDetailsScreen() {
       <>
         {header}
         <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<ClipboardCheck aria-hidden="true" />}
-              title="Choosing required details is not part of your access"
-              description="It applies to everybody in the company, so it needs the settings permission."
-            />
-          </Card>
+          <NoAccess
+            title="Choosing required details is not part of your access"
+            what="Choosing what staff must fill in"
+            permission="MANAGE_SETTINGS"
+          />
         </PageBody>
       </>
     );
@@ -90,27 +93,13 @@ export function RequiredDetailsScreen() {
   async function save() {
     if (!chosen) return;
     setBusy(true);
+    setRefused(null);
     try {
       const result = await employees.setRequiredDetails(chosen);
       setOverview(result);
       setChosen(result.required.map((r) => r.field));
-      toast.push({
-        title: "Saved",
-        tone: "success",
-        detail:
-          result.required.length === 0
-            ? "Nothing is required now."
-            : `${result.outstanding.length} of ${result.staff} staff still have something to fill in. They will see a reminder on their dashboard.`,
-      });
     } catch (caught) {
-      toast.push({
-        title: "That did not save",
-        tone: "danger",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-      });
+      setRefused(refusalText(caught));
     } finally {
       setBusy(false);
     }
@@ -119,7 +108,7 @@ export function RequiredDetailsScreen() {
   return (
     <>
       {header}
-      <PageBody className="flex flex-col gap-5">
+      <PageBody className="flex flex-col gap-10">
         <LoadState
           loading={!overview && !failure}
           error={failure}
@@ -132,14 +121,9 @@ export function RequiredDetailsScreen() {
         >
           {overview && chosen && (
             <>
-              <Card>
-                <CardHeader
-                  level={2}
-                  title="What staff must fill in"
-                  description="Ticked details are marked on My profile, cannot be left blank there, and are asked for on the dashboard until filled in. Nothing else is blocked."
-                />
-                <CardBody className="flex flex-col gap-4">
-                  <div className="grid gap-2 sm:grid-cols-2">
+              <LedgerSection title="What staff must fill in">
+                <div className="flex max-w-3xl flex-col gap-4 border-t border-line pt-4">
+                  <div className="grid gap-x-10 gap-y-2.5 sm:grid-cols-2">
                     {overview.options.map((option) => (
                       <Checkbox
                         key={option.field}
@@ -158,68 +142,77 @@ export function RequiredDetailsScreen() {
                       />
                     ))}
                   </div>
-                  <p className="text-meta text-muted">
-                    Bank, pension and tax numbers are not here: payroll already
-                    checks those before a run. See{" "}
+                  <p className="text-body-sm text-muted">
+                    Bank, pension and tax numbers are in{" "}
                     <TextLink href="/people/incomplete">
-                      incomplete records
+                      Incomplete records
                     </TextLink>
                     .
                   </p>
-                  <div>
-                    <Button
-                      variant="accent"
-                      size="sm"
-                      loading={busy}
-                      disabled={!dirty || busy}
-                      onClick={() => void save()}
-                    >
-                      Save
-                    </Button>
-                  </div>
-                </CardBody>
-              </Card>
+                  <SaveBar
+                    dirty={dirty}
+                    saving={busy}
+                    refused={refused}
+                    onSave={() => void save()}
+                    onDiscard={() => {
+                      setChosen(saved);
+                      setRefused(null);
+                    }}
+                  />
+                </div>
+              </LedgerSection>
 
               {overview.required.length > 0 && (
-                <Card>
-                  <CardHeader
-                    level={2}
-                    title="Who still has gaps"
-                    description={
-                      overview.outstanding.length === 0
-                        ? `All ${overview.staff} current staff have filled in everything required.`
-                        : `${overview.outstanding.length} of ${overview.staff} current staff.`
-                    }
-                  />
-                  {overview.outstanding.length > 0 && (
-                    <CardBody className="p-0">
-                      <ul className="divide-y divide-line">
-                        {overview.outstanding.map((person) => (
-                          <li
-                            key={person.employeeId}
-                            className="flex flex-wrap items-center justify-between gap-2 px-5 py-3"
-                          >
-                            <span className="min-w-0">
-                              <TextLink href={`/people/${person.employeeId}`}>
-                                {person.name}
-                              </TextLink>
-                              <span className="ml-2 text-meta text-muted">
-                                {person.employeeNo}
-                              </span>
-                            </span>
-                            <span className="flex flex-wrap gap-1.5">
-                              {person.missing.map((m) => (
-                                <Badge key={m.field} tone="warning" size="sm">
-                                  {m.label}
-                                </Badge>
-                              ))}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </CardBody>
+                <LedgerSection
+                  title="Who still has gaps"
+                  action={
+                    overview.outstanding.length > 0 && (
+                      <span className="tabular text-body-sm text-muted">
+                        {overview.outstanding.length} of {overview.staff} people
+                      </span>
+                    )
+                  }
+                >
+                  {overview.outstanding.length === 0 ? (
+                    <p className="border-t border-line pt-3 text-body-sm text-muted">
+                      Everybody has filled these in.
+                    </p>
+                  ) : (
+                    <TableWrap caption="People with a required detail missing">
+                      <THead>
+                        <TH>Person</TH>
+                        <TH>Still to fill in</TH>
+                      </THead>
+                      <TBody>
+                        {overview.outstanding.map((person) => {
+                          const href = `/people/${person.employeeId}`;
+                          return (
+                            <TR
+                              key={person.employeeId}
+                              interactive
+                              onClick={rowClick(() => router.push(href))}
+                            >
+                              <TDPrimary
+                                title={
+                                  <Link
+                                    href={href}
+                                    className="text-ink underline-offset-4 hover:underline"
+                                  >
+                                    {person.name}
+                                  </Link>
+                                }
+                                subtitle={person.employeeNo}
+                              />
+                              <TD>
+                                {person.missing.map((m) => m.label).join(", ")}
+                              </TD>
+                            </TR>
+                          );
+                        })}
+                      </TBody>
+                    </TableWrap>
                   )}
-                </Card>
+                </LedgerSection>
               )}
             </>
           )}

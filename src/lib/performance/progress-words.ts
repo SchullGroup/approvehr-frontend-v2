@@ -28,21 +28,6 @@ export function hasStarted(steps: readonly ApiProgressStep[]): boolean {
   return steps.some((step) => step.done || step.answered > 0);
 }
 
-/**
- * "Step 2 of 4: Core competencies", and what is answered of it when something is.
- * Null when there are no steps, or when every step is done.
- */
-export function stepLine(steps: readonly ApiProgressStep[]): string | null {
-  if (steps.length === 0) return null;
-  const index = steps.findIndex((step) => !step.done);
-  if (index === -1) return null;
-  const step = steps[index];
-  const where = `Step ${String(index + 1)} of ${String(steps.length)}: ${step?.label ?? ""}`;
-  return step && step.answered > 0 && step.total > 0
-    ? `${where}, ${String(step.answered)} of ${String(step.total)} answered`
-    : where;
-}
-
 /** Under a person in a team list: "1 of 2 answered", or nothing when nothing is. */
 export function answeredLine(steps: readonly ApiProgressStep[]): string | null {
   const { answered, total } = answeredIn(steps);

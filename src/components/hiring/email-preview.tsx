@@ -1,6 +1,6 @@
 "use client";
 
-import { Callout, Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui";
 import type { EmailPreview } from "@/lib/hiring/comms/model";
 
 /**
@@ -37,9 +37,8 @@ export function EmailPreviewPane({
 
   if (!preview.valid) {
     return (
-      <p className="rounded-md border border-dashed border-line-strong p-4 text-body-sm text-muted">
-        There is no preview yet. Fix what is marked on the left, and it will
-        appear here.
+      <p className="text-body-sm text-muted">
+        There is no preview yet. Fix what is marked and it will appear here.
       </p>
     );
   }
@@ -50,17 +49,17 @@ export function EmailPreviewPane({
         loading ? "flex flex-col gap-3 opacity-60" : "flex flex-col gap-3"
       }
     >
-      <p className="text-meta text-muted">
+      <p className="text-body-sm text-muted">
         {preview.sample
-          ? "Made with made-up details, so you can see the shape."
-          : "Made with this person's own details."}
+          ? "How it looks, with made-up details."
+          : "How it looks, with this person's own details."}
       </p>
 
       {preview.missing.length > 0 && (
-        <Callout tone="warning" title="This would not be sent">
-          {list(preview.missing)} has no value for this person, and an email
-          with a blank in it is worse than none.
-        </Callout>
+        <p className="text-body-sm text-body">
+          This would not be sent: there is nothing to put in{" "}
+          {list(preview.missing)} for this person.
+        </p>
       )}
 
       {preview.html ? (

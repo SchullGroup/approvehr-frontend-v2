@@ -104,15 +104,24 @@ describe("the task drawer", () => {
 
   beforeEach(() => vi.clearAllMocks());
 
-  it("shows five fields, and the rest sit in a closed More details", async () => {
+  it("shows who, when and how far along, and the rest sits in a closed More", async () => {
     draw();
     const details = within(aside());
-    for (const label of ["Stage", "Assignees", "Due", "Priority"]) {
+    for (const label of ["Stage", "Who", "Due"]) {
       expect(details.getByText(label)).toBeVisible();
     }
-    const more = details.getByRole("button", { name: /^More details/ });
+    const more = details.getByRole("button", { name: /^More(?! for)/ });
     expect(more).toHaveAttribute("aria-expanded", "false");
-    for (const label of ["Effort", "Cycle", "Initiative", "Labels", "Type"]) {
+    /* A priority that is not the usual one is said without opening it. */
+    expect(more).toHaveTextContent("Highest priority");
+    for (const label of [
+      "Priority",
+      "Effort",
+      "Cycle",
+      "Initiative",
+      "Labels",
+      "Type",
+    ]) {
       expect(details.getByLabelText(label)).not.toBeVisible();
     }
     expect(details.getByText("Set by")).not.toBeVisible();
@@ -121,13 +130,16 @@ describe("the task drawer", () => {
     expect(details.getByLabelText("Labels")).toBeVisible();
   });
 
-  it("puts the description before the details, so a phone reads it first", () => {
+  it("puts the description straight after the few facts, before subtasks and comments", () => {
     draw();
-    const description = screen.getByText("Description");
-    expect(
-      description.compareDocumentPosition(aside()) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    const description = screen.getByRole("textbox", { name: "Description" });
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(aside(), description)).toBe(true);
+    expect(follows(description, screen.getByText("Subtasks"))).toBe(true);
+    expect(follows(description, screen.getByLabelText("Add a comment"))).toBe(
+      true,
+    );
   });
 
   it("deletes from the one menu, and asks in a dialog rather than a box in the page", async () => {
@@ -152,11 +164,14 @@ describe("the task drawer", () => {
     await waitFor(() => expect(actions.deleteIssue).toHaveBeenCalledTimes(1));
   });
 
-  it("offers no menu to somebody who can change nothing", () => {
+  it("offers somebody who can change nothing only the link to it", async () => {
     draw({ canWork: false, canManage: false });
+    await userEvent.click(
+      screen.getByRole("button", { name: "More for this task" }),
+    );
     expect(
-      screen.queryByRole("button", { name: "More for this task" }),
-    ).toBeNull();
+      screen.getAllByRole("menuitem").map((el) => el.textContent?.trim()),
+    ).toEqual(["Copy link"]);
   });
 });
 
@@ -166,8 +181,6 @@ describe("the board card", () => {
     render(
       <IssueCard
         issue={{ ...chk10(data), ...patch }}
-        epic={data.issues.find((i) => i.type === "EPIC") ?? null}
-        subtasks={{ done: 1, total: 3 }}
         people={people as never}
         statuses={data.project.statuses}
         today="2026-10-15"
@@ -199,14 +212,12 @@ describe("the board card", () => {
 
   it("shows priority only when it is not the usual one", () => {
     draw({ priority: "MEDIUM" });
-    expect(screen.queryByRole("img", { name: /priority$/ })).toBeNull();
+    expect(screen.queryByText(/priority$/)).toBeNull();
   });
 
   it("shows a priority that is not the usual one", () => {
     draw({ priority: "HIGHEST" });
-    expect(
-      screen.getByRole("img", { name: "Highest priority" }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Highest priority")).toBeInTheDocument();
   });
 });
 
@@ -228,23 +239,33 @@ describe("the List table", () => {
 
   beforeEach(() => fakeStorage());
 
-  it("has six columns by default, named in plain words", () => {
+  it("has four columns by default, named in plain words", () => {
     draw();
-    expect(headers().filter((h) => h && h !== "Type")).toEqual([
-      "Task number",
-      "Title",
+    expect(headers().filter((h) => h && h !== "Done")).toEqual([
+      "Task",
       "Stage",
-      "Assignee",
-      "Priority",
+      "Who",
       "Due",
     ]);
   });
 
-  it("adds Effort, Cycle and Updated from the Columns menu, and remembers the choice", async () => {
+  it("adds the other columns from the list's menu, and remembers the choice", async () => {
     draw();
     await userEvent.click(
-      screen.getByRole("button", { name: "Columns in this list" }),
+      screen.getByRole("button", { name: "Columns and more" }),
     );
+    expect(
+      screen
+        .getAllByRole("menuitem")
+        .map((el) => el.textContent?.trim())
+        .filter((label) => label?.startsWith("Show")),
+    ).toEqual([
+      "Show task number",
+      "Show priority",
+      "Show effort",
+      "Show cycle",
+      "Show updated",
+    ]);
     await userEvent.click(
       screen.getByRole("menuitem", { name: "Show effort" }),
     );

@@ -387,6 +387,8 @@ export type ApiApplicationDetail = ApiApplication & {
  */
 export type ApiAdvanced = ApiApplicationDetail & {
   candidateId: string;
+  /** Their record in the pipeline. A server from before 24 Dec 2026 leaves it out. */
+  pipelineId?: string;
   requisitionId: string;
   stageId: string | null;
   note: string;

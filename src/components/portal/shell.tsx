@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  isValidElement,
   createContext,
   useContext,
   useEffect,
@@ -24,8 +25,15 @@ import {
 import { cn } from "@/lib/cn";
 import { useCanGoBack } from "@/lib/nav-history";
 import { Logo } from "@/components/brand/logo";
-import { Avatar, Badge, HeaderSlot, HeaderSlotProvider } from "@/components/ui";
+import {
+  Avatar,
+  Badge,
+  HeaderSlot,
+  HeaderSlotProvider,
+  RowActions,
+} from "@/components/ui";
 import { CommandPalette } from "./command-palette";
+import { isCardPage } from "./card-pages";
 import { GuidedTour, openTour } from "./tour/guided-tour";
 import {
   DECIDING_PERMISSIONS,
@@ -62,7 +70,7 @@ import { useNavHint } from "@/lib/store/nav-hint";
 import { programIdOfPath, withPrograms } from "./programs-nav";
 import { useAmIInAOneOnOne } from "@/lib/store/one-on-ones";
 import { useHaveIAnySignatures } from "@/lib/store/signatures";
-import { APPROVE_PERMISSIONS } from "@/app/(app)/approvals/inbox";
+import { APPROVE_PERMISSIONS } from "@/app/(app)/approvals/approve-permissions";
 import { useSession } from "@/lib/store/session";
 import { useCompanyLogo } from "@/lib/store/company";
 import { HolidayBanner } from "./holiday-banner";
@@ -161,7 +169,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
      singleton now for exactly this line. */
   const { permissions } = usePermissions();
   const features = useFeatures();
-  const { available: assistantWired } = useAssistantAvailable();
+  const { available: assistantWired } = useAssistantAvailable("assistant");
   /* Asked again here rather than lifted out of `useNavBadges`: the answer is a
      shared, session-cached fact about one person (see `useIsManager`), so a
      second reader is a map lookup, and threading it between two hooks in this
@@ -246,7 +254,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     () => ({
       assistantWired,
       earlyPay: features.earlyPay,
-      earlyPayHidden: features.earnedWage === false,
+      /* Whoever answers the requests keeps the page: there may be earlier ones on
+         it. For everybody else it opened on "not available here yet". */
+      earlyPayHidden:
+        features.earnedWage === false ||
+        (features.earnedWageOffered === false &&
+          !hasPermission(permissions, "APPROVE_LOANS")),
       lending: features.lending,
       lendingOn: features.lendingOn,
       rows: {
@@ -278,6 +291,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       assistantWired,
       features.earlyPay,
       features.earnedWage,
+      features.earnedWageOffered,
       features.lending,
       features.lendingOn,
       isManager,
@@ -591,7 +605,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <CollaboratorGate>
             <VisibleNavContext.Provider value={groups}>
               <BillingGate>
-                <HeaderSlotProvider>{children}</HeaderSlotProvider>
+                <HeaderSlotProvider>
+                  {isCardPage(pathname) ? (
+                    children
+                  ) : (
+                    <LedgerPage>{children}</LedgerPage>
+                  )}
+                </HeaderSlotProvider>
               </BillingGate>
             </VisibleNavContext.Provider>
           </CollaboratorGate>
@@ -712,7 +732,8 @@ export { isNavItemActive } from "./sidebar-model";
  * a worse trade than one extra tap.
  */
 function UserMenu() {
-  const { displayName, employee, user, mode, signOut } = useSession();
+  const { displayName, employee, employeeId, user, mode, signOut } =
+    useSession();
   const [open, setOpen] = useState(false);
   const { mounted, closing } = useDismiss(open, 170);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -749,7 +770,7 @@ function UserMenu() {
         aria-haspopup="menu"
         className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2 text-left hover:bg-canvas"
       >
-        <Avatar name={name} size="xl" tone="accent" />
+        <Avatar name={name} employeeId={employeeId} size="xl" tone="accent" />
         {/* Name, subtitle and role badge from `lg`, not `sm`.
             ----------------------------------------------------
             The note further up this file records the same class of bug being
@@ -797,7 +818,7 @@ function UserMenu() {
           />
           <div
             role="menu"
-            className={`${closing ? "animate-scale-out" : "animate-scale-in"} origin-top-right absolute right-0 z-50 mt-1.5 w-64 rounded-lg border border-line bg-surface p-1.5 shadow-lg`}
+            className={`${closing ? "motion-menu-out" : "motion-menu-in"} origin-top-right absolute right-0 z-50 mt-1.5 w-64 rounded-lg border border-line bg-surface p-1.5 shadow-lg`}
           >
             <div className="border-b border-line px-2.5 py-2">
               <p className="truncate text-body-sm font-medium text-ink">
@@ -857,7 +878,7 @@ function UserMenu() {
               onClick={() => setOpen(false)}
               className="block rounded-md px-2.5 py-2 text-body-sm text-body hover:bg-canvas hover:text-ink"
             >
-              {ownSettingsOnly ? "Password and security" : "Settings"}
+              {ownSettingsOnly ? "Sign-in security" : "Settings"}
             </Link>
             {ownSettingsOnly && !collaborator && (
               <Link
@@ -990,19 +1011,26 @@ const PAGE_WIDTH: Record<PageWidth, string> = {
   full: "",
 };
 
+/** Inside a `LedgerPage`, whose header has no rule under it. */
+const SheetContext = createContext(false);
+
 export function PageHeader({
   title,
+  portrait,
   breadcrumb,
   action,
   meta,
   description,
   subline,
+  figure,
   tabs,
   width = "page",
 }: {
   /** See `PageWidth`. Must match the page's `PageBody`. */
   width?: PageWidth;
   title: string;
+  /** The person this page is about, to the left of their name. */
+  portrait?: React.ReactNode;
   breadcrumb?: { href: string; label: string }[];
   action?: React.ReactNode;
   /** Small status chips shown beside the title. */
@@ -1027,11 +1055,18 @@ export function PageHeader({
    * reads as the title's own detail.
    */
   subline?: React.ReactNode;
+  /**
+   * The one amount the page is about, for a page that is one record of money.
+   *
+   * With it the title goes small above the figure and `subline` sits under it.
+   */
+  figure?: React.ReactNode;
   tabs?: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const canGoBack = useCanGoBack(pathname);
+  const onSheet = useContext(SheetContext);
 
   /*
    * The parent to go "back" to, which is not always the last crumb.
@@ -1075,9 +1110,12 @@ export function PageHeader({
    *   both. Three or more name a place between them that nothing else does.
    */
   const showTrail = Boolean(breadcrumb && (canGoBack || breadcrumb.length > 2));
+  const menuOnly = isValidElement(action) && action.type === RowActions;
 
   return (
-    <div className="grid-fade border-b border-line">
+    <div
+      className={cn("grid-fade relative", !onSheet && "border-b border-line")}
+    >
       <div className="px-5 pt-6 sm:px-7">
         <div className={PAGE_WIDTH[width]}>
           {breadcrumb && breadcrumb.length > 0 && (
@@ -1164,25 +1202,52 @@ export function PageHeader({
             </div>
           )}
 
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-5">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-h3 text-ink">{title}</h1>
-                {meta}
-              </div>
-              {subline && (
-                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted">
-                  {subline}
-                </p>
-              )}
-              {description && (
-                /* `max-w-2xl` so a sentence does not run the full width of a
+          <div
+            className={cn(
+              "flex justify-between gap-4",
+              /* One small menu button is never worth a line of its own. */
+              menuOnly ? "flex-nowrap" : "flex-wrap",
+              figure
+                ? cn("pt-1 pb-1", menuOnly ? "sm:items-end" : "items-end")
+                : "items-start pb-5",
+            )}
+          >
+            <div
+              className={cn("min-w-0", portrait && "flex items-center gap-4")}
+            >
+              {portrait}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1
+                    className={cn(
+                      figure
+                        ? "text-body-sm font-medium text-muted"
+                        : "text-h3 text-ink",
+                    )}
+                  >
+                    {title}
+                  </h1>
+                  {meta}
+                </div>
+                {figure && <div className="mt-1">{figure}</div>}
+                {subline && figure ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted">
+                    {subline}
+                  </div>
+                ) : subline ? (
+                  <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted">
+                    {subline}
+                  </p>
+                ) : null}
+                {description && (
+                  /* `max-w-2xl` so a sentence does not run the full width of a
                  desktop — a line somebody has to track across 1600px is a line
                  they skip, which defeats the point of having written it. */
-                <p className="mt-1.5 max-w-2xl text-body-sm leading-relaxed text-body">
-                  {description}
-                </p>
-              )}
+                  <p className="mt-1.5 max-w-2xl text-body-sm leading-relaxed text-body">
+                    {description}
+                  </p>
+                )}
+              </div>
             </div>
             {action && (
               /* Wraps, and is allowed to shrink.
@@ -1242,6 +1307,20 @@ export function PageBody({
     <div className="px-5 py-6 sm:px-7">
       <div className={cn(PAGE_WIDTH[width], className)}>{children}</div>
     </div>
+  );
+}
+
+/**
+ * One white sheet from the header down, for a page about one record of money.
+ * See `components/ui/ledger.tsx`.
+ */
+export function LedgerPage({ children }: { children: React.ReactNode }) {
+  return (
+    <SheetContext.Provider value>
+      <div data-sheet="" className="min-h-[calc(100dvh-3.5rem)] bg-surface">
+        {children}
+      </div>
+    </SheetContext.Provider>
   );
 }
 

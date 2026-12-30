@@ -5,11 +5,11 @@ import { ToastProvider } from "@/components/ui";
 import type { ApiScoringParts, ScoreComponent } from "@/lib/api/performance";
 
 /**
- * Settings → Appraisal scoring, the parts of a mark.
+ * Settings, Appraisal scoring, Parts of the score, on a server without the scoring structure.
  *
  * The company writes its own parts: a name, what it is scored from, a weight
- * and a description. Saved parts are plain rows with an edit and a delete
- * icon, never open boxes. A company with no parts sees an empty list and a way
+ * and a description. Saved parts are plain rows with a menu,
+ * never open boxes. A company with no parts sees an empty list and a way
  * to add the first. Each source backs one part, so a used one is not offered.
  */
 
@@ -58,7 +58,18 @@ const remove = vi.fn();
 vi.mock("@/lib/permissions", () => ({ useCan: () => canManage }));
 vi.mock("@/lib/demo", () => ({ sourceNote: () => null }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({
+    title,
+    action,
+  }: {
+    title: string;
+    action?: React.ReactNode;
+  }) => (
+    <header>
+      <h1>{title}</h1>
+      {action}
+    </header>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -78,33 +89,26 @@ vi.mock("@/lib/store/performance", async (original) => ({
     reload: vi.fn(),
   }),
 }));
-vi.mock("@/lib/store/features", async (original) => ({
-  ...(await original<typeof import("@/lib/store/features")>()),
-  useFeatureSettings: () => ({
-    overallMark: false,
-    workEvidenceMonths: null,
-    workInAnswers: false,
-    workAssists: false,
-    flags: { projects: true },
-    editable: true,
-    loading: false,
-    saving: null,
-    error: null,
-    setOverallMark: vi.fn(),
-    setWorkEvidenceMonths: vi.fn(),
-    setWorkInAnswers: vi.fn(),
-    setWorkAssists: vi.fn(),
-  }),
-}));
 
-import { ScoringWeightsForm } from "@/app/(app)/settings/performance/weights-form";
+import { PartsList } from "@/app/(app)/settings/performance/parts-list";
 
 const mount = () =>
   render(
     <ToastProvider>
-      <ScoringWeightsForm scale={null} />
+      <PartsList />
     </ToastProvider>,
   );
+
+/** What is in a row's menu, or the page's. */
+const fromMenu = async (
+  user: { click: (element: Element) => Promise<void> },
+  about: string,
+  item: string,
+) => {
+  await user.click(screen.getByRole("button", { name: `More for ${about}` }));
+  await user.click(screen.getByRole("menuitem", { name: item }));
+};
+const PAGE = "the parts of the score";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -113,7 +117,7 @@ beforeEach(() => {
   add.mockResolvedValue({});
   update.mockResolvedValue({});
   remove.mockResolvedValue(undefined);
-  window.history.replaceState(null, "", "/settings/performance");
+  window.history.replaceState(null, "", "/settings/performance/parts");
 });
 
 describe("a company with no parts", () => {
@@ -154,14 +158,16 @@ describe("a company with no parts", () => {
     });
   });
 
-  it("will not add a part with no name", async () => {
+  it("will not add a part with no name, and marks the box", async () => {
     const user = userEvent.setup();
     mount();
     await user.click(screen.getByRole("button", { name: "Add a part" }));
     const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Add part" }));
     expect(
-      within(dialog).getByRole("button", { name: "Add part" }),
-    ).toBeDisabled();
+      within(dialog).getByText("Give the part a name."),
+    ).toBeInTheDocument();
+    expect(add).not.toHaveBeenCalled();
   });
 });
 
@@ -178,22 +184,21 @@ describe("a company with parts", () => {
     ]);
   });
 
-  it("lists each part as a row with its source, weight and share, and edit and delete icons", () => {
+  it("lists each part as a row with its source, weight and share, and a menu", async () => {
+    const user = userEvent.setup();
     mount();
     expect(screen.getByText("Delivery")).toBeInTheDocument();
     expect(
-      screen.getByText("Scored from Delivery against objectives"),
+      screen.getByRole("cell", { name: "Delivery against objectives" }),
     ).toBeInTheDocument();
     /* At a total of 100% the share is the weight, and is said once (L14). */
     expect(screen.getByText("60%")).toBeInTheDocument();
     expect(screen.queryByText("60% of a score")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Edit Delivery" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Delete Leading people" }),
-    ).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "More for Delivery" }));
+    expect(
+      screen.getAllByRole("menuitem").map((one) => one.textContent),
+    ).toEqual(["Edit", "Delete"]);
   });
 
   it("says a part's share where the weights add up to more than 100%", () => {
@@ -208,7 +213,7 @@ describe("a company with parts", () => {
   it("does not offer a source another part already uses", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(screen.getByRole("button", { name: "Add part" }));
+    await fromMenu(user, PAGE, "Add a part");
     const options = within(
       within(screen.getByRole("dialog")).getByLabelText("Scored from"),
     )
@@ -219,7 +224,7 @@ describe("a company with parts", () => {
     expect(options).toContain("TASKS");
   });
 
-  it("has no Add part when every source already has a part, rather than a dimmed one", () => {
+  it("has no Add a part when every source already has a part, rather than a dimmed one", () => {
     view = viewOf(
       SOURCES.map((source, index) => ({
         id: `p-${String(index)}`,
@@ -229,14 +234,18 @@ describe("a company with parts", () => {
       })),
     );
     mount();
-    expect(screen.queryByRole("button", { name: "Add part" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Edit weights" })).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: `More for ${PAGE}` }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Change the weights" }),
+    ).toBeEnabled();
   });
 
   it("edits a part, offering its own source back", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(screen.getByRole("button", { name: "Edit Delivery" }));
+    await fromMenu(user, "Delivery", "Edit");
     const dialog = screen.getByRole("dialog");
     const name = within(dialog).getByLabelText("Name");
     expect(name).toHaveValue("Delivery");
@@ -259,19 +268,19 @@ describe("a company with parts", () => {
       { id: "p-2", source: "LEADERSHIP", name: "Leading people", weightBp: 0 },
     ]);
     mount();
-    await user.click(
-      screen.getByRole("button", { name: "Delete Leading people" }),
-    );
+    await fromMenu(user, "Leading people", "Delete");
     expect(screen.getByText("Delete Leading people?")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete part" }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith("p-2"));
   });
 
-  it("shows the parts without edit or delete to somebody who cannot change settings", () => {
+  it("shows the parts with nothing to press to somebody who cannot change settings", () => {
     canManage = false;
     mount();
     expect(screen.getByText("Delivery")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Edit Delivery" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add part" })).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(
+      screen.getByText("Only people who manage settings can change these."),
+    ).toBeInTheDocument();
   });
 });

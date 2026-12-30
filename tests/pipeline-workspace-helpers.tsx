@@ -1,4 +1,5 @@
 import { act, render, screen, within } from "@testing-library/react";
+import type userEvent from "@testing-library/user-event";
 import { ToastProvider } from "@/components/ui";
 
 /**
@@ -32,6 +33,28 @@ export const cardOf = (person: string): HTMLElement => {
   if (!card) throw new Error(`No card for ${person}`);
   return card;
 };
+
+type User = ReturnType<typeof userEvent.setup>;
+
+/**
+ * Opens somebody's menu, wherever they are drawn, and hands back what is in it. The
+ * first of them where the demo has two people by one name, as `cardOf` takes.
+ */
+export async function openMenu(
+  user: User,
+  person: string,
+): Promise<HTMLElement[]> {
+  await user.click(
+    screen.getAllByRole("button", { name: `Actions for ${person}` })[0]!,
+  );
+  return screen.findAllByRole("menuitem");
+}
+
+/** Picks one act from somebody's menu: "Move to Interview", "Turn down". */
+export async function choose(user: User, person: string, act: string) {
+  await openMenu(user, person);
+  await user.click(screen.getByRole("menuitem", { name: act }));
+}
 
 /**
  * Grab a card by its grip and let go over a column.

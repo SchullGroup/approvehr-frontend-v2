@@ -388,7 +388,11 @@ describe("the record and the queue's explanation, where the API gave none", () =
     const { ScreeningCard } =
       await import("@/components/hiring/screening/screening-card");
     const { container } = render(
-      <ScreeningCard subject={{ kind: "application", id: "a1" }} />,
+      <ScreeningCard
+        subject={{ kind: "application", id: "a1" }}
+        adding={false}
+        onAdding={vi.fn()}
+      />,
     );
     await waitFor(() => expect(current.gateway.explanation).toHaveBeenCalled());
     await waitFor(() => expect(container).toBeEmptyDOMElement());
@@ -400,7 +404,13 @@ describe("the record and the queue's explanation, where the API gave none", () =
     });
     const { ScreeningCard } =
       await import("@/components/hiring/screening/screening-card");
-    render(<ScreeningCard subject={{ kind: "application", id: "a1" }} />);
+    render(
+      <ScreeningCard
+        subject={{ kind: "application", id: "a1" }}
+        adding={false}
+        onAdding={vi.fn()}
+      />,
+    );
     expect(await screen.findByTestId("explanation")).toBeInTheDocument();
   });
 

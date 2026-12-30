@@ -1,15 +1,26 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { ApiError } from "@/lib/api/client";
-import { CheckCircle2 } from "lucide-react";
-import { Button, ButtonLink, Callout, Field, Input } from "@/components/ui";
+import {
+  Button,
+  ButtonLink,
+  Field,
+  Input,
+  SuccessMoment,
+  TextLink,
+} from "@/components/ui";
 import {
   account,
   passwordAccepted,
   type ForgotPasswordResult,
 } from "@/lib/api/account";
+import {
+  AuthFoot,
+  AuthRefusal,
+  AuthTitle,
+} from "@/components/portal/auth-parts";
+import { signedOutLine } from "@/lib/signed-out-line";
 import { DeliveryNote } from "@/components/portal/delivery-note";
 import { PasswordField } from "@/components/portal/password-field";
 
@@ -31,9 +42,16 @@ export function ForgotPasswordScreen() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<ForgotPasswordResult | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  /** Pressed with the box empty. */
+  const [missing, setMissing] = useState(false);
+  const [changed, setChanged] = useState<number | null>(null);
 
   async function submit() {
-    if (email.trim() === "" || busy) return;
+    if (busy) return;
+    if (email.trim() === "") {
+      setMissing(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -49,66 +67,84 @@ export function ForgotPasswordScreen() {
     }
   }
 
+  if (changed !== null) {
+    return (
+      <SuccessMoment
+        headingLevel={1}
+        focusHeading
+        title="Password changed"
+        lead={signedOutLine(changed)}
+        actions={
+          <ButtonLink href="/dashboard" variant="accent">
+            Sign in
+          </ButtonLink>
+        }
+      />
+    );
+  }
+
   if (sent) {
     return (
       <>
-        <h1 className="text-h2 text-ink">Reset your password</h1>
-
         {/* Only one of these is ever true, and saying both would contradict
             itself: the note appears exactly when no email went out. */}
         {sent.passwordReset ? (
-          <DeliveryNote
-            hint={sent.passwordReset}
-            href={(token) =>
-              `/reset-password?token=${encodeURIComponent(token)}`
-            }
-            action="Set a new password"
-          />
+          <>
+            <AuthTitle>Reset your password</AuthTitle>
+            <DeliveryNote
+              hint={sent.passwordReset}
+              href={(token) =>
+                `/reset-password?token=${encodeURIComponent(token)}`
+              }
+              action="Set a new password"
+            />
+          </>
         ) : (
           <>
-            <Callout tone="info" title="Check your email" className="mt-5">
-              {sent.message}
-            </Callout>
-            <ResetWithCode email={email} />
+            <AuthTitle lead={sent.message}>Check your email</AuthTitle>
+            <ResetWithCode email={email} onChanged={setChanged} />
           </>
         )}
 
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <ButtonLink href="/dashboard">Back to sign in</ButtonLink>
-          <Button
-            variant="ghost"
+        <AuthFoot>
+          Wrong address?{" "}
+          <button
+            type="button"
+            className="cursor-pointer font-medium text-accent-text underline-offset-4 hover:underline"
             onClick={() => {
               setSent(null);
               setEmail("");
+              setMissing(false);
             }}
           >
             Try another email
-          </Button>
-        </div>
+          </button>
+        </AuthFoot>
       </>
     );
   }
 
   return (
     <>
-      <h1 className="text-h2 text-ink">Reset your password</h1>
+      <AuthTitle>Reset your password</AuthTitle>
 
-      {error && (
-        <Callout
-          tone="danger"
-          title={
-            error.code === "rate_limited"
-              ? "Too many attempts"
-              : "That did not work"
+      <form
+        noValidate
+        className="mt-8 flex flex-col gap-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <Field
+          label="Work email"
+          error={
+            error?.messageFor("email") ??
+            (missing && email.trim() === ""
+              ? "Enter your work email."
+              : undefined)
           }
-          className="mt-5"
         >
-          {error.message}
-        </Callout>
-      )}
-
-      <div className="mt-6 flex flex-col gap-4">
-        <Field label="Work email" required error={error?.messageFor("email")}>
           <Input
             type="email"
             autoComplete="username"
@@ -117,49 +153,34 @@ export function ForgotPasswordScreen() {
               const next = e.target.value;
               setEmail(next);
             }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void submit();
-            }}
           />
         </Field>
-
-        <Button
-          variant="accent"
-          disabled={email.trim() === ""}
-          loading={busy}
-          onClick={() => void submit()}
-        >
-          {busy ? "Sending…" : "Email me a link"}
+        <AuthRefusal
+          error={error && error.fieldErrors.length === 0 ? error : null}
+        />
+        <Button type="submit" variant="accent" loading={busy}>
+          Email me a link
         </Button>
-      </div>
+      </form>
 
-      <p className="mt-7 text-body-sm text-muted">
-        Remembered it?{" "}
-        <Link
-          href="/dashboard"
-          className="font-medium text-accent-text underline underline-offset-2 transition-colors hover:text-ink"
-        >
-          Sign in
-        </Link>
-      </p>
+      <AuthFoot>
+        Remembered it? <TextLink href="/dashboard">Sign in</TextLink>
+      </AuthFoot>
     </>
   );
 }
 
-/**
- * The six-digit code from the reset email, typed here instead of opening the
- * link (U111, MOB-12). The email carries both; on a phone, copying a link out
- * of Mail is the hard part, and a code is six digits.
- *
- * The rules shown are the ordinary ones: there is no token to ask about the
- * stronger policy with, and the API refuses a password that falls short of
- * whatever the account needs, in its own words, under the field.
- */
-function ResetWithCode({ email }: { email: string }) {
+/** The six digits from the same email, for somebody whose inbox is on another device. */
+function ResetWithCode({
+  email,
+  onChanged,
+}: {
+  email: string;
+  onChanged: (sessionsRevoked: number) => void;
+}) {
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ sessionsRevoked: number } | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
 
   const digits = code.replace(/\s/g, "");
@@ -170,7 +191,8 @@ function ResetWithCode({ email }: { email: string }) {
     setBusy(true);
     setError(null);
     try {
-      setDone(await account.resetPasswordWithCode(email, digits, password));
+      const done = await account.resetPasswordWithCode(email, digits, password);
+      onChanged(done.sessionsRevoked);
     } catch (caught) {
       setError(
         caught instanceof ApiError
@@ -188,45 +210,17 @@ function ResetWithCode({ email }: { email: string }) {
     }
   }
 
-  if (done) {
-    return (
-      <div className="mt-6">
-        <h2 className="text-h3 text-ink">Password changed</h2>
-        <Callout
-          tone="success"
-          icon={<CheckCircle2 aria-hidden="true" />}
-          className="mt-3"
-        >
-          {done.sessionsRevoked > 0
-            ? `You were signed out on ${done.sessionsRevoked} ${
-                done.sessionsRevoked === 1 ? "device" : "devices"
-              }. Sign in again with your new password.`
-            : "Sign in with your new password."}
-        </Callout>
-      </div>
-    );
-  }
-
   const passwordError = error?.messageFor("newPassword");
   return (
-    <div className="mt-6 flex flex-col gap-4 border-t border-line pt-5">
-      <p className="text-body-sm text-body">
-        Or type the six-digit code from the email and choose a new password
-        here.
-      </p>
-      {error && !passwordError && (
-        <Callout
-          tone="danger"
-          title={
-            error.code === "rate_limited"
-              ? "Too many attempts"
-              : "That did not work"
-          }
-        >
-          {error.message}
-        </Callout>
-      )}
-      <Field label="Code from the email" required>
+    <form
+      noValidate
+      className="mt-8 flex flex-col gap-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <Field label="Code from the email">
         <Input
           inputMode="numeric"
           autoComplete="one-time-code"
@@ -244,16 +238,11 @@ function ResetWithCode({ email }: { email: string }) {
         value={password}
         onChange={setPassword}
         error={passwordError}
-        onEnter={() => void submit()}
       />
-      <Button
-        variant="accent"
-        disabled={!ready}
-        loading={busy}
-        onClick={() => void submit()}
-      >
+      <AuthRefusal error={error && !passwordError ? error : null} />
+      <Button type="submit" variant="accent" disabled={!ready} loading={busy}>
         Set new password
       </Button>
-    </div>
+    </form>
   );
 }

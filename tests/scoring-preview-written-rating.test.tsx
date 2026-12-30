@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type {
   ApiPreviewQuestion,
   ApiScoringPreview,
@@ -14,12 +14,8 @@ import type {
  * predates it never sent is the same, and a written question says it is rated.
  */
 
-const { ScoringPreviewCard } =
+const { PreviewBody } =
   await import("@/components/performance/scoring-preview");
-
-type Read = Parameters<typeof ScoringPreviewCard>[0]["result"];
-const hook = { state: {} as Read };
-const Subject = () => <ScoringPreviewCard result={hook.state} />;
 
 const RATED =
   "The manager answers in words and rates it on the five rating names. The words are never scored: the rating is. An answer with no rating is left out, never counted as nought.";
@@ -54,20 +50,9 @@ const preview = (questions: ApiPreviewQuestion[]): ApiScoringPreview => ({
 });
 
 const draw = (questions: ApiPreviewQuestion[]) => {
-  hook.state = {
-    preview: preview(questions),
-    loading: false,
-    error: null,
-    predates: false,
-    reload: vi.fn(),
-  };
-  render(<Subject />);
+  render(<PreviewBody preview={preview(questions)} />);
   return screen.getByRole("region", { name: "Manager appraisal" });
 };
-
-beforeEach(() => {
-  hook.state = {} as Read;
-});
 
 describe("a written question that is rated", () => {
   it("says it is a written answer that is rated, with the server's words under it", () => {

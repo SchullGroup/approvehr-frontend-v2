@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiFormQuestion, ApiReviewDetail } from "@/lib/api/performance";
 import type { ApiPin } from "@/lib/api/work-pins";
-import { ReviewFormCard } from "@/app/(app)/performance/reviews/[id]/review-form-card";
+import { ReviewAnswers } from "@/app/(app)/performance/reviews/[id]/review-answers";
 
 /**
  * The work a person pinned to their answers, read beside the answers.
@@ -137,12 +137,12 @@ const self = (over: Partial<ApiReviewDetail> = {}) =>
   });
 
 const mount = (
-  props: Partial<Parameters<typeof ReviewFormCard>[0]> & {
+  props: Partial<Parameters<typeof ReviewAnswers>[0]> & {
     review: ApiReviewDetail;
   },
 ) =>
   render(
-    <ReviewFormCard
+    <ReviewAnswers
       selfReview={null}
       selfLoading={false}
       ratingWords={words}
@@ -175,7 +175,8 @@ describe("in the two-column card", () => {
     const grid = (row as HTMLElement).querySelector(
       ".sm\\:grid-cols-2",
     ) as HTMLElement;
-    const [selfColumn, managerColumn] = Array.from(
+    /* The question, then the person's answer, then the manager's. */
+    const [, selfColumn, managerColumn] = Array.from(
       grid.children,
     ) as HTMLElement[];
     expect(selfColumn).toBeDefined();

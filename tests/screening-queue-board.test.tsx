@@ -8,19 +8,18 @@ import { demoScreening } from "@/lib/hiring/screening/demo-store";
 import { column, renderInToasts } from "./pipeline-workspace-helpers";
 
 /**
- * A score in the queue, the board and the table.
+ * A score in the list of everybody, on the board and in its table.
  *
- * What these hold: every row and card carries its score with the number in text,
- * the queue and the board both sort and filter by score and by status the way
- * the API does (a range only ever matches people who have a score), an advert with
- * no criteria says so with a way to add some, and an advert with people below the
- * pass mark says how many and where to look.
+ * What these hold: the score is a number in text and somebody with none has a blank,
+ * never a zero; the list and the board both sort and filter by score and by status the
+ * way the API does (a range only ever matches people who have a score); and a job with
+ * people below its pass mark says how many and where to look, with nobody turned down.
  */
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
-  usePathname: () => "/hiring/postings/applications",
+  usePathname: () => "/hiring/candidates",
 }));
 vi.mock("@/lib/permissions", () => ({
   usePermissions: () => ({ can: () => true, loading: false }),
@@ -46,13 +45,12 @@ vi.mock("@/lib/store/session", () => ({
   }),
 }));
 
-const { ApplicationsScreen } =
-  await import("@/app/(app)/hiring/postings/applications/applications-screen");
+const { CandidatesScreen } =
+  await import("@/app/(app)/hiring/candidates/candidates-screen");
 const { PipelineWorkspace } =
   await import("@/app/(app)/hiring/requisitions/[id]/pipeline-workspace");
 
 const SEEDED = "demo-advert-req-01";
-const NO_CRITERIA_ADVERT = "demo-advert-req-02";
 
 beforeEach(() => {
   window.localStorage?.clear?.();
@@ -61,84 +59,50 @@ beforeEach(() => {
   pipelineViewState.reset();
 });
 
-/* ------------------------------------------------------------------- queue */
+/* -------------------------------------------------------------- the whole list */
 
-const openQueue = (posting = "") =>
+const openList = (posting = SEEDED) =>
   render(
     <ToastProvider>
-      <ApplicationsScreen initialPostingId={posting} />
+      <CandidatesScreen posting={posting} status="ALL" />
     </ToastProvider>,
   );
 
-const waitForRows = () =>
-  waitFor(() =>
-    expect(
-      screen.getAllByText(/^Applied \d{1,2} [A-Z][a-z]{2} 2026/).length,
-    ).toBeGreaterThan(0),
-  );
+const table = () => screen.getByRole("table", { name: "Candidates" });
 
-/** The fit numbers on the page, in the order the rows are drawn. */
-const fitsOnPage = (): (number | null)[] =>
-  screen.getAllByText(/^Applied \d{1,2} [A-Z][a-z]{2} 2026/).map((applied) => {
-    const row = applied.closest("div.rounded-md") as HTMLElement;
-    const badge = within(row).queryByText(/^Fit \d+/);
-    return badge ? Number(/\d+/.exec(badge.textContent ?? "")?.[0]) : null;
-  });
+/** The fit figures in the table, in the order the rows are drawn; blank is null. */
+const fits = (): (number | null)[] => {
+  const headings = within(table())
+    .getAllByRole("columnheader")
+    .map((th) => th.textContent);
+  const at = headings.indexOf("Fit");
+  if (at === -1) return [];
+  return within(table())
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => row.querySelectorAll("th, td")[at]?.textContent ?? "")
+    .map((cell) => (cell === "" ? null : Number(cell)));
+};
+const scoredOnly = () => fits().filter((n): n is number => n !== null);
+
+const waitForRows = () =>
+  waitFor(() => expect(fits().length).toBeGreaterThan(5));
 
 const openFilters = async (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole("button", { name: /^Filters/ }));
 
-describe("in the queue", () => {
-  it("puts a score on each row, with the number in text", async () => {
-    openQueue(SEEDED);
+describe("in the list of everybody", () => {
+  it("is a number, and a blank for somebody who has none: never a zero", async () => {
+    openList();
     await waitForRows();
-    const fits = fitsOnPage();
-    expect(fits.some((n) => n !== null)).toBe(true);
-    expect(screen.getAllByText(/^Fit \d+/).length).toBeGreaterThan(5);
-  });
-
-  it("says in words why somebody has no score, and never shows a zero for them", async () => {
-    openQueue(SEEDED);
-    await waitForRows();
-    expect(screen.getByText("Needs a person to read it")).toBeInTheDocument();
-    expect(screen.getByText("Waiting for CV text")).toBeInTheDocument();
-    expect(screen.getByText("Could not read the CV")).toBeInTheDocument();
-    expect(screen.queryByText("Fit 0")).not.toBeInTheDocument();
-  });
-
-  it("says a score from the older version is, on the row", async () => {
-    openQueue(SEEDED);
-    await waitForRows();
-    expect(screen.getByText("(older version)")).toBeInTheDocument();
-  });
-
-  it("flags who is below the pass mark, in those words", async () => {
-    openQueue(SEEDED);
-    await waitForRows();
-    expect(screen.getAllByText("Below the pass mark").length).toBeGreaterThan(
-      0,
-    );
-    const text = document.body.textContent ?? "";
-    expect(text).not.toMatch(/\bfailed\b|eliminated|disqualified/i);
-  });
-
-  it("opens the explanation of a score on the row", async () => {
-    const user = userEvent.setup();
-    openQueue(SEEDED);
-    await waitForRows();
-    await user.click(
-      screen.getAllByRole("button", {
-        name: "How this score was worked out",
-      })[0] as HTMLElement,
-    );
-    expect(await screen.findByTestId("explanation")).toHaveTextContent(
-      /Fit score \d+ out of 100|Needs a person|Waiting for CV text|Could not read/,
-    );
+    expect(scoredOnly().length).toBeGreaterThan(5);
+    expect(fits()).toContain(null);
+    expect(scoredOnly()).not.toContain(0);
   });
 
   it("sorts by the highest fit score, people with no score last", async () => {
     const user = userEvent.setup();
-    openQueue(SEEDED);
+    openList();
     await waitForRows();
     await openFilters(user);
     await user.selectOptions(
@@ -146,18 +110,17 @@ describe("in the queue", () => {
       "Highest fit score",
     );
     await waitFor(() => {
-      const fits = fitsOnPage();
-      const scored = fits.filter((n): n is number => n !== null);
+      const scored = scoredOnly();
       expect(scored.length).toBeGreaterThan(3);
       expect(scored).toEqual([...scored].sort((a, b) => b - a));
       /* Nobody without a score sits above somebody with one. */
-      expect(fits.indexOf(null)).toBeGreaterThanOrEqual(scored.length);
+      expect(fits().indexOf(null)).toBeGreaterThanOrEqual(scored.length);
     });
   });
 
   it("sorts by the lowest fit score first", async () => {
     const user = userEvent.setup();
-    openQueue(SEEDED);
+    openList();
     await waitForRows();
     await openFilters(user);
     await user.selectOptions(
@@ -165,14 +128,15 @@ describe("in the queue", () => {
       "Lowest fit score",
     );
     await waitFor(() => {
-      const scored = fitsOnPage().filter((n): n is number => n !== null);
+      const scored = scoredOnly();
+      expect(scored.length).toBeGreaterThan(3);
       expect(scored).toEqual([...scored].sort((a, b) => a - b));
     });
   });
 
   it("filters by a score range, and only people with a score are in a range", async () => {
     const user = userEvent.setup();
-    openQueue(SEEDED);
+    openList();
     await waitForRows();
     await openFilters(user);
     await user.type(
@@ -180,28 +144,31 @@ describe("in the queue", () => {
       "60",
     );
     await waitFor(() => {
-      const fits = fitsOnPage();
-      expect(fits.length).toBeGreaterThan(0);
-      expect(fits.every((n) => n !== null && n >= 60)).toBe(true);
+      expect(fits().length).toBeGreaterThan(0);
+      expect(fits().every((n) => n !== null && n >= 60)).toBe(true);
     });
     expect(screen.getByText(/60 or more/)).toBeInTheDocument();
   });
 
   it("finds the people who need a person to read the CV", async () => {
     const user = userEvent.setup();
-    openQueue(SEEDED);
+    openList();
     await waitForRows();
     await openFilters(user);
     await user.selectOptions(
       screen.getByRole("combobox", { name: "Score status" }),
       "Needs a person to read it",
     );
-    await waitFor(() => expect(fitsOnPage()).toEqual([null]));
+    /* One person, with no score to show and so no column for it. */
+    await waitFor(() =>
+      expect(within(table()).getAllByRole("row")).toHaveLength(2),
+    );
+    expect(fits()).toEqual([]);
   });
 
   it("says a backwards range is, and applies neither end", async () => {
     const user = userEvent.setup();
-    openQueue(SEEDED);
+    openList();
     await waitForRows();
     await openFilters(user);
     await user.type(
@@ -220,7 +187,7 @@ describe("in the queue", () => {
 
   it("refuses a bound that is not a number from 0 to 100", async () => {
     const user = userEvent.setup();
-    openQueue(SEEDED);
+    openList();
     await waitForRows();
     await openFilters(user);
     await user.type(
@@ -230,35 +197,37 @@ describe("in the queue", () => {
     expect(screen.getByText("0 to 100")).toBeInTheDocument();
   });
 
-  it("says an advert has no criteria, with a way to add them", async () => {
-    openQueue(NO_CRITERIA_ADVERT);
+  it("holds a score back until one job is chosen: it is measured against one", async () => {
+    const user = userEvent.setup();
+    openList("");
     await waitForRows();
-    const note = (
-      await screen.findByText("This advert has no screening criteria yet")
-    ).closest("div") as HTMLElement;
+    await openFilters(user);
     expect(
-      within(note).getByRole("link", { name: "Add criteria" }),
-    ).toHaveAttribute(
-      "href",
-      `/hiring/postings/${NO_CRITERIA_ADVERT}?tab=screening`,
+      screen.getByRole("textbox", { name: /Fit score from/ }),
+    ).toBeDisabled();
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Job" }),
+      SEEDED,
     );
-    expect(screen.getAllByText("No criteria yet").length).toBeGreaterThan(0);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("textbox", { name: /Fit score from/ }),
+      ).toBeEnabled(),
+    );
   });
 
-  it("says how many are below the pass mark, and where to look, with nobody rejected", async () => {
-    openQueue(SEEDED);
+  it("says how many are below the pass mark and where to look, and nothing about a verdict", async () => {
+    openList();
     await waitForRows();
-    const note = (await screen.findByText("Some are below the pass mark"))
-      .parentElement as HTMLElement;
-    expect(note).toHaveTextContent(
-      /\d+ people are below this advert's pass mark/,
-    );
-    expect(note).toHaveTextContent(
-      "Nobody is rejected until a person confirms it",
-    );
+    const note = (
+      await screen.findByText(/^\d+ people are below the pass mark$/)
+    ).closest("p") as HTMLElement;
     expect(
-      within(note).getByRole("link", { name: /Review them/ }),
+      within(note).getByRole("link", { name: "Look at them" }),
     ).toHaveAttribute("href", `/hiring/postings/${SEEDED}/below-pass-mark`);
+    expect(document.body.textContent ?? "").not.toMatch(
+      /\bfailed\b|eliminated|disqualified|rejected/i,
+    );
   });
 });
 
@@ -272,26 +241,23 @@ const boardReady = () =>
     expect(screen.getAllByRole("region").length).toBeGreaterThan(3),
   );
 
-/** The fit figure on each card in a column, in order; `null` for no bar. */
+/** The fit figure on each card in a column, in order; `null` where there is none. */
 const cardFits = (name: string): (number | null)[] =>
   within(column(name))
     .getAllByRole("article")
     .map((card) => {
-      const bar = within(card).queryByTestId("fit-bar");
-      const found = /Fit\s*(\d+)/.exec(bar?.textContent ?? "");
-      return found ? Number(found[1]) : null;
+      const shown = /Fit (\d+)/.exec(card.textContent ?? "");
+      return shown ? Number(shown[1]) : null;
     });
 
 describe("on the board", () => {
-  it("shows a small bar and the number on each card", async () => {
+  it("is a number on the card, and nothing at all for somebody who has none", async () => {
     openBoard();
     await boardReady();
-    const cards = within(column("Sourced")).getAllByRole("article");
-    expect(cards.length).toBeGreaterThan(5);
-    for (const card of cards) {
-      expect(within(card).getByTestId("fit-bar")).toBeInTheDocument();
-    }
-    expect(cardFits("Sourced").some((n) => n !== null)).toBe(true);
+    const shown = cardFits("Sourced");
+    expect(shown.length).toBeGreaterThan(5);
+    expect(shown.some((n) => n !== null)).toBe(true);
+    expect(shown).not.toContain(0);
   });
 
   it("sorts a column by fit score, highest first", async () => {
@@ -366,12 +332,25 @@ describe("on the board", () => {
     });
   });
 
-  it("shows the same score as a badge in the table", async () => {
+  it("is the same number in the list", async () => {
     const user = userEvent.setup();
     openBoard();
     await boardReady();
-    await user.click(screen.getByRole("radio", { name: "Table" }));
-    const section = column("Sourced");
-    expect(within(section).getAllByText(/^Fit \d+/).length).toBeGreaterThan(3);
+    const [person, score] = (() => {
+      const cards = within(column("Sourced")).getAllByRole("article");
+      const at = cardFits("Sourced").findIndex((n) => n !== null);
+      return [
+        within(cards[at]!).getByRole("link").textContent ?? "",
+        cardFits("Sourced")[at],
+      ];
+    })();
+    await user.click(screen.getByRole("radio", { name: "List" }));
+    const list = await screen.findByRole("table", {
+      name: "Candidates for this job",
+    });
+    const row = within(list)
+      .getAllByRole("link", { name: person })[0]!
+      .closest("tr") as HTMLElement;
+    expect(within(row).getByText(String(score))).toBeInTheDocument();
   });
 });

@@ -111,94 +111,56 @@ const names = (people: readonly (string | null)[]): string => {
   return `${list.slice(0, 2).join(", ")} and ${String(list.length - 2)} more`;
 };
 
-const STATUS_PHRASE: Record<NoticeStatus, string> = {
-  NOT_ASKED: "not asked",
-  PENDING: "queued",
-  SENDING: "queued",
-  SENT: "sent",
-  SKIPPED: "skipped",
-  FAILED: "failed",
+/** What one person's message came to. Only `SENT` says sent. */
+const cameTo = (notice: InterviewNotice): string => {
+  const why = withoutLead(notice.note);
+  switch (notice.status) {
+    case "SENT":
+      return "sent.";
+    case "PENDING":
+    case "SENDING":
+      return why ? `queued. ${why}` : "queued, not sent yet.";
+    case "SKIPPED":
+      return why ? `not sent. ${why}` : "not sent.";
+    case "FAILED":
+      return `could not be sent. ${why ?? "The mail provider did not take it."}`;
+    case "NOT_ASKED":
+      return "not asked.";
+  }
 };
 
 /**
- * One sentence per group of people with the same answer: the candidate, then the
- * panelists, each with what the API said about them.
+ * What a booking, change or cancellation did about its messages: one sentence per group
+ * of people with the same answer, the candidate first, then what is in an inbox. Said
+ * only once something was asked for; `asked: false` is one short sentence.
  */
-export function outcomeLines(
-  outcome: ChangeOutcome,
-): { tone: NoticeLine["tone"]; text: string }[] {
-  const groups = new Map<string, InterviewNotice[]>();
-  for (const notice of outcome.notices) {
-    const key = [
-      notice.audience,
-      STATUS_PHRASE[notice.status],
-      notice.note ?? "",
-      notice.inApp ?? "",
-    ].join("|");
-    groups.set(key, [...(groups.get(key) ?? []), notice]);
-  }
-  const lines: { tone: NoticeLine["tone"]; text: string }[] = [];
-  const ordered = [...groups.values()].sort((a, b) =>
-    a[0]?.audience === b[0]?.audience
-      ? 0
-      : a[0]?.audience === "CANDIDATE"
-        ? -1
-        : 1,
-  );
-  for (const group of ordered) {
-    const first = group[0];
-    if (!first) continue;
-    const who =
-      first.audience === "CANDIDATE"
-        ? (first.recipient ?? "The candidate")
-        : group.length === 1
-          ? (first.recipient ?? "A panelist")
-          : `Panelists (${names(group.map((n) => n.recipient))})`;
-    const line = noticeLine(first, () => "");
-    const phrase = STATUS_PHRASE[first.status];
-    const detail =
-      first.status === "SENT" ? "" : line.detail ? ` ${line.detail}` : "";
-    const inbox = first.audience === "PANELIST" ? inboxLine(first.inApp) : null;
-    lines.push({
-      tone: line.tone,
-      text: `${who}: ${phrase}.${detail}${inbox ? ` ${inbox}` : ""}`,
-    });
-  }
-  return lines;
-}
-
-/**
- * The headline of what a booking, change or cancellation did about messages.
- * `kind` is what was done, so "not asked" can say which message was left unsent.
- */
-export function outcomeHeadline(
-  outcome: ChangeOutcome,
-  done: "booked" | "updated" | "cancelled" | "invited",
-): { tone: "success" | "info" | "warning" | "danger"; text: string } {
-  const lead =
-    done === "booked"
-      ? "Interview booked."
-      : done === "updated"
-        ? "Interview updated."
-        : done === "invited"
-          ? "Invitation asked for."
-          : "Interview cancelled.";
+export function outcomeLines(outcome: ChangeOutcome): string[] {
   if (!outcome.asked || outcome.notices.length === 0)
-    return { tone: "success", text: `${lead} Nothing was emailed.` };
-  const statuses = outcome.notices.map((n) => n.status);
-  if (statuses.includes("FAILED"))
-    return { tone: "danger", text: `${lead} A message could not be sent.` };
-  if (statuses.includes("SKIPPED"))
-    return {
-      tone: "warning",
-      text: `${lead} At least one message was skipped, so it was not sent.`,
-    };
-  if (statuses.every((s) => s === "SENT"))
-    return { tone: "success", text: `${lead} The messages were sent.` };
-  return {
-    tone: "info",
-    text: `${lead} The messages are queued. Queued is not sent: each one's status is on the interview.`,
+    return ["Nothing was emailed."];
+  const ordered = [...outcome.notices].sort((a, b) =>
+    a.audience === b.audience ? 0 : a.audience === "CANDIDATE" ? -1 : 1,
+  );
+  const group = (
+    of: readonly InterviewNotice[],
+    word: (notice: InterviewNotice) => string | null,
+  ): string[] => {
+    const people = new Map<string, (string | null)[]>();
+    for (const notice of of) {
+      const said = word(notice);
+      if (!said) continue;
+      const who =
+        notice.recipient ??
+        (notice.audience === "CANDIDATE" ? "The candidate" : "An interviewer");
+      people.set(said, [...(people.get(said) ?? []), who]);
+    }
+    return [...people].map(([said, who]) => `${names(who)}: ${said}`);
   };
+  return [
+    ...group(ordered, cameTo),
+    ...group(ordered, (notice) =>
+      notice.audience === "PANELIST" ? inboxLine(notice.inApp) : null,
+    ),
+  ];
 }
 
 /* ------------------------------------------------------------ the sender, in words */

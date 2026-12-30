@@ -43,26 +43,11 @@ export const STATE_OWN = "Own weights";
 export const STATE_DIFFERS = "Differs from the company";
 export const STATE_ARCHIVED = "Archived";
 
-/** The one line above the list: what the tab is, never how a score is worked out. */
-export const DEPARTMENTS_INTRO =
-  "A department is scored on weights of its own if it has them. Without them it follows the company, " +
-  "or, with the setting above switched on, the department above it. " +
-  "Who is asked, and what each section is worked out from, stay the company's.";
-
-/** The back button of a department's page. */
-export const BACK_LABEL = "All departments";
-
-export const OPEN_LABEL = "Open";
-
 /** Starting a department's own set from what it is scored on today. */
 export const giveOwnLabel = (name: string): string =>
   `Give ${name} its own weights`;
 
 export const RESET_LABEL = "Use the company's weights";
-
-/** Why a department that follows another's weights cannot have them typed over, said once above them. */
-export const followsParentReason = (name: string, parent: string): string =>
-  `These are ${parent}'s weights, which ${name} follows. Give ${name} its own weights to change them for ${name} only.`;
 
 /** Backing out of starting a set, said for what the department follows. */
 export const keepFollowingLabel = (state: ApiDepartmentWeightsState): string =>
@@ -79,15 +64,6 @@ export const RESET_BODY =
   "A period that has already started keeps the weights it started with.";
 
 export const RESET_CONFIRM = "Use the company's weights";
-
-export const resetDoneTitle = (name: string): string =>
-  `${name} follows the company again`;
-
-export const savedTitle = (name: string): string => `Weights saved for ${name}`;
-
-/** Why a following department's weights cannot be typed over, said once above them. */
-export const followsReason = (name: string): string =>
-  `These are the company's weights, which ${name} follows. Give ${name} its own weights to change them for ${name} only.`;
 
 /** Why an archived department's weights cannot be changed. */
 export const archivedReason = (name: string): string =>
@@ -117,19 +93,10 @@ export const MOVER_OFF_TITLE =
   "Score people on the department they are in now?";
 
 export const MOVER_OFF_BODY =
-  "From the next period you start, a person who changes department is scored with the weights of " +
-  "the department they are in then, not the one they started in. A period that has already started " +
-  "keeps the rule it started with.";
+  "A person who moves is then scored with the weights of the department they are in. " +
+  "It starts with the next period; one that is running keeps the rule it started with.";
 
 export const MOVER_OFF_CONFIRM = "Switch it off";
-
-export function moverSavedTitle(next: boolean): string {
-  return next
-    ? "People keep their starting department's weights"
-    : "People are scored on their current department";
-}
-
-export const MOVER_SAVED_DETAIL = "Applies to the next period you start.";
 
 /** The sub-department switch's name. It is off for every company until it chooses. */
 export const FOLLOW_LABEL =
@@ -146,19 +113,10 @@ export const FOLLOW_ON_TITLE =
   "Let sub-departments follow the department above?";
 
 export const FOLLOW_ON_BODY =
-  "From the next period you start, a sub-department with no weights of its own is scored on the " +
-  "weights of the department above it, where that department has some, instead of the company's. " +
-  "Scores in the two can then differ. A period that has already started keeps the rule it started with.";
+  "One with no weights of its own is then scored on the weights of the department above it, not the company's. " +
+  "It starts with the next period; one that is running keeps the rule it started with.";
 
 export const FOLLOW_ON_CONFIRM = "Switch it on";
-
-export function followSavedTitle(next: boolean): string {
-  return next
-    ? "Sub-departments follow the department above"
-    : "Sub-departments follow the company";
-}
-
-export const FOLLOW_SAVED_DETAIL = "Applies to the next period you start.";
 
 /* -------------------------------------------------------------------------- */
 /* The list                                                                   */

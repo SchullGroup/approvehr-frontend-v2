@@ -939,10 +939,20 @@ export function useScreeningActions() {
       advance: async (
         id: string,
         body: AdvanceBody = {},
-      ): Promise<{ note: string; candidateId: string }> => {
+      ): Promise<{
+        note: string;
+        candidateId: string;
+        pipelineId?: string;
+        stageId?: string | null;
+      }> => {
         if (!connected()) return demoAdvance(id, body);
         const result = await careersApi.advance(id, body);
-        return { note: result.note, candidateId: result.candidateId };
+        return {
+          note: result.note,
+          candidateId: result.candidateId,
+          stageId: result.stageId,
+          ...(result.pipelineId ? { pipelineId: result.pipelineId } : {}),
+        };
       },
       decline: async (
         id: string,

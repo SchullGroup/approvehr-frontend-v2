@@ -1,15 +1,8 @@
 "use client";
 
-import { History } from "lucide-react";
 import { LinkedQueryLine } from "@/components/queries/linked-query";
-import {
-  Badge,
-  Card,
-  CardBody,
-  CardHeader,
-  EmptyState,
-  LoadState,
-} from "@/components/ui";
+import { LoadState } from "@/components/ui";
+import { LedgerSection } from "@/components/ui/ledger";
 import type {
   ApiEmploymentChange,
   ApiEmploymentChangeKind,
@@ -20,6 +13,7 @@ import { useDepartments } from "@/lib/store/departments";
 /* Two decimals, always — a pay change is a figure somebody reconciles
    against a bank statement. The same formatter the payslip uses. */
 import { money } from "@/lib/pay/flags";
+import { formatDay } from "@/lib/time";
 
 /**
  * Why somebody is on the grade they are on.
@@ -58,8 +52,7 @@ export function EmploymentHistoryPanel({ employeeId }: { employeeId: string }) {
         "another department");
 
   return (
-    <Card>
-      <CardHeader title="Employment history" level={3} />
+    <LedgerSection title="Employment history">
       <LoadState
         loading={loading}
         error={error}
@@ -69,53 +62,39 @@ export function EmploymentHistoryPanel({ employeeId }: { employeeId: string }) {
         skeleton="list"
       >
         {changes.length === 0 ? (
-          <EmptyState
-            plain
-            icon={<History aria-hidden="true" className="size-5" />}
-            title="Nothing recorded yet"
-          />
+          <p className="text-body-sm text-muted">Nothing recorded yet.</p>
         ) : (
-          <CardBody className="flex flex-col gap-0 p-0">
-            <ol className="flex flex-col">
-              {changes.map((change, index) => (
-                <li
-                  key={change.id}
-                  className={
-                    index === 0 ? "px-5 py-4" : "border-t border-line px-5 py-4"
-                  }
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone={TONE[change.kind]}>{LABEL[change.kind]}</Badge>
-                    <span className="text-body-sm text-muted tabular-nums">
-                      {change.effectiveOn}
-                    </span>
-                  </div>
-
-                  <div className="mt-2 flex flex-col gap-1">
-                    {describe(change, departmentName).map((line) => (
-                      <p key={line} className="text-body-sm text-body">
-                        {line}
-                      </p>
-                    ))}
-                  </div>
-
-                  {change.note && (
-                    <p className="mt-2 text-body-sm text-muted">
-                      {change.note}
+          <ol className="border-t border-line">
+            {changes.map((change) => (
+              <li
+                key={change.id}
+                className="flex flex-col gap-x-6 gap-y-1 border-b border-line py-3.5 text-body-sm sm:flex-row"
+              >
+                <span className="tabular w-32 shrink-0 text-muted">
+                  {formatDay(change.effectiveOn)}
+                </span>
+                <div className="min-w-0">
+                  <p className="font-medium text-ink">{LABEL[change.kind]}</p>
+                  {describe(change, departmentName).map((line) => (
+                    <p key={line} className="text-body">
+                      {line}
                     </p>
+                  ))}
+                  {change.note && (
+                    <p className="mt-1 text-muted">{change.note}</p>
                   )}
                   <LinkedQueryLine
                     queryId={change.queryId}
                     reference={change.queryReference}
-                    className="mt-2 text-meta text-muted"
+                    className="mt-1 text-body-sm text-muted"
                   />
-                </li>
-              ))}
-            </ol>
-          </CardBody>
+                </div>
+              </li>
+            ))}
+          </ol>
         )}
       </LoadState>
-    </Card>
+    </LedgerSection>
   );
 }
 
@@ -127,26 +106,6 @@ const LABEL: Record<ApiEmploymentChangeKind, string> = {
   TRANSFER: "Transfer",
   GRADE_CHANGE: "Grade change",
   PAY_CHANGE: "Pay change",
-};
-
-/**
- * Colour is a second cue, never the cue — the kind is spelt out beside it.
- *
- * `PROBATION_FAILED` is a **warning**, not a danger: it records a decision and
- * ends nothing, and painting it as a termination on a timeline would make the
- * record say something the decision did not.
- */
-const TONE: Record<
-  ApiEmploymentChangeKind,
-  "success" | "warning" | "accent" | "neutral"
-> = {
-  CONFIRMATION: "success",
-  PROBATION_EXTENDED: "warning",
-  PROBATION_FAILED: "warning",
-  PROMOTION: "accent",
-  TRANSFER: "neutral",
-  GRADE_CHANGE: "neutral",
-  PAY_CHANGE: "accent",
 };
 
 /**

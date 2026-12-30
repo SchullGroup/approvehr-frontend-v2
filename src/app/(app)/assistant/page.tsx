@@ -4,7 +4,7 @@ import { AssistantScreen } from "./assistant-screen";
 export const metadata: Metadata = {
   title: "Assistant",
   description:
-    "Ask about your own records, and confirm any change it offers to make. Nothing is written until you press confirm.",
+    "Ask about your company's records and how to do things in ApproveHR.",
 };
 
 export default function AssistantPage() {

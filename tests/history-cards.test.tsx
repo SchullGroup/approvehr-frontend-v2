@@ -156,7 +156,7 @@ describe("the page", () => {
     expect(
       screen.getByRole("heading", { name: "Musa Onyeka" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("QA Engineer · Engineering")).toBeVisible();
+    expect(screen.getByText("QA Engineer, Engineering")).toBeVisible();
     for (const gone of [
       /periods?, \d with no score/,
       /^\d+ periods?$/,
@@ -182,8 +182,9 @@ describe("the page", () => {
     expect(
       within(cards[0] as HTMLElement).getByText("No score yet"),
     ).toBeVisible();
+    expect(within(cards[1] as HTMLElement).getByText("3.5")).toBeVisible();
     expect(
-      within(cards[1] as HTMLElement).getByText(/Meets expectations/),
+      within(cards[1] as HTMLElement).getByText("Meets expectations"),
     ).toBeVisible();
     /* Nothing of the breakdown until it is clicked. */
     expect(screen.queryByText("Core competencies")).not.toBeInTheDocument();
@@ -191,9 +192,9 @@ describe("the page", () => {
 
   it("says the stage in its one word, never the raw token", () => {
     open();
-    expect(screen.getByText("Due 15 Jul 2026 · Acknowledged")).toBeVisible();
-    expect(screen.getByText("Due 15 Jul 2026 · Self")).toBeVisible();
-    expect(screen.queryByText(/· (published|self|manager)\b/)).toBeNull();
+    expect(screen.getByText("Published")).toBeVisible();
+    expect(screen.getByText("Self-appraisal, due 15 Jul 2026")).toBeVisible();
+    expect(screen.queryByText(/^(PUBLISHED|SELF|MANAGER)/)).toBeNull();
   });
 
   it("opens only a period that has a part with something recorded", () => {
@@ -250,24 +251,22 @@ describe("a period opened", () => {
     return screen.getByRole("dialog");
   };
 
-  it("is one list of the parts that have a score, in out-of-5 words with the weight small", async () => {
+  it("is one list of the parts that have a score, out of 5, with the share it carried", async () => {
     const drawer = await openH1();
-    const list = within(drawer).getByRole("list");
-    const rows = within(list).getAllByRole("listitem");
-    expect(rows).toHaveLength(2);
-    expect(rows[0]?.textContent).toContain("Objectives");
-    expect(rows[0]?.textContent).toContain("3.8 out of 5");
-    expect(rows[0]?.textContent).toContain("40% weight");
-    expect(rows[1]?.textContent).toContain("Core competencies");
-    expect(rows[1]?.textContent).toContain("3.0 out of 5");
-    /* One unit on the screen: never a percentage score. */
-    expect(within(drawer).queryByText(/^\d+(\.\d+)?%$/)).toBeNull();
+    const [, ...rows] = within(drawer).getAllByRole("row");
+    const cells = (row: HTMLElement) =>
+      Array.from(row.children)
+        .map((cell) => cell.textContent)
+        .filter(Boolean);
+    expect(rows.map(cells)).toEqual([
+      ["Objectives", "3.8", "40%"],
+      ["Core competencies", "3.0", "60%"],
+    ]);
   });
 
   it("has no charts, no captions and no second tile list", async () => {
     const drawer = await openH1();
     for (const gone of [
-      "What the score is made of",
       "How each part scored",
       "Share of the score by part",
       "Score by part, out of 100%",

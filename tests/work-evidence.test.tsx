@@ -94,7 +94,7 @@ describe("the list", () => {
       medianDaysToClose: 3,
     });
     renderCard();
-    expect(screen.getByText("12 finished")).toBeTruthy();
+    expect(screen.getByText("12 finished in Jira")).toBeTruthy();
     for (const gone of [
       "On time",
       "Open and overdue",
@@ -110,7 +110,7 @@ describe("the list", () => {
       task({ completedAt: null, status: "TODO", statusName: "Backlog" }),
     ]);
     renderCard();
-    expect(screen.getByText("None finished")).toBeTruthy();
+    expect(screen.getByText("None finished in Jira")).toBeTruthy();
   });
 
   it("reads a ticket as its key, its title and when it was finished", () => {

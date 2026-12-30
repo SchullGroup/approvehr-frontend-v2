@@ -793,8 +793,18 @@ export type ApiCyclePublished = ApiCycle & {
   notified: number;
   /** Who finishes with no mark, by name. A count is not something to act on. */
   unscored: string[];
-  /** Written but not finalised, so these people have not been told their mark. */
+  /** Written but not finalised: they can read the appraisal, and not the score. */
   notFinalised: string[];
+};
+
+/** `POST /cycles/:id/finalise`. One batch: ask again while `remaining` is above 0. */
+export type ApiCycleFinalised = {
+  finalised: number;
+  /** Made final, but the person has no sign-in, so nothing reached them. */
+  notTold: string[];
+  /** Not made final, each with the API's reason. */
+  left: { employeeId: string; employeeName: string; reason: string }[];
+  remaining: number;
 };
 
 /** One step of the appraisal, in order: questions, core, behavioural, leadership (only when asked), submitted. */
@@ -1184,6 +1194,11 @@ export type ApiReview = {
   submitted: boolean;
   submittedAt: string | null;
   answerCount: number;
+  /**
+   * A self-appraisal its author is still writing, read by somebody else: the answers,
+   * the mark and the summary are held back until they send it. Absent otherwise.
+   */
+  unsent?: boolean;
   /**
    * Sign-off. **Presence, never a falsy stand-in.**
    *
@@ -2931,6 +2946,8 @@ export type ApiClaim = {
   author: string;
   rating: string | null;
   summary: string | null;
+  /** Why they kept a mark the evidence did not point to, where they said. */
+  markReason?: string;
   answers: { question: string; answer: string }[];
 };
 
@@ -3054,7 +3071,7 @@ export type ApiCycleReport = {
   sectionParts?: ApiReportSectionPart[];
   /** Who finishes with no mark, by name. */
   unscored: ApiNamedOnList[];
-  /** Written but not finalised, by name. They have not been told their rating. */
+  /** Written but not finalised, by name. Their score is not shown to them. */
   unfinalised: ApiNamedOnList[];
   /** Told, and neither acknowledged nor disputed. Silence is not acceptance. */
   awaitingAcknowledgement: ApiNamedOnList[];
@@ -3636,7 +3653,37 @@ export type SubmitReviewBody = {
   potential?: "LOW" | "MEDIUM" | "HIGH";
   /** Required, at least ten characters, for "HIGH". */
   potentialReason?: string;
+  /** Why a manager kept a mark the evidence did not point to. HR reads it; the person does not. */
+  markReason?: string;
 };
+
+/** Where the evidence a manager does not set points, once they have given their own mark. */
+export type ApiEvidenceCheck =
+  | { state: "unknown" }
+  | {
+      state: "fits" | "below" | "above";
+      /** Marks out of 5 the evidence supports, lowest first. */
+      suggests: number[];
+      gave: number;
+      /** `gave` is the average of their ratings: the form asks for no overall mark. */
+      averaged: boolean;
+      from: string[];
+    };
+
+/** Lines of their own a manager would find hard to stand behind. */
+export type ApiWritingCheck =
+  | {
+      available: true;
+      lines: {
+        kind: "vague" | "personal" | "mismatch" | "unrelated";
+        /** Null for the overall comment. */
+        questionId: string | null;
+        quote: string;
+        says: string;
+        ask: string;
+      }[];
+    }
+  | { available: false; reason: string };
 
 export type ApiRespondResult = {
   reviewId: string;
@@ -4274,6 +4321,12 @@ export const performanceApi = {
   /** Refused without at least one question. Creates every review in one go. */
   activateCycle: (id: string) =>
     request<ApiCycleActivated>(`/performance/cycles/${id}/activate`, {
+      method: "POST",
+    }),
+
+  /** One-way. Every score that can be made final, made final; each person is told. */
+  finaliseCycle: (id: string) =>
+    request<ApiCycleFinalised>(`/performance/cycles/${id}/finalise`, {
       method: "POST",
     }),
 
@@ -5098,6 +5151,21 @@ export const performanceApi = {
     request<ApiRespondResult>(`/performance/reviews/${id}/respond`, {
       method: "POST",
       body: { answers },
+    }),
+
+  evidenceCheck: (id: string, body: { rating?: number | undefined }) =>
+    request<ApiEvidenceCheck>(`/performance/reviews/${id}/evidence-check`, {
+      method: "POST",
+      body,
+    }),
+
+  writingCheck: (
+    id: string,
+    body: { rating?: number | undefined; summary?: string | undefined },
+  ) =>
+    request<ApiWritingCheck>(`/performance/reviews/${id}/writing-check`, {
+      method: "POST",
+      body,
     }),
 
   /** Refused while a required question is unanswered, and it names them. */

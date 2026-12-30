@@ -12,6 +12,8 @@ import type { ApprovalRow } from "@/lib/api/approvals";
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams("change=ch-1"),
+  usePathname: () => "/people/changes",
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
 }));
 vi.mock("@/lib/permissions", () => ({
   useCan: () => true,

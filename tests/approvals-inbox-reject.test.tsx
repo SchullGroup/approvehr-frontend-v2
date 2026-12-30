@@ -33,7 +33,13 @@ const row: QueueItem = {
 let decide: Mock<(...args: unknown[]) => Promise<unknown>>;
 let reload: Mock<() => void>;
 
+/* What the list and the menu's count both listen to. */
+vi.mock("@/lib/store/approval-bus", () => ({
+  announceApprovalChange: () => reload(),
+  useApprovalGeneration: () => 0,
+}));
 vi.mock("@/lib/store/approvals-api", () => ({
+  useRecordChanges: () => null,
   useApprovalQueue: () => ({
     items: [row],
     counts: { pending: 1, withDeadline: 0, ageing: 0, atStake: 0 },
@@ -46,7 +52,7 @@ vi.mock("@/lib/store/approvals-api", () => ({
     approveRoutine: vi.fn(),
     routine: [],
     routineCount: 0,
-    reload: () => reload(),
+    reload: vi.fn(),
   }),
   useSentApprovals: () => ({
     rows: [],
@@ -155,7 +161,7 @@ describe("when the rejection fails", () => {
     );
   });
 
-  it("asks the queue again when the row is stale, so it leaves the list", async () => {
+  it("asks again when the row is stale, so it leaves the list and the count", async () => {
     decide.mockRejectedValue(
       new ApiError(409, "conflict", "That was already withdrawn."),
     );

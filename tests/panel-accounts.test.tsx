@@ -45,7 +45,8 @@ vi.mock("@/lib/hiring/access/use-access", () => ({
 }));
 
 const { usePanelPeople } = await import("@/lib/hiring/access/use-panel-people");
-const { StageComms } = await import("@/components/hiring/stage-comms");
+const { StageEditor } =
+  await import("@/app/(app)/hiring/requisitions/[id]/stage-editor");
 
 const member = (
   over: Partial<AccessMember> & { id: string },
@@ -192,57 +193,78 @@ describe("a stage's panel with no staff to choose from", () => {
     const user = userEvent.setup();
     render(
       <ToastProvider>
-        <StageComms
-          requisitionId="r1"
-          gateway={gateway}
-          stages={stages}
-          catalog={catalog}
+        <StageEditor
+          stages={[
+            {
+              id: "s2",
+              name: "Interview",
+              order: 1,
+              type: "INTERVIEW",
+              requiresScorecards: false,
+              currentCount: 0,
+            },
+          ]}
           canManage
-          onChanged={vi.fn()}
+          busy={false}
+          extras={{
+            requisitionId: "r1",
+            gateway,
+            settings: stages,
+            catalog,
+            onChanged: vi.fn(),
+          }}
         />
       </ToastProvider>,
     );
     await user.click(
-      screen.getByRole("button", { name: /Stage emails and interview panels/ }),
+      screen.getByRole("button", { name: "Actions for Interview" }),
     );
+    await user.click(screen.getByRole("menuitem", { name: "Edit stage" }));
+    await screen.findByRole("dialog", { name: "Edit Interview" });
     return user;
   };
 
+  const panel = () => screen.getByRole("list", { name: "Interviewers" });
+  const save = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole("button", { name: "Save" }));
+
   it("shows the invited account already on it, by name", async () => {
     await open();
-    const panel = screen.getByRole("list", { name: "Panel for Interview" });
-    expect(within(panel).getByText("Folasade Ige")).toBeInTheDocument();
+    expect(within(panel()).getByText("Folasade Ige")).toBeInTheDocument();
   });
 
   it("offers the other invited people and adds one as an account, keeping the one already there", async () => {
     const user = await open();
     await user.click(
-      screen.getByRole("combobox", {
-        name: /Add somebody: Panel for Interview/,
-      }),
+      screen.getByRole("combobox", { name: "Add somebody: Interviewers" }),
     );
     /* Folasade is already on it: not offered again. */
     expect(screen.queryByRole("option", { name: /Folasade Ige/ })).toBeNull();
     await user.click(
       await screen.findByRole("option", { name: /Kunle Adebayo/ }),
     );
-    expect(setPanel).toHaveBeenCalledWith("r1", "s2", {
-      employeeIds: [],
-      userIds: ["u1", "u2"],
-    });
+    await save(user);
+    await waitFor(() =>
+      expect(setPanel).toHaveBeenCalledWith("r1", "s2", {
+        employeeIds: [],
+        userIds: ["u1", "u2"],
+      }),
+    );
   });
 
   it("takes an account off by sending the accounts that remain, and no employee at all", async () => {
     const user = await open();
-    const panel = screen.getByRole("list", { name: "Panel for Interview" });
     await user.click(
-      within(panel).getByRole("button", {
-        name: /Take Folasade Ige off: Panel for Interview/,
+      within(panel()).getByRole("button", {
+        name: "Take Folasade Ige off: Interviewers",
       }),
     );
-    expect(setPanel).toHaveBeenCalledWith("r1", "s2", {
-      employeeIds: [],
-      userIds: [],
-    });
+    await save(user);
+    await waitFor(() =>
+      expect(setPanel).toHaveBeenCalledWith("r1", "s2", {
+        employeeIds: [],
+        userIds: [],
+      }),
+    );
   });
 });

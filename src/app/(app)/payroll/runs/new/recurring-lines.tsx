@@ -110,7 +110,7 @@ export function RecurringLines({
         ))}
       </ul>
       {failed && (
-        <p role="alert" className="mt-3 text-body-sm text-danger-text">
+        <p role="alert" className="mt-3 text-body-sm text-warning-text">
           {failed}
         </p>
       )}

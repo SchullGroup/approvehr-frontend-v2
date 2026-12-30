@@ -124,20 +124,34 @@ describe("the list", () => {
 });
 
 describe("who has read it", () => {
-  it("is offered on a notice that is up, and not on a draft", () => {
+  const menuOf = async (
+    user: ReturnType<typeof userEvent.setup>,
+    title: string,
+  ) => {
+    await user.click(
+      within(rowOf(title)).getByRole("button", {
+        name: `More actions for ${title}`,
+      }),
+    );
+    return screen.findByRole("menu");
+  };
+
+  it("is offered on a notice that is up, and not on a draft", async () => {
+    const user = userEvent.setup();
     store.rows = [
       notice("a"),
       notice("d", { published: false, publishedAt: null }),
     ];
     renderInToasts(<AnnouncementsScreen />);
     expect(
-      within(rowOf("Notice a")).getByRole("button", {
+      within(await menuOf(user, "Notice a")).getByRole("menuitem", {
         name: "Who has read it",
       }),
     ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
     /* A draft has no readers, and the API refuses its list. It offers Publish. */
     expect(
-      within(rowOf("Notice d")).queryByRole("button", {
+      within(await menuOf(user, "Notice d")).queryByRole("menuitem", {
         name: "Who has read it",
       }),
     ).toBeNull();
@@ -146,11 +160,12 @@ describe("who has read it", () => {
     ).toBeInTheDocument();
   });
 
-  it("is offered on an expired notice, where the final rate is the question", () => {
+  it("is offered on an expired notice, where the final rate is the question", async () => {
+    const user = userEvent.setup();
     store.rows = [notice("x", { expired: true, expiresOn: "2026-10-01" })];
     renderInToasts(<AnnouncementsScreen />);
     expect(
-      within(rowOf("Notice x")).getByRole("button", {
+      within(await menuOf(user, "Notice x")).getByRole("menuitem", {
         name: "Who has read it",
       }),
     ).toBeInTheDocument();
@@ -160,7 +175,7 @@ describe("who has read it", () => {
     const user = userEvent.setup();
     renderInToasts(<AnnouncementsScreen />);
     await user.click(
-      within(rowOf("Notice b")).getByRole("button", {
+      within(await menuOf(user, "Notice b")).getByRole("menuitem", {
         name: "Who has read it",
       }),
     );
@@ -170,7 +185,71 @@ describe("who has read it", () => {
   });
 });
 
+describe("publishing a draft from the list", () => {
+  beforeEach(() => {
+    store.rows = [
+      notice("d", {
+        published: false,
+        publishedAt: null,
+        audience: "DEPARTMENTS",
+        departmentNames: ["Finance"],
+      }),
+    ];
+  });
+
+  it("says who gets it by email, and waits for a yes", async () => {
+    const user = userEvent.setup();
+    renderInToasts(<AnnouncementsScreen />);
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Only people in Finance/)).toBeVisible();
+    expect(within(dialog).getByText(/by email/)).toBeVisible();
+    expect(store.publish).not.toHaveBeenCalled();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Publish it" }),
+    );
+    await waitFor(() => expect(store.publish).toHaveBeenCalledWith("d"));
+  });
+
+  it("keeps the question open with the reason when it is refused", async () => {
+    const user = userEvent.setup();
+    store.publish.mockRejectedValue(new Error("That date has passed."));
+    renderInToasts(<AnnouncementsScreen />);
+    await user.click(screen.getByRole("button", { name: "Publish" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Publish it" }),
+    );
+    expect(
+      await within(dialog).findByText("That date has passed."),
+    ).toBeVisible();
+  });
+});
+
 describe("writing a notice", () => {
+  it("keeps the form open with the reason when it is refused", async () => {
+    const user = userEvent.setup();
+    store.create.mockRejectedValue(new Error("Finance has been archived."));
+    renderInToasts(<AnnouncementsScreen />);
+    await user.click(screen.getByRole("button", { name: /Write a notice/ }));
+    const dialog = await screen.findByRole("dialog");
+    /* Nothing goes anywhere until it is filled in. */
+    await user.click(
+      within(dialog).getByRole("button", { name: "Publish it" }),
+    );
+    expect(store.create).not.toHaveBeenCalled();
+    expect(within(dialog).getByText("Write the notice.")).toBeVisible();
+    await user.type(within(dialog).getByLabelText(/Title/), "Fire drill");
+    await user.type(within(dialog).getByLabelText(/The notice/), "At eleven.");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Publish it" }),
+    );
+    expect(
+      await within(dialog).findByText("Finance has been archived."),
+    ).toBeVisible();
+    expect(within(dialog).getByLabelText(/Title/)).toHaveValue("Fire drill");
+  });
+
   it("sends mandatory when the switch is on, and false when it is not touched", async () => {
     const user = userEvent.setup();
     renderInToasts(<AnnouncementsScreen />);
@@ -201,16 +280,14 @@ describe("writing a notice", () => {
     renderInToasts(<AnnouncementsScreen />);
     await user.click(screen.getByRole("button", { name: /Write a notice/ }));
     const dialog = await screen.findByRole("dialog");
+    /* The sentence is the button's own name, so a screen reader has it without
+       the tap. */
     expect(
       within(dialog).getByRole("button", {
-        name: "About changing this after it is published",
+        name: `More about this: ${MANDATORY_CHANGE_RECORDED}`,
       }),
     ).toBeInTheDocument();
-    /* The sentence is there for a screen reader without the tap. */
-    expect(
-      within(dialog).getByText(MANDATORY_CHANGE_RECORDED),
-    ).toBeInTheDocument();
-    /* And it is not a callout: the only callout on this form is the draft one. */
+    /* And it is not a callout. */
     expect(within(dialog).queryAllByRole("note")).toHaveLength(0);
   });
 });

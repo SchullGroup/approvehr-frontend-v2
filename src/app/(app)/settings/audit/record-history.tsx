@@ -1,7 +1,6 @@
 "use client";
 
-import { History } from "lucide-react";
-import { Badge, Disclosure, Skeleton, TextLink } from "@/components/ui";
+import { Disclosure, Skeleton, TextLink } from "@/components/ui";
 import { usePermissions } from "@/lib/permissions";
 import { useRecordTimeline } from "@/lib/store/audit";
 import { useOrgTimezone } from "@/lib/store/session";
@@ -106,13 +105,13 @@ function Panel({
       title={title}
       meta={
         counted ? (
-          <Badge tone="neutral" size="sm">
+          <span className="tabular text-body-sm text-muted">
             {timeline.total === 0
               ? "None yet"
               : timeline.total === 1
                 ? "1 change"
                 : `${timeline.total} changes`}
-          </Badge>
+          </span>
         ) : null
       }
       {...(timeline.queryable
@@ -135,20 +134,16 @@ function Panel({
           {timeline.error.message}
         </p>
       ) : timeline.entries.length === 0 ? (
-        <p className="flex items-center gap-2 text-body-sm text-muted">
-          <History aria-hidden="true" className="size-4 shrink-0 text-faint" />
-          Nothing recorded against this record yet.
-        </p>
+        <p className="text-body-sm text-muted">Nothing recorded yet.</p>
       ) : (
         <>
-          <ol role="list" className="flex flex-col">
-            {timeline.entries.map((entry, index) => (
+          <ol role="list" className="divide-y divide-line">
+            {timeline.entries.map((entry) => (
               <TrailEntry
                 key={entry.id}
                 entry={entry}
-                now={timeline.now}
                 timeZone={timeZone}
-                rail={index < timeline.entries.length - 1}
+                dated
               />
             ))}
           </ol>

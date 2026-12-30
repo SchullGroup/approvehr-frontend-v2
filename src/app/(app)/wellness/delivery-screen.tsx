@@ -1,32 +1,24 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
-  CheckCheck,
-  ChevronLeft,
-  ChevronRight,
-  ClipboardList,
-  Gauge,
-  Users,
-} from "lucide-react";
-import {
-  Badge,
   Button,
-  Card,
-  EmptyState,
+  FactStrip,
   IconButton,
+  LEDGER_TABLE,
+  LedgerSection,
   LoadState,
   Pagination,
-  Stat,
-  StatGrid,
   TBody,
   TD,
+  TDPrimary,
   TH,
   THead,
   TR,
   TableWrap,
 } from "@/components/ui";
-import { StatTile, WellnessArt } from "@/components/wellness";
+import { InfoTooltip } from "@/components/ui/field";
 import { weekStart } from "@/lib/api/shifts";
 import {
   gradedCount,
@@ -58,6 +50,13 @@ import { weekLabel } from "@/lib/wellness/format";
  * "Nothing graded yet": it never prints 0%, which would be a verdict nobody gave.
  * The four outcomes appear only once something has been graded, for the same
  * reason: a row of four noughts reads as four judgements.
+ *
+ * ## A week from Projects has nothing to grade
+ *
+ * Weekly tasks were retired, so a week without any is read from Projects: the
+ * tasks each person finished. The API says which kind a week is (`week.source`),
+ * and such a week says how many were finished and not a word about grades. It
+ * used to say "Graded 6" beside "Nothing graded yet".
  *
  * ## Nobody is ranked
  *
@@ -107,7 +106,6 @@ export function DeliveryScreen() {
   const [picked, setPicked] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const monday = picked ?? thisMonday;
-  const isThisWeek = monday === thisMonday;
 
   const report = useDeliveryReport(monday, page);
   const meta = report.data?.meta;
@@ -118,10 +116,10 @@ export function DeliveryScreen() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-10">
       <WeekBar
         monday={monday}
-        isThisWeek={isThisWeek}
+        isThisWeek={monday === thisMonday}
         closed={meta && meta.week.start === monday ? meta.week.closed : null}
         onPrevious={() => go(addDays(monday, -7))}
         onNext={() => go(addDays(monday, 7))}
@@ -138,7 +136,10 @@ export function DeliveryScreen() {
       >
         {report.data && meta && (
           <>
-            <YourWeek me={meta.me} />
+            <YourWeek
+              me={meta.me}
+              finished={meta.week.source === "PROJECT_TASKS"}
+            />
             {meta.scope !== null && (
               <Team
                 meta={meta}
@@ -175,10 +176,9 @@ function WeekBar({
   onNext: () => void;
   onThisWeek: () => void;
 }) {
-  const sunday = addDays(monday, 6);
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex items-center gap-2">
         <IconButton
           variant="secondary"
           label="Previous week"
@@ -188,10 +188,10 @@ function WeekBar({
         </IconButton>
         <p
           aria-live="polite"
-          className="min-w-0 px-1 text-body-md font-semibold text-ink tabular"
+          className="tabular min-w-0 px-1 text-body-md font-medium text-ink"
         >
           <span className="sr-only">Week of </span>
-          {weekLabel(monday, sunday)}
+          {weekLabel(monday, addDays(monday, 6))}
         </p>
         <IconButton
           variant="secondary"
@@ -201,130 +201,105 @@ function WeekBar({
         >
           <ChevronRight aria-hidden="true" className="size-4" />
         </IconButton>
-        {!isThisWeek && (
-          <Button variant="ghost" onClick={onThisWeek}>
-            This week
-          </Button>
-        )}
-        {closed !== null && (
-          <Badge tone="neutral" size="sm">
-            {closed ? "Ended" : "In progress"}
-          </Badge>
-        )}
       </div>
-      <p className="max-w-2xl text-body-sm text-muted">
-        Logged is what was submitted. Graded is what a reviewer has looked at. A
-        task still waiting for review is not counted against anybody.
-      </p>
+      {closed !== null && (
+        <span className="text-body-sm text-muted">
+          {closed ? "Ended" : "In progress"}
+        </span>
+      )}
+      {!isThisWeek && (
+        <Button size="sm" variant="ghost" onClick={onThisWeek}>
+          This week
+        </Button>
+      )}
     </div>
   );
 }
 
 /* ---------------------------------------------------------------- your week */
 
-function YourWeek({ me }: { me: ApiDeliveryCounts | null }) {
+const RATE_TEXT =
+  "Taken over what has been graded. Done counts as one, partly done as half. A task still waiting for review is not counted against anybody.";
+
+function YourWeek({
+  me,
+  finished,
+}: {
+  me: ApiDeliveryCounts | null;
+  finished: boolean;
+}) {
   return (
-    <section aria-labelledby="delivery-yours" className="flex flex-col gap-3">
-      <h2 id="delivery-yours" className="text-body-md font-semibold text-ink">
+    <section aria-labelledby="delivery-yours">
+      <h2 id="delivery-yours" className="text-body-sm font-medium text-muted">
         Your week
       </h2>
       {me === null ? (
-        <Card>
-          <EmptyState
-            compact
-            className="py-6"
-            art={<WellnessArt name="apple" mood="sleepy" size={80} />}
-            title="No week of your own to show"
-            description="This sign-in is not linked to a staff record, so there are no tasks of yours to count."
-          />
-        </Card>
+        <>
+          <p className="text-h3 text-ink">No week of your own to show</p>
+          <p className="mt-1 max-w-prose text-body-sm text-muted">
+            This sign-in is not linked to a staff record, so there are no tasks
+            of yours to count.
+          </p>
+        </>
       ) : me.logged === 0 ? (
-        <Card>
-          <EmptyState
-            compact
-            className="py-6"
-            art={<WellnessArt name="apple" mood="sleepy" size={80} />}
-            title="Nothing logged this week"
-          />
-        </Card>
+        <p className="text-h3 text-ink">
+          {finished ? "No tasks finished" : "Nothing logged"}
+        </p>
+      ) : finished ? (
+        <p className="tabular text-h2 text-ink">
+          {plural(me.logged, "task finished", "tasks finished")}
+        </p>
       ) : (
-        <Figures counts={me} audience="you" />
+        <Graded counts={me} />
       )}
     </section>
   );
 }
 
-/**
- * Logged, graded and the rate, as three figures, and the four outcomes beneath
- * them once there is anything graded.
- */
-function Figures({
-  counts,
-  audience,
-}: {
-  counts: ApiDeliveryCounts;
-  audience: "you";
-}) {
+/** What was logged, then how it was graded once there is anything graded. */
+function Graded({ counts }: { counts: ApiDeliveryCounts }) {
   const graded = gradedCount(counts);
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatTile
-          tone="peri"
-          icon={<ClipboardList />}
-          label="Logged"
-          value={counts.logged}
-          {...(counts.ungraded > 0
-            ? { hint: `${String(counts.ungraded)} waiting for review` }
-            : {})}
-        />
-        <StatTile
-          tone="green"
-          icon={<CheckCheck />}
-          label="Graded"
-          value={graded}
-        />
-        <StatTile
-          tone="pink"
-          icon={<Gauge />}
-          label="Delivery rate"
-          value={
-            counts.rate === null ? (
-              <span className="text-body-md font-medium text-muted">
-                {rateText(null)}
-              </span>
-            ) : (
-              rateText(counts.rate)
-            )
-          }
-          {...(counts.rate === null
-            ? audience === "you"
-              ? { hint: "It appears once a reviewer has graded something." }
-              : {}
-            : {
-                hint: `Over the ${String(graded)} graded. Done counts as one, partly done as half.`,
-              })}
-        />
-      </div>
-      {graded > 0 && <Outcomes counts={counts} />}
-    </div>
-  );
-}
-
-function Outcomes({ counts }: { counts: ApiDeliveryCounts }) {
-  return (
-    <ul
-      aria-label="How the graded tasks came out"
-      className="flex flex-wrap gap-2"
-    >
-      {OUTCOMES.map(([field, grade]) => (
-        <li key={field}>
-          <Badge tone="neutral">
-            {TASK_GRADE_LABEL[grade]} {counts[field]}
-          </Badge>
-        </li>
-      ))}
-    </ul>
+    <>
+      <p className="tabular text-h2 text-ink">
+        {plural(counts.logged, "task logged", "tasks logged")}
+      </p>
+      <p className="mt-1 text-body-sm text-muted">
+        {[
+          graded > 0 ? `${String(graded)} graded` : rateText(null),
+          counts.ungraded > 0
+            ? `${String(counts.ungraded)} waiting for review`
+            : null,
+        ]
+          .filter((part) => part !== null)
+          .join(", ")}
+      </p>
+      {graded > 0 && (
+        <div className="mt-6">
+          <FactStrip
+            facts={[
+              {
+                label: "Delivery rate",
+                value: (
+                  <span className="inline-flex items-center gap-2">
+                    {rateText(counts.rate)}
+                    <InfoTooltip
+                      id="delivery-rate"
+                      label="About the delivery rate"
+                      text={RATE_TEXT}
+                    />
+                  </span>
+                ),
+              },
+              ...OUTCOMES.map(([field, grade]) => ({
+                label: TASK_GRADE_LABEL[grade],
+                value: counts[field],
+              })),
+            ]}
+          />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -347,80 +322,61 @@ function Team({
   onPage: (page: number) => void;
   busy: boolean;
 }) {
-  const summary = meta.summary;
-  const waiting = summary ? summary.logged - summary.graded : 0;
+  const { summary } = meta;
+  const finished = meta.week.source === "PROJECT_TASKS";
   /* Only for somebody's own team. Company-wide it is every current employee
      who logged nothing, including everybody who has no objectives, and set
      under a table of names it reads as a list of who did not do their work. */
   const silent = scope === "REPORTS" ? meta.silent : null;
   return (
-    <section aria-labelledby="delivery-team" className="flex flex-col gap-3">
-      <div>
-        <h2 id="delivery-team" className="text-body-md font-semibold text-ink">
-          {scope === "ALL" ? "Everyone" : "Your team"}
-        </h2>
-        <p className="mt-1 max-w-2xl text-body-sm text-muted">
-          {scope === "ALL"
-            ? "Everyone at the company who logged tasks this week, by name."
-            : "The people who report to you, or sit in a department you head, who logged tasks this week, by name."}
-        </p>
-      </div>
-
-      {/* A week nobody logged in has nothing to add up: no strip of zeros. */}
-      {summary && summary.logged > 0 && (
-        <StatGrid columns={4}>
-          <Stat label="People who logged" value={summary.people} />
-          <Stat
-            label="Tasks logged"
-            value={summary.logged}
-            hint={
-              waiting > 0 ? `${String(waiting)} waiting for review` : undefined
-            }
-          />
-          <Stat label="Tasks graded" value={summary.graded} />
-          <Stat
-            label="Delivery rate"
-            value={
-              summary.rate === null ? (
-                <span className="text-body-md font-medium text-muted">
-                  {rateText(null)}
-                </span>
-              ) : (
-                rateText(summary.rate)
-              )
-            }
-            hint="Over what is graded"
-          />
-        </StatGrid>
-      )}
-
+    <LedgerSection
+      title={scope === "ALL" ? "Everyone" : "Your team"}
+      action={
+        <InfoTooltip
+          id="delivery-who"
+          label="Who is listed"
+          text={
+            scope === "ALL"
+              ? `Everyone at the company who ${finished ? "finished" : "logged"} tasks this week, by name.`
+              : `The people who report to you, or sit in a department you head, who ${finished ? "finished" : "logged"} tasks this week, by name.`
+          }
+        />
+      }
+    >
       {rows.length === 0 ? (
-        <Card>
-          <EmptyState
-            compact
-            icon={<Users aria-hidden="true" />}
-            title="Nobody logged tasks this week"
-            {...(silent
-              ? {
-                  description: `${plural(silent, "person has", "people have")} not logged any yet.`,
-                }
-              : {})}
-          />
-        </Card>
+        <p className="border-t border-line pt-3 text-body-sm text-body">
+          {finished
+            ? "Nobody finished tasks this week."
+            : "Nobody logged tasks this week."}
+          {silent && !finished
+            ? ` ${plural(silent, "person has", "people have")} not logged any yet.`
+            : null}
+        </p>
       ) : (
-        <>
+        <div className="flex flex-col gap-5">
+          {summary && summary.logged > 0 && !finished && (
+            <FactStrip
+              facts={[
+                { label: "People who logged", value: summary.people },
+                { label: "Tasks logged", value: summary.logged },
+                {
+                  label: "Waiting for review",
+                  value: summary.logged - summary.graded,
+                },
+                {
+                  label: "Delivery rate",
+                  value: <RateText rate={summary.rate} />,
+                },
+              ]}
+            />
+          )}
           <div
             aria-busy={busy}
             className={
-              busy
-                ? "rounded-lg border border-line bg-surface opacity-60 transition-opacity"
-                : "rounded-lg border border-line bg-surface transition-opacity"
+              busy ? "opacity-60 transition-opacity" : "transition-opacity"
             }
           >
-            <div className="hidden sm:block">
-              <PeopleTable rows={rows} />
-            </div>
-            <PeopleCards rows={rows} />
+            <People rows={rows} finished={finished} />
             <Pagination
               page={page}
               pageSize={DELIVERY_PAGE_SIZE}
@@ -432,42 +388,31 @@ function Team({
           </div>
           {silent ? (
             <p className="text-body-sm text-muted">
-              {plural(silent, "other person", "other people")} logged nothing
-              this week.
+              {plural(silent, "other person", "other people")}{" "}
+              {finished ? "finished" : "logged"} nothing this week.
             </p>
           ) : null}
-        </>
+        </div>
       )}
-    </section>
+    </LedgerSection>
   );
 }
 
-/** A count for an outcome, or an absence when nothing of theirs is graded. */
-function Outcome({
-  row,
-  field,
-}: {
-  row: ApiDeliveryRow;
-  field: (typeof OUTCOMES)[number][0];
-}) {
-  if (gradedCount(row) === 0) {
-    return (
-      <>
-        <span aria-hidden="true" className="text-faint">
-          –
-        </span>
-        <span className="sr-only">Not graded</span>
-      </>
-    );
-  }
-  return <>{row[field]}</>;
+/** `2 done, 1 partly done, 1 rejected`: only what there is. */
+function gradesText(counts: ApiDeliveryCounts): string {
+  return OUTCOMES.filter(([field]) => counts[field] > 0)
+    .map(
+      ([field, grade]) =>
+        `${String(counts[field])} ${TASK_GRADE_LABEL[grade].toLowerCase()}`,
+    )
+    .join(", ");
 }
 
 function RateText({ rate }: { rate: number | null }) {
   return rate === null ? (
-    <span className="text-muted">{rateText(null)}</span>
+    <span className="font-normal text-muted">{rateText(null)}</span>
   ) : (
-    <span className="font-medium text-ink">{rateText(rate)}</span>
+    <>{rateText(rate)}</>
   );
 }
 
@@ -475,81 +420,81 @@ function RateText({ rate }: { rate: number | null }) {
  * In the order the API sends: by name. There is no sort control and the rows are
  * not re-ordered here.
  */
-function PeopleTable({ rows }: { rows: ApiDeliveryRow[] }) {
+function People({
+  rows,
+  finished,
+}: {
+  rows: ApiDeliveryRow[];
+  finished: boolean;
+}) {
+  if (finished) {
+    return (
+      <TableWrap
+        className={LEDGER_TABLE}
+        caption="Tasks finished this week, by person"
+      >
+        <THead>
+          <TH>Person</TH>
+          <TH align="right">Tasks finished</TH>
+        </THead>
+        <TBody>
+          {rows.map((row) => (
+            <TR key={row.employeeId}>
+              <TDPrimary title={row.name} />
+              <TD align="right" className="tabular">
+                {row.logged}
+              </TD>
+            </TR>
+          ))}
+        </TBody>
+      </TableWrap>
+    );
+  }
   return (
     <TableWrap
-      className="rounded-b-none border-0"
+      className={LEDGER_TABLE}
       caption="Tasks logged and graded this week, by person"
     >
       <THead>
         <TH>Person</TH>
         <TH align="right">Logged</TH>
-        {OUTCOMES.map(([field, grade]) => (
-          <TH key={field} align="right">
-            {TASK_GRADE_LABEL[grade]}
-          </TH>
-        ))}
-        <TH align="right">Not graded yet</TH>
+        <TH align="right" className="hidden sm:table-cell">
+          Waiting for review
+        </TH>
+        <TH className="hidden pl-10 md:table-cell">Grades</TH>
         <TH align="right">Delivery rate</TH>
       </THead>
       <TBody>
         {rows.map((row) => (
           <TR key={row.employeeId}>
-            <TD className="font-medium text-ink">{row.name}</TD>
-            <TD align="right">{row.logged}</TD>
-            {OUTCOMES.map(([field]) => (
-              <TD key={field} align="right">
-                <Outcome row={row} field={field} />
-              </TD>
-            ))}
-            <TD align="right">{row.ungraded}</TD>
-            <TD align="right">
+            <TDPrimary
+              title={row.name}
+              subtitle={
+                <span className="sm:hidden">
+                  {[
+                    gradesText(row),
+                    row.ungraded > 0
+                      ? `${String(row.ungraded)} waiting for review`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </span>
+              }
+            />
+            <TD align="right" className="tabular">
+              {row.logged}
+            </TD>
+            <TD align="right" className="tabular hidden sm:table-cell">
+              {row.ungraded}
+            </TD>
+            <TD className="hidden pl-10 md:table-cell">{gradesText(row)}</TD>
+            <TD align="right" className="tabular font-medium text-ink">
               <RateText rate={row.rate} />
             </TD>
           </TR>
         ))}
       </TBody>
     </TableWrap>
-  );
-}
-
-/** The same rows as cards below the `sm` breakpoint. Two columns, so 320px holds them. */
-function PeopleCards({ rows }: { rows: ApiDeliveryRow[] }) {
-  return (
-    <ul className="divide-y divide-line sm:hidden">
-      {rows.map((row) => (
-        <li key={row.employeeId} className="flex flex-col gap-3 p-4">
-          <p className="min-w-0 break-words font-medium text-ink">{row.name}</p>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-body-sm">
-            <Pair label="Logged" value={row.logged} />
-            <Pair label="Not graded yet" value={row.ungraded} />
-          </dl>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-3 text-body-sm">
-            {OUTCOMES.map(([field, grade]) => (
-              <Pair
-                key={field}
-                label={TASK_GRADE_LABEL[grade]}
-                value={<Outcome row={row} field={field} />}
-              />
-            ))}
-            <div className="col-span-2">
-              <Pair
-                label="Delivery rate"
-                value={<RateText rate={row.rate} />}
-              />
-            </div>
-          </dl>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Pair({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-meta text-muted">{label}</dt>
-      <dd className="tabular text-ink">{value}</dd>
-    </div>
   );
 }

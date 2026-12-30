@@ -447,13 +447,15 @@ export type LoanListParamsWithScope = LoanListParams & {
    * skeleton. Fine for a tab switch; not for typing in a search box, where the
    * list should stay put until the next answer replaces it.
    *
-   * Applies only when `q` is the **only** thing that changed, and only when the
-   * new search is the old one typed further (or the first one). Rows that are
-   * answers to a *narrower* question than the one being asked — a search
-   * emptied or backspaced — would show part of the book as the whole of it.
-   * A different tab, a different page or a write elsewhere (an approval) still
-   * shows nothing until the new answer lands, so a row that has just been
-   * approved is never shown with its Approve button still on it.
+   * Applies when the search was typed further (or is the first one), and after
+   * a write, so approving one request does not blank everybody else's row. Rows
+   * that are answers to a *narrower* question than the one being asked — a
+   * search emptied or backspaced — would show part of the book as the whole of
+   * it, so those are not kept; nor is another page.
+   *
+   * After a write the rows are the ones from before it. A caller that acts on
+   * them has to drop the one it has just answered itself, or its Approve button
+   * is still there to press for as long as the answer takes.
    */
   keepPrevious?: boolean;
 };
@@ -523,11 +525,11 @@ export function useLoans(params: LoanListParamsWithScope = {}): LoanListState {
     () => JSON.stringify({ scope, query, rev }),
     [scope, query, rev],
   );
-  /* The same question with the search left out. An answer to this one is a fair
-     thing to keep showing while the search is being asked. */
+  /* The same question with the search and the writes left out. An answer to this
+     one is a fair thing to keep showing while the new one is being asked. */
   const baseKey = useMemo(
-    () => JSON.stringify({ scope, query: { ...query, q: undefined }, rev }),
-    [scope, query, rev],
+    () => JSON.stringify({ scope, query: { ...query, q: undefined } }),
+    [scope, query],
   );
 
   /* The answer, tagged with the request it answers. Loading is then *derived*
@@ -861,6 +863,33 @@ export function useLoanToday(): string {
   const { isConnected } = useSession();
   const timeZone = useOrgTimezone();
   return isConnected ? todayIn(timeZone) : TODAY;
+}
+
+/**
+ * The first month a new loan can come off, as `YYYY-MM-01`.
+ *
+ * Not simply this month: once December's payroll is approved nothing more can be
+ * taken in December, and the API starts the loan in January. It says so here, so
+ * a form offers January. An API without the answer, or one still on its way, is
+ * read as this month.
+ */
+export function useLoanStartMonth(): string {
+  const { isConnected } = useSession();
+  const thisMonth = monthStart(useLoanToday());
+  const rev = useRevision();
+  const [open, setOpen] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isConnected) return;
+    const controller = new AbortController();
+    loansApi
+      .startMonth(controller.signal)
+      .then((answer) => setOpen(monthStart(answer.month)))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [isConnected, rev]);
+
+  return isConnected && open !== null && open > thisMonth ? open : thisMonth;
 }
 
 /* --------------------------------------------------------------- the writes */

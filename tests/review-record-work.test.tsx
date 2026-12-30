@@ -119,7 +119,26 @@ const review = (over: Partial<ApiReviewDetail> = {}): ApiReviewDetail =>
     disputedAt: null,
     employeeComment: null,
     mine: false,
-    questions: [],
+    questions: [
+      {
+        id: "q1",
+        competencyId: null,
+        prompt: "How did the period go?",
+        kind: "TEXT",
+        required: true,
+        options: [],
+        allowCustom: false,
+        order: 1,
+        answer: {
+          ratingValue: null,
+          textValue: "Steady.",
+          choiceValue: null,
+          boolValue: null,
+          attachment: null,
+          answeredAt: "2026-10-29T08:00:00.000Z",
+        },
+      },
+    ],
     outstanding: [],
     instructions: null,
     guideUrl: null,
@@ -133,11 +152,12 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+/* With answers to read beside it the work is a tab of its own. */
 const openWork = async () =>
   userEvent.click(screen.getByRole("tab", { name: "Work" }));
 
 describe("the record of a review", () => {
-  it("carries the panel on a manager review, about the person and the cycle", async () => {
+  it("carries the panel on a manager's appraisal, about the person and the cycle", async () => {
     render(<ReviewScreen reviewId="r-1" />);
     await openWork();
     const panel = screen.getByTestId("work-this-cycle");
@@ -163,7 +183,7 @@ describe("the record of a review", () => {
     );
   });
 
-  it("carries it on a self review too", async () => {
+  it("carries it on a self-appraisal too", async () => {
     state.review = review({
       kind: "SELF",
       kindLabel: "Self-review",
@@ -195,6 +215,16 @@ describe("the record of a review", () => {
 });
 
 describe("whether there is a Work tab", () => {
+  it("is the page itself, under its own name, where there is nothing else to read", () => {
+    state.review = review({ questions: [], subjectId: "somebody-else" });
+    render(<ReviewScreen reviewId="r-1" />);
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Emeka's work" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("work-this-cycle")).toBeInTheDocument();
+  });
+
   it("is not there where the company has no Projects and there are no tickets", () => {
     state.projects = false;
     render(<ReviewScreen reviewId="r-1" />);

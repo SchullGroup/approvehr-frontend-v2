@@ -89,21 +89,41 @@ export const toDrafts = (breaks: readonly ApiReminderBreak[]): BreakDraft[] =>
 
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** The first thing wrong with a break, in a sentence, or null. */
-export function breakProblem(draft: BreakDraft): string | null {
-  if (draft.name.trim() === "") return "Give the break a name.";
-  if (draft.name.trim().length > BREAK_NAME_MAX) {
-    return `A name is at most ${String(BREAK_NAME_MAX)} characters.`;
+/** The first thing wrong with a break and the field it is in, or null. */
+export function breakFieldProblem(
+  draft: BreakDraft,
+): { field: keyof BreakDraft; message: string } | null {
+  if (draft.name.trim() === "") {
+    return { field: "name", message: "Give the break a name." };
   }
-  if (!HH_MM.test(draft.startsAt)) return "Choose a start time.";
-  if (!/^\d+$/.test(draft.minutes.trim()))
-    return "Enter the minutes as a whole number.";
+  if (draft.name.trim().length > BREAK_NAME_MAX) {
+    return {
+      field: "name",
+      message: `A name is at most ${String(BREAK_NAME_MAX)} characters.`,
+    };
+  }
+  if (!HH_MM.test(draft.startsAt)) {
+    return { field: "startsAt", message: "Choose a start time." };
+  }
+  if (!/^\d+$/.test(draft.minutes.trim())) {
+    return {
+      field: "minutes",
+      message: "Enter the minutes as a whole number.",
+    };
+  }
   const minutes = Number(draft.minutes);
   if (minutes < 1 || minutes > BREAK_MINUTES_MAX) {
-    return `A break is 1 to ${String(BREAK_MINUTES_MAX)} minutes.`;
+    return {
+      field: "minutes",
+      message: `A break is 1 to ${String(BREAK_MINUTES_MAX)} minutes.`,
+    };
   }
   return null;
 }
+
+/** The first thing wrong with a break, in a sentence, or null. */
+export const breakProblem = (draft: BreakDraft): string | null =>
+  breakFieldProblem(draft)?.message ?? null;
 
 /** The whole policy, ready to send, or the first reason it is not. */
 export function toPolicyBody(input: {

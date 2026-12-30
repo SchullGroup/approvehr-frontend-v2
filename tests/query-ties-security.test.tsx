@@ -86,13 +86,15 @@ describe("nothing about a letter leaves the screen by a side door", () => {
 
   it.each(QUERY_FILES)("%s puts no letter text into an address", (path) => {
     const source = code(path);
-    /* An address is built from an id with `queryHref` / `leadHref`, or is a literal. */
-    const links = [...source.matchAll(/href=\{(`[^`]*`|[^}]*)\}/g)].map(
-      (match) => match[1] ?? "",
-    );
+    /* An address is built from an id with `queryHref` / `queryRowHref` / `leadHref`, or is a
+       literal. The same for a row that opens on a press anywhere in it. */
+    const links = [
+      ...source.matchAll(/href=\{(`[^`]*`|[^}]*)\}/g),
+      ...source.matchAll(/router\.(?:push|replace)\((`[^`]*`|[^)]*)\)?/g),
+    ].map((match) => match[1] ?? "");
     for (const expression of links) {
       expect(expression).toMatch(
-        /^`\/people\/(queries\/)?\$\{[A-Za-z.]*\.id\}`$|^`\/people\/queries\?subject=\$\{employeeId\}`$|^(queryHref|leadHref)\(|^"\//,
+        /^`\/people\/(queries\/)?\$\{[A-Za-z.]*\.id\}`$|^`\/people\/queries\?subject=\$\{employeeId\}`$|^(queryHref|queryRowHref|leadHref)\(|^"\//,
       );
     }
   });

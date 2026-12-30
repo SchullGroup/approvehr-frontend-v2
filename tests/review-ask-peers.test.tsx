@@ -19,20 +19,6 @@ import { ReviewScreen } from "@/app/(app)/performance/reviews/[id]/review-screen
  * U101 / PERF-21). Ask colleagues used to be one button per row of HR's Marks
  * table, which a line manager cannot open. It is offered on the review the
  * manager is writing, while the period runs, and to nobody else.
- *
- * (Harness copied from review-screen-recommendation.test.tsx.)
- *
- * HR's recommendation on the record of a rating, and the box that writes it.
- *
- * The screen offers the box to HR alone, hands what was typed to the finalise call
- * and nothing else, and shows what was written beside the two reviews it was
- * written against. A card saying HR recommended nothing would be a claim about a
- * choice nobody made, so with no recommendation there is no card.
- *
- * The comparison is exercised here too, on the screen it lives on: the old two
- * cards ("What was asked, and what was answered" and "What they said about their
- * own period") are gone, and the words Self review and Manager review stand in
- * their place.
  */
 
 const state = vi.hoisted(() => ({
@@ -195,11 +181,18 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const askButton = () =>
-  screen.queryByRole("button", { name: "Ask colleagues" });
+/** Opens the page's menu, where there is one, and finds the action in it. */
+const askButton = async () => {
+  const menu = screen.queryByRole("button", {
+    name: "More for this appraisal",
+  });
+  if (!menu) return null;
+  await userEvent.click(menu);
+  return screen.queryByRole("menuitem", { name: "Ask colleagues" });
+};
 
 describe("Ask colleagues on a manager's own review", () => {
-  it("is offered to the manager writing it while the period runs", () => {
+  it("is offered to the manager writing it while the period runs", async () => {
     state.permissions = new Set();
     state.review = review({
       mine: true,
@@ -207,13 +200,13 @@ describe("Ask colleagues on a manager's own review", () => {
       submitted: false,
     });
     mount();
-    expect(askButton()).toBeInTheDocument();
+    expect(await askButton()).toBeInTheDocument();
   });
 
-  it("is not offered on somebody else's review, a self-review, a draft or a published period", () => {
+  it("is not offered on somebody else's review, a self-review, a draft or a published period", async () => {
     state.review = review({ mine: false, cycleStage: "MANAGER" });
     mount();
-    expect(askButton()).toBeNull();
+    expect(await askButton()).toBeNull();
     cleanup();
     state.review = review({
       mine: true,
@@ -221,14 +214,14 @@ describe("Ask colleagues on a manager's own review", () => {
       kindLabel: "Self-review",
     });
     mount();
-    expect(askButton()).toBeNull();
+    expect(await askButton()).toBeNull();
     cleanup();
     state.review = review({ mine: true, cycleStage: "DRAFT" });
     mount();
-    expect(askButton()).toBeNull();
+    expect(await askButton()).toBeNull();
     cleanup();
     state.review = review({ mine: true, cycleStage: "PUBLISHED" });
     mount();
-    expect(askButton()).toBeNull();
+    expect(await askButton()).toBeNull();
   });
 });

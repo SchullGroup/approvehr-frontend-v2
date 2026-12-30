@@ -215,7 +215,7 @@ describe("the Below target tab", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows a person once, with their gaps as chips", async () => {
+  it("shows a person once, under their department, with each gap drawn against its target", async () => {
     gapRows = [
       {
         employeeId: "e-chidi",
@@ -250,22 +250,24 @@ describe("the Below target tab", () => {
     ];
     show();
     await userEvent.click(screen.getByRole("tab", { name: /Below target/ }));
-    /* The card counts people, not gaps: two people, three gaps. */
-    expect(screen.getByText("2 below target")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Engineering/ }));
-
     const table = screen.getByRole("table");
-    const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(2);
-    const chidi = rows.find((one) => /Chidi Nwosu/.test(one.textContent ?? ""));
-    expect(chidi).toBeDefined();
+    /* The department says how many people, not how many gaps. */
     expect(
-      within(chidi as HTMLElement).getByText("Planning"),
+      within(table).getByRole("columnheader", { name: /^Engineering ?2$/ }),
     ).toBeInTheDocument();
-    expect(within(chidi as HTMLElement).getByText("2/4")).toBeInTheDocument();
+    const chidi = within(table)
+      .getByText("Chidi Nwosu")
+      .closest("tr") as HTMLElement;
+    expect(within(table).getAllByText("Chidi Nwosu")).toHaveLength(1);
+    expect(within(chidi).getAllByRole("listitem")).toHaveLength(2);
+    const planning = within(chidi)
+      .getByText("Planning")
+      .closest("li") as HTMLElement;
+    expect(planning).toHaveTextContent("2 of 5, target 4");
     expect(
-      within(chidi as HTMLElement).getByText("Delegation"),
-    ).toBeInTheDocument();
-    expect(within(chidi as HTMLElement).getByText("1/3")).toBeInTheDocument();
+      within(chidi).getByText("Delegation").closest("li"),
+    ).toHaveTextContent("1 of 5, target 3");
+    /* Two people are read at a glance, so there is no search box. */
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 });

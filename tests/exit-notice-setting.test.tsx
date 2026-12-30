@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
@@ -50,7 +50,7 @@ const { resetOffboardingDemo, useExitPolicy } =
   await import("@/lib/store/offboarding");
 const { renderHook } = await import("@testing-library/react");
 
-const LABEL = "Notice for a resignation (days)";
+const TITLE = "Notice for a resignation";
 
 const mount = () =>
   render(
@@ -59,7 +59,13 @@ const mount = () =>
     </ToastProvider>,
   );
 
-const field = () => screen.getByLabelText(LABEL);
+/** The one field in the notice section, which is named by its heading. */
+const field = () =>
+  within(
+    screen
+      .getByRole("heading", { name: TITLE })
+      .closest("section") as HTMLElement,
+  ).getByLabelText("Days");
 const save = () => screen.queryByRole("button", { name: "Save" });
 
 beforeEach(() => {
@@ -133,8 +139,7 @@ describe("the notice for a resignation, for somebody who can change settings", (
 
   it("has no paragraph of explanation under it", () => {
     mount();
-    const row = field().closest("div")?.parentElement;
-    expect(row?.querySelectorAll("p")).toHaveLength(0);
+    expect(field().closest("section")?.querySelectorAll("p")).toHaveLength(0);
   });
 });
 
@@ -142,8 +147,8 @@ describe("the notice for a resignation, for everybody else", () => {
   it("is not on the page", () => {
     held = new Set();
     mount();
-    expect(screen.queryByLabelText(LABEL)).toBeNull();
-    expect(screen.queryByText(LABEL)).toBeNull();
+    expect(screen.queryByText(TITLE)).toBeNull();
+    expect(screen.queryByLabelText("Days")).toBeNull();
     expect(save()).toBeNull();
   });
 });

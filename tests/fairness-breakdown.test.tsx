@@ -147,7 +147,7 @@ describe("BreakdownModal", () => {
     render(modal(true));
     fireEvent.click(screen.getByRole("tab", { name: "Over time and peers" }));
     expect(screen.getAllByText("Fewer than 3 peer responses").length).toBe(1);
-    expect(screen.getByText(/Company average 65%/)).toBeTruthy();
+    expect(screen.getByText(/Company average 3\.6/)).toBeTruthy();
   });
 
   it("drills into an objective and back", () => {
@@ -170,7 +170,7 @@ describe("BreakdownModal", () => {
 });
 
 describe("DumbbellRows", () => {
-  it("shows both markers and an amber stretch from ten points", () => {
+  it("shows both markers and the stretch between them from 0.4", () => {
     render(
       <DumbbellRows
         caption="Test"
@@ -188,10 +188,10 @@ describe("DumbbellRows", () => {
     expect(screen.getByTestId("dumbbell-manager")).toBeTruthy();
     expect(screen.getByTestId("dumbbell-evidence")).toBeTruthy();
     expect(screen.getByTestId("dumbbell-gap")).toBeTruthy();
-    expect(screen.getByText("Objectives 60%")).toBeTruthy();
+    expect(screen.getByText("Objectives 3.4")).toBeTruthy();
   });
 
-  it("stays plain under ten points", () => {
+  it("stays plain when they are closer than that", () => {
     render(
       <DumbbellRows
         caption="Test"

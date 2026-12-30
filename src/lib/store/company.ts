@@ -531,10 +531,13 @@ const store = createPersistedState<CompanyState>({
  */
 export function useLiveCompanyProfile(): {
   profile: ApiCompanyProfile | null;
+  /** Why the last read failed, or null. Loading is "no profile and no error". */
+  error: unknown;
   reload: () => void;
 } {
   const { isConnected } = useSession();
   const [profile, setProfile] = useState<ApiCompanyProfile | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
@@ -548,11 +551,15 @@ export function useLiveCompanyProfile(): {
     void (async () => {
       try {
         const result = await api.profile(controller.signal);
-        if (!cancelled) setProfile(result);
-      } catch {
+        if (cancelled) return;
+        setProfile(result);
+        setError(null);
+      } catch (caught) {
         /* Absent, not fabricated. A failed read must not fall through to the
            seed — that is the whole defect this hook exists for. */
-        if (!cancelled) setProfile(null);
+        if (cancelled) return;
+        setProfile(null);
+        setError(caught);
       }
     })();
     return () => {
@@ -563,7 +570,11 @@ export function useLiveCompanyProfile(): {
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
   /* Derived, so a stale profile cannot survive a disconnect. */
-  return { profile: isConnected ? profile : null, reload };
+  return {
+    profile: isConnected ? profile : null,
+    error: isConnected ? error : null,
+    reload,
+  };
 }
 
 export function useCompanySettings() {

@@ -6,12 +6,14 @@ import { ApiError } from "@/lib/api/client";
 import type { ApiForm, ApiFormQuestion } from "@/lib/api/careers";
 
 /**
- * An advert's screen against the API: the form it reads, the body it writes, and
- * what it does with a refusal. The API is the only fake; the screen is real.
+ * An advert with no job, by its own address, against the API: the form it reads, the
+ * body it writes, and what it does with a refusal. The API is the only fake; the screen
+ * is real. An advert that has a job goes to the job's page.
  */
 
+const router = { push: vi.fn(), replace: vi.fn() };
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => router,
   usePathname: () => "/hiring/postings/post-1",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -21,9 +23,10 @@ vi.mock("@/lib/api/client", async (original) => {
   return { ...real, tokens: { ...real.tokens, has: () => true } };
 });
 
+let canManage = true;
 vi.mock("@/lib/permissions", () => ({
-  usePermissions: () => ({ can: () => true, loading: false }),
-  useCan: () => true,
+  usePermissions: () => ({ can: () => canManage, loading: false }),
+  useCan: () => canManage,
 }));
 
 const getPosting = vi.fn();
@@ -179,59 +182,144 @@ const links = (live = true) => ({
   ],
 });
 
-const mount = () =>
+const mount = (part: "form" | "screening" | null = "form") =>
   render(
     <ToastProvider>
-      <PostingScreen id="post-1" />
+      <PostingScreen id="post-1" initialPart={part} />
     </ToastProvider>,
   );
 
 const cards = () => screen.getAllByTestId("form-question");
+const save = () => screen.queryByRole("button", { name: "Save" });
+
+type User = ReturnType<typeof userEvent.setup>;
+
+async function open(user: User, position: number) {
+  await user.click(within(cards()[position - 1]!).getAllByRole("button")[1]!);
+  return within(screen.getByRole("dialog"));
+}
+
+async function add(user: User, kind: string, label: string) {
+  await user.click(screen.getByRole("button", { name: "Add a question" }));
+  const pop = within(screen.getByRole("dialog"));
+  await user.click(pop.getByRole("button", { name: new RegExp(`^${kind}`) }));
+  await user.type(pop.getByLabelText(/^Question/), label);
+  await user.click(pop.getByRole("button", { name: "Add question" }));
+}
+
+async function moveUp(user: User, position: number) {
+  await user.click(
+    within(cards()[position - 1]!).getByRole("button", {
+      name: /^Actions for/,
+    }),
+  );
+  await user.click(screen.getByRole("menuitem", { name: "Move up" }));
+}
 
 beforeEach(() => {
   for (const fn of [getPosting, getForm, putForm, getSettings, shareLinks])
     fn.mockReset();
+  router.replace.mockReset();
+  canManage = true;
   getPosting.mockResolvedValue(posting());
   getForm.mockResolvedValue(form());
   getSettings.mockResolvedValue(settings());
   shareLinks.mockResolvedValue(links());
 });
 
+describe("where an advert is worked on", () => {
+  it.each([
+    [null, "/hiring/requisitions/req-9?tab=advert"],
+    ["form", "/hiring/requisitions/req-9?tab=advert&part=form"],
+    ["screening", "/hiring/requisitions/req-9?tab=advert&part=screening"],
+  ] as const)(
+    "is its job's page, on the same part (%s)",
+    async (part, address) => {
+      getPosting.mockResolvedValue(posting({ requisitionId: "req-9" }));
+      mount(part);
+      await waitFor(() => expect(router.replace).toHaveBeenCalledWith(address));
+      expect(screen.queryByText("Payroll Analyst")).not.toBeInTheDocument();
+    },
+  );
+
+  it("is here when it was never tied to a job", async () => {
+    mount(null);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Payroll Analyst" }),
+    ).toBeInTheDocument();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("is kept to whoever runs hiring", () => {
+    canManage = false;
+    mount();
+    expect(screen.getByText("You cannot open this advert")).toBeInTheDocument();
+    expect(getPosting).not.toHaveBeenCalled();
+  });
+
+  it("tells a failure from an advert that is not there", async () => {
+    getPosting.mockRejectedValue(new ApiError(500, "internal", "Try later."));
+    const first = mount(null);
+    expect(
+      await screen.findByText("This advert did not load"),
+    ).toBeInTheDocument();
+    first.unmount();
+    getPosting.mockRejectedValue(new ApiError(404, "not_found", "No."));
+    mount(null);
+    expect(
+      await screen.findByText("That advert is not here"),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("reading the form", () => {
-  it("shows the API's questions, their order and how many people answered each", async () => {
+  it("shows the API's questions in their order, a line each", async () => {
     mount();
     await screen.findAllByTestId("form-question");
     expect(cards()).toHaveLength(2);
-    expect(within(cards()[0]!).getByLabelText(/^Question/)).toHaveValue(
-      "Right to work in Nigeria?",
+    expect(cards()[0]).toHaveTextContent(
+      "Right to work in Nigeria?Yes or no · Required · Flags No",
     );
-    expect(
-      within(cards()[0]!).getByText("Knockout", { selector: "span" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/7 people have applied/)).toBeInTheDocument();
+    expect(cards()[1]).toHaveTextContent("Job titleShort answer · Optional");
   });
 
-  it("fixes the kind of a question people have answered, and explains it", async () => {
+  it("fixes the kind of a question people have answered, and explains it there", async () => {
+    const user = userEvent.setup();
     mount();
     await screen.findAllByTestId("form-question");
-    const answered = within(cards()[0]!).getByLabelText("Kind of answer");
+    let pop = await open(user, 1);
+    const answered = pop.getByLabelText("Kind of answer");
     expect(answered).toBeDisabled();
     expect(answered).toHaveAccessibleDescription(
-      /7 applications have answered this/,
+      /7 applications have answered this, so its kind cannot change/,
     );
-    expect(within(cards()[1]!).getByLabelText("Kind of answer")).toBeEnabled();
+    /* What an edit does to answers already given, said where one is made. */
+    expect(answered).toHaveAccessibleDescription(
+      /keep the question as it was asked/,
+    );
+    await user.click(pop.getByRole("button", { name: "Cancel" }));
+    pop = await open(user, 2);
+    expect(pop.getByLabelText("Kind of answer")).toBeEnabled();
   });
 
   it("reads a knockout that flags a No as 'flag when the answer is No'", async () => {
+    const user = userEvent.setup();
     mount();
     await screen.findAllByTestId("form-question");
+    const pop = await open(user, 1);
     expect(
-      within(cards()[0]!).getByLabelText("Flag it when the answer is"),
-    ).toHaveValue("NO");
+      within(
+        pop.getByRole("radiogroup", { name: "Flag it when the answer is" }),
+      ).getByRole("radio", { name: "No" }),
+    ).toBeChecked();
   });
 
   it("shows the API's links, and an Open link only where the site has a share page", async () => {
-    mount();
+    const user = userEvent.setup();
+    mount(null);
+    await user.click(
+      await screen.findByRole("button", { name: "Share advert" }),
+    );
     const rows = await screen.findAllByTestId("share-link");
     expect(rows).toHaveLength(2);
     expect(
@@ -248,11 +336,33 @@ describe("reading the form", () => {
     ).toHaveAttribute("rel", "noopener noreferrer");
   });
 
-  it("offers the spreadsheet of applications only when connected", async () => {
-    mount();
-    await screen.findAllByTestId("form-question");
+  it("offers the spreadsheet of applicants once there are any", async () => {
+    const user = userEvent.setup();
+    const open = async () => {
+      const page = mount(null);
+      await user.click(
+        await screen.findByRole("button", { name: "More for this advert" }),
+      );
+      const items = screen
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent);
+      page.unmount();
+      return items;
+    };
+    expect(await open()).toContain("Download applicants");
+    getPosting.mockResolvedValue(posting({ applicationCount: 0 }));
+    expect(await open()).not.toContain("Download applicants");
+  });
+
+  it("says the links open to nothing until the advert is published", async () => {
+    shareLinks.mockResolvedValue(links(false));
+    const user = userEvent.setup();
+    mount(null);
+    await user.click(
+      await screen.findByRole("button", { name: "Share advert" }),
+    );
     expect(
-      screen.getByRole("button", { name: "Export applications" }),
+      await screen.findByText("These open once Payroll Analyst is published."),
     ).toBeInTheDocument();
   });
 
@@ -301,14 +411,8 @@ describe("saving the form", () => {
       ]),
     );
 
-    await user.click(
-      within(screen.getByRole("group", { name: "Add a question" })).getByRole(
-        "button",
-        { name: /^Long answer/ },
-      ),
-    );
-    await user.type(within(cards()[2]!).getByLabelText(/^Question/), "Why us?");
-    await user.click(screen.getByRole("button", { name: /Save form/ }));
+    await add(user, "Long answer", "Why us?");
+    await user.click(save()!);
 
     await waitFor(() => expect(putForm).toHaveBeenCalledTimes(1));
     const [postingId, body] = putForm.mock.calls[0] as [
@@ -366,23 +470,11 @@ describe("saving the form", () => {
     putForm.mockResolvedValue(after);
     /* What a read after the write returns: the form as it now stands. */
     getForm.mockResolvedValue(after);
-    await user.click(
-      within(screen.getByRole("group", { name: "Add a question" })).getByRole(
-        "button",
-        { name: /^Web link/ },
-      ),
-    );
-    await user.type(
-      within(cards()[2]!).getByLabelText(/^Question/),
-      "Portfolio",
-    );
-    await user.click(screen.getByRole("button", { name: /Save form/ }));
+    await add(user, "Web link", "Portfolio");
+    await user.click(save()!);
 
-    await waitFor(() =>
-      expect(screen.queryAllByText("Unsaved changes")).toHaveLength(0),
-    );
+    await waitFor(() => expect(save()).not.toBeInTheDocument());
     expect(cards()).toHaveLength(3);
-    expect(screen.getByRole("button", { name: /Save form/ })).toBeDisabled();
   });
 
   it("keeps showing what was just saved while the re-read is still on its way", async () => {
@@ -416,44 +508,47 @@ describe("saving the form", () => {
           answer = resolve;
         }),
     );
-    await user.click(
-      within(screen.getByRole("group", { name: "Add a question" })).getByRole(
-        "button",
-        { name: /^Web link/ },
-      ),
-    );
-    await user.type(
-      within(cards()[2]!).getByLabelText(/^Question/),
-      "Portfolio",
-    );
-    await user.click(screen.getByRole("button", { name: /Save form/ }));
+    await add(user, "Web link", "Portfolio");
+    await user.click(save()!);
 
     /* The old two-question form is what the API would still say if asked this
        instant; the screen must not fall back to it. */
     await waitFor(() => expect(getForm).toHaveBeenCalledTimes(2));
     expect(cards()).toHaveLength(3);
-    expect(screen.queryAllByText("Unsaved changes")).toHaveLength(0);
+    expect(save()).not.toBeInTheDocument();
     answer(after);
     await waitFor(() => expect(cards()).toHaveLength(3));
-    expect(screen.queryAllByText("Unsaved changes")).toHaveLength(0);
+    expect(save()).not.toBeInTheDocument();
   });
 
-  it("sends nothing and marks the question when it is not finished", async () => {
+  it("sends nothing when a saved question is not finished, and opens it", async () => {
     const user = userEvent.setup();
+    getForm.mockResolvedValue(
+      form([
+        apiQ({ label: "" }),
+        apiQ({
+          id: Q2,
+          kind: "SHORT_TEXT",
+          label: "Job title",
+          required: false,
+          knockout: null,
+          answerCount: 0,
+        }),
+      ]),
+    );
     mount();
     await screen.findAllByTestId("form-question");
-    await user.click(
-      within(screen.getByRole("group", { name: "Add a question" })).getByRole(
-        "button",
-        { name: /^Short answer/ },
-      ),
+    await moveUp(user, 2);
+    await user.click(save()!);
+    const pop = within(await screen.findByRole("dialog"));
+    expect(pop.getByLabelText(/^Question/)).toHaveAccessibleDescription(
+      "Write the question.",
     );
-    await user.click(screen.getByRole("button", { name: /Save form/ }));
-    expect(await screen.findByText("Write the question.")).toBeInTheDocument();
     expect(putForm).not.toHaveBeenCalled();
+    expect(cards()[1]).toHaveTextContent("Write the question.");
   });
 
-  it("puts the API's refusal under the question it names and keeps the work", async () => {
+  it("puts the API's refusal on the question it names, opens it and keeps the work", async () => {
     const user = userEvent.setup();
     mount();
     await screen.findAllByTestId("form-question");
@@ -465,20 +560,29 @@ describe("saving the form", () => {
         },
       ]),
     );
-    await user.click(
-      screen.getByRole("button", { name: "Move question 2 up" }),
-    );
-    await user.click(screen.getByRole("button", { name: /Save form/ }));
+    await moveUp(user, 2);
+    await user.click(save()!);
 
     /* After the move the refused question (index 1) is the original first one. */
+    const pop = within(await screen.findByRole("dialog"));
+    expect(pop.getByLabelText(/^Question/)).toHaveValue(
+      "Right to work in Nigeria?",
+    );
+    expect(pop.getByLabelText(/^Question/)).toHaveAccessibleDescription(
+      "Keep the question under 300 characters.",
+    );
+    await user.click(pop.getByRole("button", { name: "Cancel" }));
+    expect(cards()[1]).toHaveTextContent(
+      "Keep the question under 300 characters.",
+    );
     expect(
-      await screen.findByText("Keep the question under 300 characters."),
+      screen.getByText("Not saved. One of your questions needs fixing."),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Unsaved changes").length).toBeGreaterThan(0);
+    expect(save()).toBeInTheDocument();
     expect(cards()).toHaveLength(2);
   });
 
-  it("says why when the API refuses the whole thing, and keeps what was typed", async () => {
+  it("says why beside Save when the API refuses the whole thing, and keeps what was changed", async () => {
     const user = userEvent.setup();
     mount();
     await screen.findAllByTestId("form-question");
@@ -489,21 +593,14 @@ describe("saving the form", () => {
         "You need the following to do that: Manage hiring.",
       ),
     );
-    await user.click(
-      screen.getByRole("button", { name: "Move question 2 up" }),
-    );
-    await user.click(screen.getByRole("button", { name: /Save form/ }));
-    await waitFor(() => expect(putForm).toHaveBeenCalled());
-    expect(screen.getAllByText("Unsaved changes").length).toBeGreaterThan(0);
-  });
-
-  it("warns that a live form can be edited, and what that does to answers already given", async () => {
-    mount();
-    await screen.findAllByTestId("form-question");
-    const note = screen.getByText("This advert is live");
-    const text = note.closest("div.rounded-lg")?.textContent ?? "";
-    expect(text).toContain("Changes apply to the next applicant");
-    expect(text).toContain("keep the question as it was asked");
-    expect(text).toContain("cannot change its kind");
+    await moveUp(user, 2);
+    await user.click(save()!);
+    expect(
+      await screen.findByText(
+        "You need the following to do that: Manage hiring.",
+      ),
+    ).toHaveAttribute("role", "alert");
+    expect(save()).toBeInTheDocument();
+    expect(cards()[0]).toHaveTextContent("Job title");
   });
 });

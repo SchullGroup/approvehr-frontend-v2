@@ -1,27 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import { Flag, Heart, Lock, Trash2 } from "lucide-react";
+import { Flag, Lock, Trash2 } from "lucide-react";
 import {
   type PickerOption,
   Avatar,
-  Badge,
   Button,
-  Card,
   ConfirmDialog,
   EmptyState,
   Field,
   LoadState,
   Modal,
+  RowActions,
   SearchPicker,
-  Switch,
+  SegmentedControl,
   SuccessMoment,
+  Switch,
   Textarea,
   useToast,
+  type RowActionItem,
 } from "@/components/ui";
-import { PillTabs, SceneImage, WellnessArt } from "@/components/wellness";
 import { LoadMore } from "@/components/portal/load-more";
-import { ApiError } from "@/lib/api/client";
+import { WellnessArt } from "@/components/wellness";
 import {
   REPORT_REASON_MAX,
   reportingUnavailable,
@@ -31,13 +31,14 @@ import { useCan } from "@/lib/permissions";
 import { useEmployeeSearch } from "@/lib/store/employees-api";
 import { useOrgTimezone, useSession } from "@/lib/store/session";
 import {
-  useKudosReports,
   useRecognitions,
   useWellnessActions,
   type RecognitionKind,
 } from "@/lib/store/wellness";
 import { formatDateShort } from "@/lib/time";
-import { KudosReports } from "./kudos-reports";
+import { DialogActions, refusalText } from "../settings/setting-rows";
+import { ReportedKudos } from "./kudos-reports";
+import { WellnessAction } from "./wellness-shell";
 
 /**
  * Recognition: thanking a colleague, in public or in private.
@@ -47,7 +48,7 @@ import { KudosReports } from "./kudos-reports";
  * A private kudos is read by the person who gave it and the person who got it.
  * Not HR, not an administrator: to anybody else it is not there at all, and the
  * API answers a 404 rather than a refusal that would confirm it exists. That is
- * why "Received" and "Given" are the only lists that show private ones, and why
+ * why "To you" and "From you" are the only lists that show private ones, and why
  * the company feed never does.
  *
  * ## Why there is no leaderboard
@@ -65,18 +66,16 @@ import { KudosReports } from "./kudos-reports";
  * API has said it took the report (a 204), not before. Reporting sends the
  * words, the giver, the recipient and the reporter's name to the administrators
  * who manage company settings, and the dialog says so before it is sent. Those
- * administrators get one more pill, "Reports", drawn only when they hold the
- * permission **and** the API answered the list; see `kudos-reports.tsx`.
+ * administrators get one quiet line over the list while a report is open, drawn
+ * only when they hold the permission **and** the API answered the list; see
+ * `kudos-reports.tsx`.
  */
 
 const KINDS: { value: RecognitionKind; label: string }[] = [
-  { value: "feed", label: "Company feed" },
-  { value: "received", label: "Given to me" },
-  { value: "given", label: "Given by me" },
+  { value: "feed", label: "Everyone" },
+  { value: "received", label: "To you" },
+  { value: "given", label: "From you" },
 ];
-
-/** The three lists, and for the people who manage settings a fourth. */
-type View = RecognitionKind | "reports";
 
 const EMPTY: Record<RecognitionKind, string> = {
   feed: "No kudos yet",
@@ -85,79 +84,51 @@ const EMPTY: Record<RecognitionKind, string> = {
 };
 
 export function RecognitionScreen() {
-  const [chosen, setView] = useState<View>("feed");
+  const [kind, setKind] = useState<RecognitionKind>("feed");
   const [giving, setGiving] = useState(false);
   const [removing, setRemoving] = useState<ApiRecognition | null>(null);
   const [reporting, setReporting] = useState<ApiRecognition | null>(null);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   const canModerate = useCan("MANAGE_SETTINGS");
-  const reports = useKudosReports(canModerate);
-  /* Both answers: the permission is held, and the API did not refuse or lack the
-     list. While it is still being asked there is nothing to draw yet. */
-  const moderation =
-    canModerate &&
-    !reports.loading &&
-    !(
-      reports.error &&
-      (reports.error.status === 403 || reports.error.status === 404)
-    );
-  const view = chosen === "reports" && !moderation ? "feed" : chosen;
-  const kind: RecognitionKind = view === "reports" ? "feed" : view;
-  const list = useRecognitions(kind, view !== "reports");
+  const list = useRecognitions(kind);
   const actions = useWellnessActions();
   const toast = useToast();
   const { employeeId } = useSession();
 
   const remove = async (row: ApiRecognition) => {
     setBusy(true);
+    setRefused(null);
     try {
       await actions.removeRecognition(row.id);
       list.remove(row.id);
       setRemoving(null);
-      toast.push({ tone: "info", title: "Kudos deleted" });
     } catch (error) {
-      toast.push({
-        tone: "warning",
-        title: "That did not work",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
+      setRefused(refusalText(error));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PillTabs
-          label="Show"
-          value={view}
-          onChange={setView}
-          options={[
-            ...KINDS,
-            ...(moderation
-              ? [
-                  {
-                    value: "reports" as const,
-                    label: "Reports",
-                    ...(reports.total ? { count: reports.total } : {}),
-                  },
-                ]
-              : []),
-          ]}
-        />
+    <>
+      <WellnessAction>
         <Button variant="accent" onClick={() => setGiving(true)}>
-          <Heart aria-hidden="true" className="size-4" />
           Give kudos
         </Button>
-      </div>
+      </WellnessAction>
 
-      {view === "reports" ? (
-        <KudosReports list={reports} />
-      ) : (
+      <div className="flex flex-col gap-5">
+        {canModerate && <ReportedKudos onRemoved={list.remove} />}
+
+        <SegmentedControl
+          label="Show"
+          value={kind}
+          onChange={setKind}
+          options={KINDS}
+          className="self-start"
+        />
+
         <LoadState
           loading={list.loading}
           error={list.error}
@@ -167,24 +138,23 @@ export function RecognitionScreen() {
           skeleton="list"
         >
           {list.rows.length === 0 ? (
-            <Card>
-              <EmptyState
-                art={<SceneImage name="ice-cream" size={140} />}
-                title={EMPTY[kind]}
-                compact
-              />
-            </Card>
+            <EmptyState
+              art={<WellnessArt name="pear" mood="happy" size={112} />}
+              title={EMPTY[kind]}
+              compact
+            />
           ) : (
-            <ul className="flex flex-col gap-3">
+            <ul className="divide-y divide-line border-y border-line">
               {list.rows.map((row) => (
                 <KudosRow
                   key={row.id}
                   row={row}
                   me={employeeId}
-                  onRemove={() => setRemoving(row)}
-                  {...(row.fromEmployeeId === employeeId
-                    ? {}
-                    : { onReport: () => setReporting(row) })}
+                  onRemove={() => {
+                    setRefused(null);
+                    setRemoving(row);
+                  }}
+                  onReport={() => setReporting(row)}
                 />
               ))}
             </ul>
@@ -201,17 +171,10 @@ export function RecognitionScreen() {
             />
           )}
         </LoadState>
-      )}
+      </div>
 
       {giving && (
-        <GiveDialog
-          onClose={() => setGiving(false)}
-          onSent={() => {
-            setGiving(false);
-            list.reload();
-          }}
-          onGiven={list.reload}
-        />
+        <GiveDialog onClose={() => setGiving(false)} onGiven={list.reload} />
       )}
 
       {removing && (
@@ -219,6 +182,7 @@ export function RecognitionScreen() {
           open
           onClose={() => setRemoving(null)}
           loading={busy}
+          notice={refused}
           title="Delete this kudos?"
           body={
             removing.shared
@@ -248,7 +212,7 @@ export function RecognitionScreen() {
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -262,100 +226,101 @@ function KudosRow({
   /** The signed-in person's employee id, to say "You" instead of their name. */
   me: string | null;
   onRemove: () => void;
-  /** Absent for a kudos you gave: you can delete that one. */
-  onReport?: () => void;
+  onReport: () => void;
 }) {
   const timeZone = useOrgTimezone();
   const [open, setOpen] = useState(false);
-  const from = row.fromEmployeeId === me ? "You" : row.fromName;
-  const to = row.toEmployeeId === me ? "you" : row.toName;
-  const long = row.message.length > 120;
+  const mine = row.fromEmployeeId === me;
+  const long = row.message.length > 240;
+
+  const items: RowActionItem[] = [
+    /* Not on a kudos you gave: you can delete that one. */
+    ...(mine
+      ? []
+      : [
+          {
+            key: "report",
+            label: "Report",
+            icon: <Flag aria-hidden="true" className="size-4" />,
+            onSelect: onReport,
+          },
+        ]),
+    ...(row.canDelete
+      ? [
+          {
+            key: "delete",
+            label: "Delete",
+            icon: <Trash2 aria-hidden="true" className="size-4" />,
+            tone: "danger" as const,
+            onSelect: onRemove,
+          },
+        ]
+      : []),
+  ];
 
   return (
-    <li className="rounded-2xl border border-line bg-surface p-4">
-      <div className="flex items-start gap-3">
-        <Avatar
-          name={row.fromName}
-          size="md"
-          className="bg-well-pink-soft text-well-pink-text"
-        />
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-body">
-            <span>
-              <span className="font-medium text-ink">{from}</span> thanked{" "}
-              <span className="font-medium text-ink">{to}</span>
+    <li className="flex items-start gap-4 py-5">
+      <Avatar name={row.fromName} size="md" />
+      <div className="min-w-0 flex-1">
+        <p className="text-body-sm text-body">
+          <span className="font-medium text-ink">
+            {mine ? "You" : row.fromName}
+          </span>{" "}
+          thanked{" "}
+          <span className="font-medium text-ink">
+            {row.toEmployeeId === me ? "you" : row.toName}
+          </span>
+        </p>
+        <p className="flex flex-wrap items-center gap-x-3 text-meta text-muted">
+          <span>{formatDateShort(row.createdAt, timeZone)}</span>
+          {!row.shared && (
+            <span className="inline-flex items-center gap-1">
+              <Lock aria-hidden="true" className="size-3.5" />
+              Private
             </span>
-            {!row.shared && (
-              <Badge
-                tone="neutral"
-                size="sm"
-                icon={<Lock className="size-3" />}
-              >
-                Private
-              </Badge>
-            )}
-          </p>
-          <p className="text-meta text-muted">
-            {formatDateShort(row.createdAt, timeZone)}
-          </p>
-        </div>
-        {row.canDelete && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="-mr-2 -mt-1 shrink-0"
-            onClick={onRemove}
-            aria-label={`Delete the kudos from ${row.fromName} to ${row.toName}`}
-          >
-            <Trash2 aria-hidden="true" className="size-4" />
-          </Button>
-        )}
-      </div>
-      {/* The clamp is on the inner paragraph: on the padded bubble itself a
-          third line shows through the padding. */}
-      <div className="mt-3 rounded-2xl rounded-tl-md bg-well-pink-soft px-4 py-3">
+          )}
+        </p>
         <p
           className={
             open || !long
-              ? "whitespace-pre-line text-body-md text-ink"
-              : "line-clamp-2 whitespace-pre-line text-body-md text-ink"
+              ? "mt-2 max-w-prose text-body-md whitespace-pre-line text-ink [overflow-wrap:anywhere]"
+              : "mt-2 line-clamp-3 max-w-prose text-body-md whitespace-pre-line text-ink [overflow-wrap:anywhere]"
           }
         >
           {row.message}
         </p>
+        {long && (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((was) => !was)}
+            className="mt-1 text-body-sm font-medium text-accent-text underline-offset-4 hover:underline"
+          >
+            {open ? "Show less" : "Read all"}
+          </button>
+        )}
       </div>
-      {(long || onReport) && (
-        <div className="mt-1.5 flex items-center justify-between gap-3">
-          {long ? (
-            <button
-              type="button"
-              aria-expanded={open}
-              onClick={() => setOpen((was) => !was)}
-              className="text-meta font-medium text-accent-text underline underline-offset-2"
-            >
-              {open ? "Show less" : "Read all"}
-            </button>
-          ) : (
-            <span />
-          )}
-          {onReport && (
-            <button
-              type="button"
-              onClick={onReport}
-              aria-label={`Report the kudos from ${row.fromName} to ${row.toName}`}
-              className="-mr-1 inline-flex items-center gap-1 rounded-md px-1 py-1 text-meta text-muted transition-colors hover:text-ink"
-            >
-              <Flag aria-hidden="true" className="size-3.5" />
-              Report
-            </button>
-          )}
-        </div>
+      {items.length > 0 && (
+        <RowActions
+          label={`Actions for the kudos from ${row.fromName} to ${row.toName}`}
+          items={items}
+        />
       )}
     </li>
   );
 }
 
 /* ----------------------------------------------------------------- report */
+
+/** How much is left to write, said only when it is nearly used up. */
+function Left({ text, max }: { text: string; max: number }) {
+  if (text.length < max * 0.8) return null;
+  return (
+    <span className="tabular text-meta text-muted">
+      {text.length}/{max}
+    </span>
+  );
+}
 
 /**
  * Says what reporting does before it is done, and says "Reported" only when the
@@ -376,25 +341,20 @@ function ReportDialog({
   const actions = useWellnessActions();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const from = row.fromEmployeeId === me ? "You" : row.fromName;
-  const to = row.toEmployeeId === me ? "you" : row.toName;
+  const [refused, setRefused] = useState<string | null>(null);
 
   const send = async () => {
     setBusy(true);
-    setProblem(null);
+    setRefused(null);
     try {
       await actions.reportRecognition(row.id, reason);
       onReported(row);
     } catch (error) {
-      setProblem(
+      setRefused(
         reportingUnavailable(error)
           ? "Reporting isn't available right now."
-          : error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
+          : refusalText(error),
       );
-    } finally {
       setBusy(false);
     }
   };
@@ -405,46 +365,39 @@ function ReportDialog({
       onClose={onClose}
       title="Report this kudos"
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button variant="primary" loading={busy} onClick={() => void send()}>
-            Report
-          </Button>
-        </>
+        <DialogActions
+          refused={refused}
+          busy={busy}
+          label="Report"
+          onCancel={onClose}
+          onSave={() => void send()}
+        />
       }
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-5">
+        <blockquote className="border-l-2 border-line-strong pl-4">
+          <p className="text-meta text-muted">
+            {row.fromEmployeeId === me ? "You" : row.fromName} thanked{" "}
+            {row.toEmployeeId === me ? "you" : row.toName}
+          </p>
+          <p className="mt-0.5 line-clamp-3 text-body-sm whitespace-pre-line text-ink">
+            {row.message}
+          </p>
+        </blockquote>
         <p className="text-body-sm leading-relaxed text-body">
           This hides it from you and sends it to your company&apos;s
           administrators. They will see what it says, who gave it, who it was
           for and that you reported it.
         </p>
-        <div className="rounded-xl bg-sunken px-4 py-3">
-          <p className="text-meta text-muted">
-            {from} thanked {to}
-          </p>
-          <p className="mt-1 line-clamp-3 whitespace-pre-line text-body-sm text-ink">
-            {row.message}
-          </p>
-        </div>
-        <Field label="Why? (optional)">
+        <Field label="Why?" optional>
           <Textarea
             rows={3}
             maxLength={REPORT_REASON_MAX}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
           />
-          <span className="text-meta text-muted tabular">
-            {reason.length}/{REPORT_REASON_MAX}
-          </span>
+          <Left text={reason} max={REPORT_REASON_MAX} />
         </Field>
-        {problem && (
-          <p role="alert" className="text-body-sm text-warning-text">
-            {problem}
-          </p>
-        )}
       </div>
     </Modal>
   );
@@ -456,13 +409,11 @@ const MESSAGE_MAX = 500;
 
 function GiveDialog({
   onClose,
-  onSent,
   onGiven,
 }: {
   onClose: () => void;
-  onSent: () => void;
   /** Called the moment the API has the kudos, before the dialog closes. */
-  onGiven?: () => void;
+  onGiven: () => void;
 }) {
   const actions = useWellnessActions();
   const { employeeId } = useSession();
@@ -475,37 +426,34 @@ function GiveDialog({
   const [recipient, setRecipient] = useState<PickerOption | null>(null);
   const [message, setMessage] = useState("");
   const [shared, setShared] = useState(true);
+  const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<{
     name: string;
     shared: boolean;
   } | null>(null);
 
   const to = recipient?.value ?? "";
-  const ready = to !== "" && message.trim() !== "";
+  const text = message.trim();
 
   const send = async () => {
-    if (!ready) return;
+    setShown(true);
+    if (to === "" || text === "") return;
     setBusy(true);
-    setProblem(null);
+    setRefused(null);
     try {
       await actions.giveRecognition({
         toEmployeeId: to,
-        message: message.trim(),
+        message: text,
         shared,
       });
       /* The API has answered with the saved kudos, so "sent" is true. The dialog
-         says so itself rather than closing under a toast. */
+         says so itself, and the list behind it already shows the new one. */
       setSentTo({ name: recipient?.label ?? "your colleague", shared });
-      /* The list behind the dialog shows it at once, not after Done. */
-      onGiven?.();
+      onGiven();
     } catch (error) {
-      setProblem(
-        error instanceof ApiError
-          ? error.message
-          : "Something went wrong. Try again.",
-      );
+      setRefused(refusalText(error));
     } finally {
       setBusy(false);
     }
@@ -513,30 +461,23 @@ function GiveDialog({
 
   if (sentTo) {
     return (
-      <Modal
-        open
-        onClose={onSent}
-        title="Give kudos"
-        footer={
-          <Button variant="accent" onClick={onSent}>
-            Done
-          </Button>
-        }
-      >
-        <div className="flex flex-col items-center gap-2 text-center">
-          <WellnessArt name="pear" mood="cheering" size={120} />
-          <SuccessMoment
-            align="center"
-            markSize="sm"
-            headingLevel={3}
-            title={`Kudos sent to ${sentTo.name}`}
-            lead={
-              sentTo.shared
-                ? "It is on the company feed."
-                : `Only you and ${sentTo.name} can read it.`
-            }
-          />
-        </div>
+      <Modal open onClose={onClose} title="Give kudos" size="sm">
+        <SuccessMoment
+          align="center"
+          headingLevel={3}
+          art={<WellnessArt name="pear" mood="cheering" size={120} />}
+          title={`Kudos sent to ${sentTo.name}`}
+          lead={
+            sentTo.shared
+              ? "It is on the company feed."
+              : `Only you and ${sentTo.name} can read it.`
+          }
+          actions={
+            <Button variant="accent" onClick={onClose}>
+              Done
+            </Button>
+          }
+        />
       </Modal>
     );
   }
@@ -547,29 +488,20 @@ function GiveDialog({
       onClose={onClose}
       title="Give kudos"
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            variant="accent"
-            loading={busy}
-            disabled={!ready}
-            onClick={() => void send()}
-          >
-            Send kudos
-          </Button>
-        </>
+        <DialogActions
+          refused={refused}
+          busy={busy}
+          label="Send kudos"
+          onCancel={onClose}
+          onSave={() => void send()}
+        />
       }
     >
-      <div className="flex flex-col gap-4">
-        <div
-          aria-hidden="true"
-          className="flex items-center justify-center rounded-2xl bg-well-pink-soft py-2"
+      <div className="flex flex-col gap-5">
+        <Field
+          label="Who"
+          {...(shown && to === "" ? { error: "Choose who to thank." } : {})}
         >
-          <WellnessArt name="pear" mood="happy" size={80} />
-        </div>
-        <Field label="Who" required>
           <SearchPicker
             selected={recipient}
             onSelect={setRecipient}
@@ -583,16 +515,17 @@ function GiveDialog({
             aria-label="Who"
           />
         </Field>
-        <Field label="What for" required>
+        <Field
+          label="What for"
+          {...(shown && text === "" ? { error: "Say what for." } : {})}
+        >
           <Textarea
             rows={4}
             maxLength={MESSAGE_MAX}
             value={message}
             onChange={(event) => setMessage(event.target.value)}
           />
-          <span className="text-meta text-muted tabular">
-            {message.length}/{MESSAGE_MAX}
-          </span>
+          <Left text={message} max={MESSAGE_MAX} />
         </Field>
         <Switch
           label="Share on the company feed"
@@ -607,11 +540,6 @@ function GiveDialog({
           checked={shared}
           onChange={(event) => setShared(event.target.checked)}
         />
-        {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {problem}
-          </p>
-        )}
       </div>
     </Modal>
   );

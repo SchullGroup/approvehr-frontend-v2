@@ -6,6 +6,7 @@ import {
   ScoreParts,
   partScoreWords,
   scorePartsOf,
+  shareLabels,
 } from "@/components/performance/score-parts";
 
 /**
@@ -103,19 +104,19 @@ describe("what a row says", () => {
     expect(partScoreWords(5000)).toBe("3.0 out of 5");
     expect(partScoreWords(0)).toBe("1.0 out of 5");
     render(<ScoreParts components={[objectives, competencies]} />);
-    const rows = screen.getAllByRole("listitem");
-    expect(rows[0]).toHaveTextContent("Objectives");
-    expect(rows[0]).toHaveTextContent("4.0 out of 5");
-    expect(rows[0]).toHaveTextContent("40% weight");
-    expect(rows[1]).toHaveTextContent("3.0 out of 5");
-    expect(screen.queryByText(/^\d+(\.\d+)?%$/)).toBeNull();
-  });
-
-  it("has one thin bar per part", () => {
-    render(<ScoreParts components={[objectives, competencies]} />);
-    const bars = screen.getAllByRole("progressbar");
-    expect(bars).toHaveLength(2);
-    expect(bars[0]).toHaveAttribute("aria-label", "Objectives");
+    const [, first, second] = screen.getAllByRole("row");
+    const cells = (row: HTMLElement | undefined) =>
+      within(row as HTMLElement)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent);
+    expect(first).toHaveTextContent("Objectives");
+    expect(cells(first).slice(-2)).toEqual(["4.0", "40%"]);
+    expect(second).toHaveTextContent("Core competencies");
+    expect(cells(second).slice(-2)).toEqual(["3.0", "60%"]);
+    /* One unit for a score, named once over the column. */
+    expect(
+      screen.getByRole("columnheader", { name: "Out of 5" }),
+    ).toBeInTheDocument();
   });
 
   it("says the weight a part actually carried, not the one set", () => {
@@ -129,37 +130,22 @@ describe("what a row says", () => {
         ]}
       />,
     );
-    expect(screen.getByText("50% weight")).toBeInTheDocument();
+    expect(screen.getByText("50%")).toBeInTheDocument();
   });
 });
 
-describe("the total", () => {
-  it("is the first row, in the words it is given, only when one is given", () => {
-    render(
-      <ScoreParts
-        components={[objectives, competencies]}
-        total={{ scoreBp: 6000, words: "Meets Expectations · 3.4" }}
-      />,
-    );
-    const rows = screen.getAllByRole("listitem");
-    expect(rows).toHaveLength(3);
-    expect(rows[0]).toHaveTextContent("Score");
-    expect(rows[0]).toHaveTextContent("Meets Expectations · 3.4");
-    expect(rows[1]).toHaveTextContent("Objectives");
-    cleanup();
-    render(<ScoreParts components={[objectives, competencies]} />);
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
-    expect(screen.queryByText("Score")).toBeNull();
+describe("the shares", () => {
+  it("are as the company typed them when it typed them", () => {
+    expect(shareLabels([4000, 6000])).toEqual(["40%", "60%"]);
+    expect(shareLabels([1250, 8750])).toEqual(["12.5%", "87.5%"]);
   });
 
-  it("is not drawn without parts: a total of nothing is not a score", () => {
-    const { container } = render(
-      <ScoreParts
-        components={[leadership]}
-        total={{ scoreBp: 6000, words: "3.4 out of 5" }}
-      />,
+  it("are whole numbers that still add up, where a part left out shared its weight", () => {
+    const labels = shareLabels([5294, 2353, 2353]);
+    expect(labels).toEqual(["53%", "24%", "23%"]);
+    expect(labels.reduce((sum, label) => sum + parseInt(label, 10), 0)).toBe(
+      100,
     );
-    expect(container).toBeEmptyDOMElement();
   });
 });
 
@@ -216,7 +202,7 @@ describe("the tooltip", () => {
       />,
     );
     expect(screen.queryByText(/was left out/)).toBeNull();
-    const list = screen.getByRole("list");
+    const list = screen.getByRole("table");
     expect(within(list).queryByText(/They manage nobody/)).toBeNull();
     await userEvent.click(
       screen.getByRole("button", { name: "About this score" }),

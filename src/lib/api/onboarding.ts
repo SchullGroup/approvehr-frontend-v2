@@ -37,10 +37,15 @@ export type OnboardingStatus = "IN_PROGRESS" | "COMPLETED";
 
 /**
  * Mirrors `OnboardingDerivedCheck`. `NONE` is an ordinary manual tick; the
- * other three each name the employee field(s) that answer the task instead.
+ * others each name what answers the task instead: fields on their record, or, for
+ * `PROFILE_COMPLETE`, every detail the company requires being given.
  */
 export type OnboardingDerivedCheck =
-  "NONE" | "BANK_AND_PENSION" | "TIN_AND_NHF" | "PAYROLL_READY";
+  | "NONE"
+  | "BANK_AND_PENSION"
+  | "TIN_AND_NHF"
+  | "PAYROLL_READY"
+  | "PROFILE_COMPLETE";
 
 /* ----------------------------------------------------------------- shapes */
 
@@ -72,6 +77,14 @@ export type ApiOnboardingTask = {
   /** The **account** that ticked it, not an employee. */
   completedByName: string | null;
   note: string | null;
+  /**
+   * Set when HR sent this one back, until the person next saves their details.
+   * Absent from an API one deploy behind, which is the same as not sent back.
+   */
+  sentBackAt?: string | null;
+  sentBackNote?: string | null;
+  /** On the profile line only: what is still empty, by label. */
+  missing?: { field: string; label: string }[] | null;
 };
 
 /** `GET /onboarding/:id`, and the answer to every write on an onboarding. */
@@ -236,6 +249,16 @@ export const onboardingApi = {
     request<ApiOnboardingProcess>(`/onboarding/tasks/${taskId}`, {
       method: "PATCH",
       body,
+    }),
+
+  /**
+   * HR sends the new starter's profile back, with a note if they like. Only on the
+   * `PROFILE_COMPLETE` line. It reads as not done until they next save.
+   */
+  sendBack: (taskId: string, note?: string) =>
+    request<ApiOnboardingProcess>(`/onboarding/tasks/${taskId}/send-back`, {
+      method: "POST",
+      body: note ? { note } : {},
     }),
 
   /** The manager signing off. `APPROVE_LEAVE_ALL`, and never themselves. */

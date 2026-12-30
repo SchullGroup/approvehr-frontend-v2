@@ -115,7 +115,7 @@ describe("PeriodWeights, under the three appraisals", () => {
       within(group("Manager appraisal")).getByLabelText("Manager appraisal"),
     ).toBeInTheDocument();
     expect(
-      within(group("Self appraisal")).getByLabelText("Self-assessment"),
+      within(group("Self-appraisal")).getByLabelText("Self-assessment"),
     ).toBeInTheDocument();
   });
 

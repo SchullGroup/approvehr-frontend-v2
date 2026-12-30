@@ -77,23 +77,9 @@ export function endEarlyBody(owing: number | null): string[] {
     );
   }
   lines.push(
-    "Everybody whose manager has sent a review is told it is ready to read. Anybody with no score finishes with none.",
+    "Everybody whose appraisal has been sent is told it is ready to read. Anybody with no score finishes with none.",
   );
   return lines;
-}
-
-/** The toast after a period was ended. */
-export function endedWords(
-  name: string,
-  unscored: readonly string[],
-): { title: string; detail: string } {
-  return {
-    title: `${name} ended and published`,
-    detail:
-      unscored.length > 0
-        ? `${String(unscored.length)} ${unscored.length === 1 ? "person finishes" : "people finish"} with no score: ${unscored.join(", ")}.`
-        : "People can now read what their manager wrote about them.",
-  };
 }
 
 export const ARCHIVE_LABEL = "Archive period";
@@ -107,17 +93,13 @@ export const ARCHIVE_CONFIRM = "Archive";
 
 /** What archiving does and does not do. */
 export const ARCHIVE_BODY =
-  "It leaves the list of periods and nothing else changes. Its forms and scores are kept, a link to it still opens it, and you can restore it from Archived on the Periods tab.";
+  "It leaves the list of periods and nothing else changes. Its forms and scores are kept, a link to it still opens it, and you can restore it.";
 
 export function archivedToast(name: string): { title: string; detail: string } {
   return {
     title: `${name} archived`,
-    detail: "It is under Archived on the Periods tab. Restore it from there.",
+    detail: "It is under Archived on the Performance page.",
   };
-}
-
-export function restoredToast(name: string): string {
-  return `${name} is back in the list`;
 }
 
 export const ARCHIVED_EMPTY = "Nothing is archived";

@@ -3,10 +3,10 @@ import type { LoanRepaymentStatus } from "@/lib/api/loans";
 import {
   allocatePayment,
   describeSplit,
-  sharesList,
   type PayableInstalment,
   type PaymentSplit,
 } from "@/lib/loans/payment-split";
+import { formatMoney } from "@/components/ui/money-format";
 
 /**
  * Where a payment recorded outside payroll goes, as the screen works it out.
@@ -271,42 +271,41 @@ describe("describeSplit", () => {
     { sequence: 2, dueKobo: 1_666_666, paidKobo: 0, status: SCHEDULED },
     { sequence: 3, dueKobo: 1_666_668, paidKobo: 0, status: SCHEDULED },
   ];
-  const shares = (amountKobo: number, rows = kobo3, from = 1) => {
+  const MONTHS = ["Oct", "Nov", "Dec", "Jan", "Feb", "Mar", "Apr", "May"];
+  const say = (amountKobo: number, rows = kobo3, from = 1) => {
     const result = allocatePayment(rows, from, amountKobo);
     if (!result.ok) throw new Error(result.refusal.message);
-    return result.shares;
+    return describeSplit(
+      result.shares,
+      (kobo) => formatMoney(kobo / 100, "NGN", { decimals: true }),
+      (sequence) => MONTHS[sequence - 1]!,
+    );
   };
 
-  it("says nothing when it all lands on the instalment chosen", () => {
-    expect(describeSplit(shares(N(10_000)))).toBeNull();
-    expect(describeSplit(shares(1_666_666))).toBeNull();
+  it("says nothing when it all lands on the month chosen", () => {
+    expect(say(N(10_000))).toBeNull();
+    expect(say(1_666_666)).toBeNull();
   });
 
-  it("says where the excess goes", () => {
-    expect(describeSplit(shares(N(20_000)))).toBe(
-      "₦16,666.66 clears instalment 1, ₦3,333.34 goes to instalment 2",
+  it("says which month the excess goes to", () => {
+    expect(say(N(20_000))).toBe("₦16,666.66 clears Oct, ₦3,333.34 goes to Nov");
+  });
+
+  it("says clears for every month the payment clears", () => {
+    expect(say(N(50_000))).toBe(
+      "₦16,666.66 clears Oct, ₦16,666.66 clears Nov, ₦16,666.68 clears Dec",
     );
   });
 
-  it("says clears for every instalment the payment clears", () => {
-    expect(describeSplit(shares(N(50_000)))).toBe(
-      "₦16,666.66 clears instalment 1, ₦16,666.66 clears instalment 2, ₦16,666.68 clears instalment 3",
-    );
-  });
-
-  it("folds the cleared instalments together past three, so it stays a line", () => {
+  it("folds the cleared months together past three, so it stays a line", () => {
     const rows = schedule(8, 10_000);
-    expect(describeSplit(shares(N(45_000), rows))).toBe(
-      "₦40,000.00 clears instalments 1 to 4, ₦5,000.00 goes to instalment 5",
+    expect(say(N(45_000), rows)).toBe(
+      "₦40,000.00 clears 4 months, Oct to Jan. ₦5,000.00 goes to Feb",
     );
     const skipping = withRows(rows, { 3: { status: WAIVED } });
-    expect(describeSplit(shares(N(45_000), skipping))).toBe(
-      "₦40,000.00 clears instalments 1, 2, 4 and 5, ₦5,000.00 goes to instalment 6",
+    expect(say(N(45_000), skipping)).toBe(
+      "₦40,000.00 clears 4 months, Oct to Feb. ₦5,000.00 goes to Mar",
     );
-  });
-
-  it("lists the instalments a payment landed on", () => {
-    expect(sharesList(shares(N(20_000)))).toBe("1 and 2");
-    expect(sharesList(shares(N(45_000), schedule(8, 10_000)))).toBe("1 to 5");
+    expect(say(N(40_000), rows)).toBe("₦40,000.00 clears 4 months, Oct to Jan");
   });
 });

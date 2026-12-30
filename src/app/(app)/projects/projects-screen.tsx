@@ -1,19 +1,20 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { FolderKanban, Plus } from "lucide-react";
+import { Archive, FolderKanban, Plus } from "lucide-react";
 import {
   Button,
   EmptyState,
-  Skeleton,
   Field,
   FilterBar,
-  Select,
   LoadState,
+  RowActions,
+  Select,
+  Skeleton,
 } from "@/components/ui";
 import { LoadMore } from "@/components/portal/load-more";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import { ProjectCard } from "@/components/projects/project-card";
+import { ProjectTable } from "@/components/projects/project-table";
 import { ProjectsOff } from "@/components/projects/module-off";
 import { useQueryParam } from "@/components/projects/use-query-param";
 import { isModuleOff } from "@/lib/api/projects";
@@ -24,6 +25,7 @@ import {
   filterProjects,
   resolveDepartment,
 } from "@/lib/projects/project-filter";
+import { NEW_PROJECT } from "@/lib/projects/terms";
 import type { Project } from "@/lib/projects/types";
 import { useProjectList } from "@/lib/store/projects";
 import {
@@ -34,7 +36,7 @@ import {
 import { NewProjectDialog } from "./new-project-dialog";
 
 /**
- * `/projects`: the projects you are on, as cards.
+ * `/projects`: the projects you are on, one to a row.
  *
  * Visibility is membership: you see the projects you lead or belong to, and
  * nothing else. People who manage employee records can also switch to everybody's,
@@ -46,7 +48,7 @@ import { NewProjectDialog } from "./new-project-dialog";
 
 type Scope = "mine" | "all";
 
-/** Project cards drawn at a time on the All projects page. */
+/** Projects drawn at a time. */
 const PROJECTS_PAGE = 60;
 
 export function ProjectsScreen() {
@@ -56,21 +58,19 @@ export function ProjectsScreen() {
   return <List />;
 }
 
+const ROWS = (
+  <div className="space-y-2" aria-busy="true" aria-label="Loading projects">
+    {[0, 1, 2, 3].map((n) => (
+      <Skeleton key={n} className="h-11" />
+    ))}
+  </div>
+);
+
 function ListSkeleton() {
   return (
     <>
       <PageHeader title="Projects" />
-      <PageBody>
-        <div
-          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
-          aria-busy="true"
-          aria-label="Loading projects"
-        >
-          {[0, 1, 2].map((n) => (
-            <Skeleton key={n} className="h-44" />
-          ))}
-        </div>
-      </PageBody>
+      <PageBody>{ROWS}</PageBody>
     </>
   );
 }
@@ -82,7 +82,7 @@ function List() {
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useQueryParam("q", "");
   const [departmentParam, setDepartment] = useQueryParam("dept", "");
-  /* How many cards are drawn, for the filters it was set under. */
+  /* How many rows are drawn, for the filters it was set under. */
   const [paging, setPaging] = useState({ key: "", n: PROJECTS_PAGE });
 
   /* In demo the list is the whole book, so it is narrowed here by the same
@@ -125,22 +125,37 @@ function List() {
     departmentParam.trim() !== "" &&
     department === "";
 
+  /* Nothing yet, for somebody who may start one: the button is in the page. */
+  const startHere =
+    list.status === "ready" && projects.length === 0 && scope === "mine";
+  const newProject = (
+    <Button variant="accent" onClick={() => setCreating(true)}>
+      <Plus aria-hidden="true" className="size-4" />
+      {NEW_PROJECT}
+    </Button>
+  );
+
   return (
     <>
       <PageHeader
         title="Projects"
-        {...(canCreate
-          ? {
-              action: (
-                <Button variant="primary" onClick={() => setCreating(true)}>
-                  <Plus aria-hidden="true" className="size-4" />
-                  New project
-                </Button>
-              ),
-            }
-          : {})}
+        action={
+          <>
+            {canCreate && !startHere && newProject}
+            <RowActions
+              label="More for projects"
+              items={[
+                {
+                  label: "Archived projects",
+                  icon: <Archive aria-hidden="true" />,
+                  href: "/projects/archive?view=projects",
+                },
+              ]}
+            />
+          </>
+        }
       />
-      <PageBody className="space-y-6">
+      <PageBody className="space-y-5">
         {list.status === "ready" && projects.length > 0 && (
           <FilterBar
             search={query}
@@ -186,7 +201,7 @@ function List() {
               </Field>
             )}
             {departments.length > 0 && (
-              <Field label="Department" help="By the project's department">
+              <Field label="Department">
                 <Select
                   value={department}
                   onChange={(event) =>
@@ -226,7 +241,7 @@ function List() {
 
         {staleDepartment && (
           <p className="text-body-sm text-muted" role="status">
-            That department filter no longer applies. Showing all projects.
+            No project is in that department now, so all are shown.
           </p>
         )}
 
@@ -238,21 +253,15 @@ function List() {
             </p>
           )}
 
-        {/* The one loading and failure rule: card-shaped skeletons while it
-            asks, the failure card (and nothing else) after it fails. */}
+        {/* The one loading and failure rule: rows while it asks, the failure
+            (and nothing else) after it fails. */}
         {(list.status === "loading" || list.status === "error") && (
           <LoadState
             loading={list.status === "loading"}
             error={list.status === "error" ? list.error : null}
             subject="the projects"
             onRetry={list.reload}
-            skeleton={
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {[0, 1, 2].map((n) => (
-                  <Skeleton key={n} className="h-44" />
-                ))}
-              </div>
-            }
+            skeleton={ROWS}
           >
             {null}
           </LoadState>
@@ -269,11 +278,11 @@ function List() {
                   ? "Start your first project"
                   : "You are not on a project yet"
             }
-            description={
-              canCreate
-                ? "Use New project above."
-                : "Ask whoever leads the work to add you."
-            }
+            {...(!canCreate
+              ? { description: "Ask whoever leads the work to add you." }
+              : startHere
+                ? { action: newProject }
+                : {})}
           />
         )}
 
@@ -283,11 +292,11 @@ function List() {
           filtering && (
             <EmptyState
               mood="search"
+              compact
               icon={<FolderKanban />}
-              title="No projects match these filters"
-              description="Try another name or department, or clear the filters to see every project."
+              title="No projects match"
               action={
-                <Button variant="secondary" onClick={clearFilters}>
+                <Button variant="outline" onClick={clearFilters}>
                   Clear filters
                 </Button>
               }
@@ -295,21 +304,7 @@ function List() {
           )}
 
         {list.status === "ready" && matching.length > 0 && (
-          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {shown.map((project) => (
-              <li key={project.id} className="min-w-0">
-                <ProjectCard
-                  project={project}
-                  showProgram
-                  leadName={
-                    people.byId.get(project.leadId)?.name ??
-                    project.leadName ??
-                    people.nameOf(project.leadId)
-                  }
-                />
-              </li>
-            ))}
-          </ul>
+          <ProjectTable projects={shown} people={people} showProgram />
         )}
         {list.status === "ready" && matching.length > PROJECTS_PAGE && (
           <LoadMore

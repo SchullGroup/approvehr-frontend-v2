@@ -50,7 +50,7 @@ export function validateTemplate(
   const problems: TemplateProblems = { name: null, stages: {}, list: null };
 
   const title = name.trim();
-  if (title.length < 2) problems.name = "Give the template a name.";
+  if (title.length < 2) problems.name = "Give these stages a name.";
   else if (title.length > NAME_MAX)
     problems.name = `Keep the name to ${String(NAME_MAX)} characters.`;
 

@@ -3,11 +3,10 @@
 import { useState } from "react";
 import {
   Button,
-  Card,
-  CardBody,
-  CardHeader,
-  DescriptionList,
+  Fact,
+  Facts,
   Field,
+  LedgerSection,
   Modal,
   Radio,
   Select,
@@ -54,70 +53,63 @@ export function InterviewPanel({
 
   return (
     <>
-      <Card>
-        <CardHeader
-          title="Exit interview"
-          level={3}
-          action={
-            closed && !recorded ? undefined : (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setEditing(true)}
-              >
-                {recorded ? "Edit" : "Record it"}
-              </Button>
-            )
-          }
-        />
-        <CardBody>
-          {!recorded ? (
-            <p className="text-body-sm text-muted">Not recorded yet.</p>
-          ) : declined ? (
-            <p className="text-body-sm text-body">
-              {employeeFirstName} did not want an interview.
-            </p>
-          ) : (
-            <DescriptionList
-              items={[
-                {
-                  term: "Why they really left",
-                  value: interview.primaryReason ?? "Not said",
-                },
-                {
-                  term: "Would recommend us",
-                  value:
-                    interview.wouldRecommend === null
-                      ? "Would not say"
-                      : `${interview.wouldRecommend} out of 5`,
-                },
-                {
-                  term: "Would come back",
-                  value:
-                    interview.wouldReturn === null
-                      ? "Would not say"
-                      : interview.wouldReturn
-                        ? "Yes"
-                        : "No",
-                },
-                { term: "What worked", value: interview.whatWorked ?? "—" },
-                { term: "What did not", value: interview.whatDidNot ?? "—" },
-                ...(interview.notes
-                  ? [{ term: "Notes", value: interview.notes }]
-                  : []),
-                {
-                  term: "Recorded by",
-                  value: `${interview.conductedByName ?? "—"}${
-                    interview.conductedAt
-                      ? ` · ${shortDate(interview.conductedAt.slice(0, 10))}`
-                      : ""
-                  }`,
-                },
-              ]}
-            />
-          )}
-        </CardBody>
-      </Card>
+      <LedgerSection
+        title="Exit interview"
+        {...(closed && !recorded
+          ? {}
+          : {
+              action: (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setEditing(true)}
+                >
+                  {recorded ? "Edit" : "Record it"}
+                </Button>
+              ),
+            })}
+      >
+        {!recorded ? (
+          <p className="text-body-sm text-muted">Not recorded yet</p>
+        ) : declined ? (
+          <p className="text-body-sm text-body">
+            {employeeFirstName} did not want an interview.
+          </p>
+        ) : (
+          <Facts>
+            <Fact label="Why they really left">
+              {interview.primaryReason ?? "Not said"}
+            </Fact>
+            <Fact label="Would recommend us">
+              {interview.wouldRecommend === null
+                ? "Would not say"
+                : `${interview.wouldRecommend} out of 5`}
+            </Fact>
+            <Fact label="Would come back">
+              {interview.wouldReturn === null
+                ? "Would not say"
+                : interview.wouldReturn
+                  ? "Yes"
+                  : "No"}
+            </Fact>
+            {interview.whatWorked && (
+              <Fact label="What worked">{interview.whatWorked}</Fact>
+            )}
+            {interview.whatDidNot && (
+              <Fact label="What did not">{interview.whatDidNot}</Fact>
+            )}
+            {interview.notes && <Fact label="Notes">{interview.notes}</Fact>}
+            {interview.conductedByName && (
+              <Fact label="Recorded by">
+                {interview.conductedByName}
+                {interview.conductedAt
+                  ? ` · ${shortDate(interview.conductedAt.slice(0, 10))}`
+                  : ""}
+              </Fact>
+            )}
+          </Facts>
+        )}
+      </LedgerSection>
 
       {/* No `{editing && (...)}` gate: `Modal` below owns its own open state,
           so this has to stay mounted and keep passing the real boolean
@@ -260,10 +252,7 @@ function InterviewDialog({
 
         {!declined && (
           <>
-            <Field
-              label="Why they really left"
-              help="Often not what the letter said."
-            >
+            <Field label="Why they really left">
               <Textarea
                 rows={2}
                 value={primaryReason}
@@ -317,10 +306,7 @@ function InterviewDialog({
               />
             </Field>
 
-            <Field
-              label="Notes"
-              help="Whatever did not fit the questions above."
-            >
+            <Field label="Notes">
               <Textarea
                 rows={3}
                 value={notes}

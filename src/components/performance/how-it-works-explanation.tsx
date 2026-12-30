@@ -1,5 +1,6 @@
 "use client";
 
+import { Disclosure } from "@/components/ui";
 import { LoadState } from "@/components/ui/load-state";
 import type {
   ApiHowAppraisal,
@@ -8,57 +9,92 @@ import type {
 } from "@/lib/api/advanced-settings";
 import { weightLabel } from "@/lib/api/performance";
 import {
+  HOW_FULL,
   HOW_RULES_HEADING,
   HOW_SUBJECT,
 } from "@/lib/performance/advanced-settings-wording";
+import { listOf } from "@/lib/performance/results";
+import { APPRAISAL_WORDS } from "@/lib/performance/setup-structure";
+import { appraisalWords } from "@/lib/performance/stage-words";
 import { useHowItWorks } from "@/lib/store/advanced-settings";
 
 /**
- * How a score is made, in the server's own sentences.
+ * How a score is made: what counts and for how much, then the server's own sentences.
  *
- * ## Nothing here is worded by the browser
+ * ## What is drawn first
  *
- * The summary, each appraisal's sentences, each section's and subsection's, the rules and what a
- * period changed are the server's, drawn **verbatim** and in the server's order. What is written here
- * is a heading (a name and a weight that came with it) and the line that says which settings the
- * explanation is about, because the same sentence means something different for the company's saved
- * settings, a draft with its own changes, and a period that has started. No figure is worked out and
- * no sentence is paraphrased: a paraphrase is how a help page ends up describing arithmetic the code
- * stopped doing.
+ * Each appraisal that counts, its share, and what is under it. That is the whole answer for nearly
+ * everybody, and it is only the names and weights that came with the explanation: no figure is worked
+ * out here. What has no weight is named in one line, because a nought in a column reads as a score.
+ *
+ * ## The sentences are the server's
+ *
+ * The summary, each appraisal's sentences, each section's and subsection's and the rules sit behind
+ * "Every rule, in full", in the server's words and order. No sentence is paraphrased: a paraphrase is
+ * how a help page ends up describing arithmetic the code stopped doing. The one thing changed is the
+ * spelling of "self-appraisal" (`appraisalWords`).
  *
  * ## Absent is not nothing
  *
- * A server that does not have the explanation draws nothing (the caller says what it had before), a
- * read that failed says so with a retry, and an appraisal with no sentences is still listed by name.
+ * A server that does not have the explanation draws nothing (the caller says what it had before), and
+ * a read that failed says so with a retry.
  */
-export function HowItWorksExplanation({ data }: { data: ApiHowItWorks }) {
-  return (
-    <div className="flex max-w-2xl flex-col gap-5 text-body-sm text-body">
-      <p className="text-ink">{data.summary}</p>
+export function HowItWorksExplanation({
+  data,
+  managersOnly,
+}: {
+  data: ApiHowItWorks;
+  /** The sections only people who lead others are rated on, by id, where the caller holds them. */
+  managersOnly?: ReadonlySet<string>;
+}) {
+  const counted = data.appraisals.filter((one) => one.weightBp > 0);
+  const parts = data.parts ?? [];
+  const unscored = [
+    ...counted.flatMap((one) =>
+      one.sections.filter((section) => section.weightBp === 0),
+    ),
+    ...data.appraisals.filter((one) => one.weightBp === 0),
+  ].map((one) => ("label" in one ? appraisalWords(one.label) : one.name));
 
+  return (
+    <div className="flex flex-col gap-4 text-body-sm text-body">
       {/* Each sentence already begins "Changed for this period", so there is no heading over them. A
           started period whose record does not say sends null, which is drawn as nothing: it is not
           "nothing was changed". */}
       {data.changed !== null && data.changed.length > 0 && (
-        <ul className="flex flex-col gap-1 pl-4">
+        <ul className="flex flex-col gap-1 text-ink">
           {data.changed.map((sentence, index) => (
-            <li key={`${String(index)}-${sentence}`} className="list-disc">
-              {sentence}
+            <li key={`${String(index)}-${sentence}`}>
+              {appraisalWords(sentence)}
             </li>
           ))}
         </ul>
       )}
 
+      {counted.length > 0 && (
+        <ul className="divide-y divide-line border-y border-line">
+          {counted.map((appraisal) => (
+            <Counted
+              key={appraisal.appraisal}
+              appraisal={appraisal}
+              managersOnly={managersOnly}
+            />
+          ))}
+        </ul>
+      )}
+
       {/* A period scored before the three appraisals existed: the parts it was scored on. */}
-      {data.parts !== undefined && data.parts.length > 0 && (
-        <ul className="flex max-w-sm flex-col gap-1 text-ink">
-          {data.parts.map((part) => (
+      {parts.length > 0 && (
+        <ul className="divide-y divide-line border-y border-line">
+          {parts.map((part) => (
             <li
               key={part.label}
-              className="flex items-baseline justify-between gap-3"
+              className="flex items-baseline justify-between gap-4 py-3"
             >
-              <span>{part.label}</span>
-              <span className="tabular font-medium">
+              <span className="font-medium text-ink">
+                {appraisalWords(part.label)}
+              </span>
+              <span className="tabular shrink-0">
                 {weightLabel(part.weightBp)}
               </span>
             </li>
@@ -66,21 +102,88 @@ export function HowItWorksExplanation({ data }: { data: ApiHowItWorks }) {
         </ul>
       )}
 
-      <ul className="flex flex-col gap-5">
-        {data.appraisals.map((appraisal) => (
-          <AppraisalExplained key={appraisal.appraisal} appraisal={appraisal} />
-        ))}
-      </ul>
+      {unscored.length > 0 && (
+        <p className="text-muted">Read, but not scored: {listOf(unscored)}.</p>
+      )}
 
+      <Disclosure title={HOW_FULL} level={3} region={false}>
+        <InFull data={data} />
+      </Disclosure>
+    </div>
+  );
+}
+
+/** One appraisal that counts: its share of the score, and under it each section's share of the appraisal. */
+function Counted({
+  appraisal,
+  managersOnly,
+}: {
+  appraisal: ApiHowAppraisal;
+  managersOnly?: ReadonlySet<string> | undefined;
+}) {
+  const sections = appraisal.sections.filter(
+    (section) => section.weightBp !== 0,
+  );
+  return (
+    <li className="py-4">
+      <div className="flex items-baseline justify-between gap-4">
+        <h3 className="font-semibold text-ink">
+          {appraisalWords(appraisal.label)}
+        </h3>
+        <span className="tabular shrink-0 font-semibold text-ink">
+          {weightLabel(appraisal.weightBp)} of the score
+        </span>
+      </div>
+      <p className="mt-0.5 text-muted">
+        {APPRAISAL_WORDS[appraisal.appraisal]}
+      </p>
+      {sections.length > 0 && (
+        <ul className="mt-3 flex flex-col gap-3 sm:pl-5">
+          {sections.map((section) => (
+            <li
+              key={section.sectionId}
+              className="flex items-baseline justify-between gap-4"
+            >
+              <div className="min-w-0">
+                <p className="text-ink">{section.name}</p>
+                {section.subsections.length > 0 && (
+                  <p className="text-muted">
+                    {section.subsections.map((sub) => sub.name).join(", ")}
+                  </p>
+                )}
+                {managersOnly?.has(section.sectionId) && (
+                  <p className="text-muted">Only for people who lead others.</p>
+                )}
+              </div>
+              {typeof section.weightBp === "number" && (
+                <span className="tabular shrink-0">
+                  {weightLabel(section.weightBp)}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function InFull({ data }: { data: ApiHowItWorks }) {
+  return (
+    <div className="flex max-w-2xl flex-col gap-5 text-body-sm text-body">
+      <p className="text-ink">{appraisalWords(data.summary)}</p>
+      {data.appraisals.map((appraisal) => (
+        <AppraisalExplained key={appraisal.appraisal} appraisal={appraisal} />
+      ))}
       {data.rules.length > 0 && (
         <div className="flex flex-col gap-1">
-          <h3 className="text-body-sm font-semibold text-ink">
+          <h4 className="text-body-sm font-semibold text-ink">
             {HOW_RULES_HEADING}
-          </h3>
+          </h4>
           <ul className="flex flex-col gap-1 pl-4">
             {data.rules.map((sentence, index) => (
               <li key={`${String(index)}-${sentence}`} className="list-disc">
-                {sentence}
+                {appraisalWords(sentence)}
               </li>
             ))}
           </ul>
@@ -92,55 +195,38 @@ export function HowItWorksExplanation({ data }: { data: ApiHowItWorks }) {
 
 function AppraisalExplained({ appraisal }: { appraisal: ApiHowAppraisal }) {
   return (
-    <li className="flex flex-col gap-2">
-      <h3 className="flex flex-wrap items-baseline gap-x-3 text-body-sm font-semibold text-ink">
-        {appraisal.label}
-        <span className="tabular font-normal text-muted">
-          {weightLabel(appraisal.weightBp)}
-        </span>
-      </h3>
-      {appraisal.sentences.map((sentence, index) => (
-        <p key={`${String(index)}-${sentence}`}>{sentence}</p>
-      ))}
+    <div className="flex flex-col gap-1">
+      <h4 className="text-body-sm font-semibold text-ink">
+        {appraisalWords(appraisal.label)}
+      </h4>
+      <Sentences of={appraisal.sentences} />
       {appraisal.sections.length > 0 && (
-        <ul className="flex flex-col gap-3 border-l border-line pl-3">
+        <ul className="mt-2 flex flex-col gap-3">
           {appraisal.sections.map((section) => (
             <SectionExplained key={section.sectionId} section={section} />
           ))}
         </ul>
       )}
-    </li>
+    </div>
   );
 }
 
 function SectionExplained({ section }: { section: ApiHowSection }) {
   return (
     <li className="flex flex-col gap-1">
-      <p className="font-medium text-ink">
-        {section.name}
-        {typeof section.weightBp === "number" && (
-          <span className="tabular ml-2 font-normal text-muted">
-            {weightLabel(section.weightBp)}
-          </span>
-        )}
-      </p>
-      {section.sentences.map((sentence, index) => (
-        <p key={`${String(index)}-${sentence}`}>{sentence}</p>
+      <p className="font-medium text-ink">{section.name}</p>
+      <Sentences of={section.sentences} />
+      {section.subsections.map((sub) => (
+        <Sentences key={sub.competencyId} of={sub.sentences} />
       ))}
-      {section.subsections.length > 0 && (
-        <ul className="mt-1 flex flex-col gap-2 border-l border-line pl-3">
-          {section.subsections.map((sub) => (
-            <li key={sub.competencyId} className="flex flex-col gap-1">
-              <p className="text-ink">{sub.name}</p>
-              {sub.sentences.map((sentence, index) => (
-                <p key={`${String(index)}-${sentence}`}>{sentence}</p>
-              ))}
-            </li>
-          ))}
-        </ul>
-      )}
     </li>
   );
+}
+
+function Sentences({ of }: { of: readonly string[] }) {
+  return of.map((sentence, index) => (
+    <p key={`${String(index)}-${sentence}`}>{appraisalWords(sentence)}</p>
+  ));
 }
 
 /**

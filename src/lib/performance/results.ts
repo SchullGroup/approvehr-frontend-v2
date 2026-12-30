@@ -160,7 +160,8 @@ export function headlineWords(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** The label under a department or a part: how many of how many a figure rests on. */
-export function basisWords(counted: number, of: number): string {
-  return `${String(counted)} of ${String(of)}`;
+/** "Finance", "Finance and Legal", "Finance, Legal and People". */
+export function listOf(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1] ?? ""}`;
 }
