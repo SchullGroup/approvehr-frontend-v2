@@ -98,11 +98,13 @@ export function ClearanceLetterDialog({
       size="md"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             Close
           </Button>
           {letter ? (
-            <Button onClick={() => printLetter(letter)}>Print</Button>
+            <Button variant="accent" onClick={() => printLetter(letter)}>
+              Print
+            </Button>
           ) : null}
         </>
       }

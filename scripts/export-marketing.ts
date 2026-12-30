@@ -125,6 +125,10 @@ if (CHECK_ONLY) {
 const COPY: string[] = [
   "src/app/layout.tsx",
   "src/app/globals.css",
+  /* The root layout loads these three, so a site without them does not build. */
+  "src/app/motion.css",
+  "src/app/sheet.css",
+  "src/app/approval-mark.css",
   "src/app/favicon.ico",
   "src/app/opengraph-image.tsx",
   "src/app/sitemap.ts",
@@ -522,6 +526,15 @@ function assertClosure() {
       ];
       if (!candidates.some((c) => fs.existsSync(path.join(TARGET, "src", c)))) {
         problems.push(`${rel} imports @/${spec}, which was not exported.`);
+      }
+    }
+
+    /* A file beside this one, styles included: `import "./sheet.css"`. */
+    for (const match of src.matchAll(/^import (?:[^"]* from )?"(\.[^"]+)"/gm)) {
+      const beside = path.resolve(path.dirname(file), match[1]);
+      const candidates = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"];
+      if (!candidates.some((end) => fs.existsSync(beside + end))) {
+        problems.push(`${rel} imports ${match[1]}, which was not exported.`);
       }
     }
   }

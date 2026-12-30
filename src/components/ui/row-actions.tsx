@@ -308,6 +308,8 @@ export function RowActions({
           carry the menu's own aria and size. */}
       <Button
         ref={trigger}
+        /* Inside a form it opens the menu; it must not send the form. */
+        type="button"
         aria-label={label}
         title={label}
         variant={triggerText ? "secondary" : "ghost"}
@@ -353,11 +355,13 @@ export function RowActions({
             role="menu"
             aria-label={label}
             tabIndex={-1}
+            /* Escape is this menu's while it is open, not the dialog's it sits in. */
+            data-escape-to-popup="true"
             onKeyDown={onMenuKey}
             /* Hidden until `place` has measured it, so it never flashes in the
                corner. */
             style={{ position: "fixed", left: 0, top: 0, visibility: "hidden" }}
-            className="z-50 w-max min-w-52 max-w-[calc(100vw-1rem)] rounded-lg border border-line bg-surface p-1 shadow-lg focus:outline-none"
+            className="motion-menu-in origin-top-right z-50 w-max min-w-52 max-w-[calc(100vw-1rem)] rounded-lg border border-line bg-surface p-1 shadow-lg focus:outline-none"
           >
             {shown.map((item, index) => {
               if (item === "separator") {

@@ -37,7 +37,7 @@ export function NoticeImageField({
         <p className="text-body-sm font-medium text-ink">Picture</p>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-body-sm text-body">{current.filename}</span>
-          <Button size="sm" variant="secondary" onClick={() => onChange(null)}>
+          <Button size="sm" variant="outline" onClick={() => onChange(null)}>
             Remove picture
           </Button>
         </div>
@@ -49,7 +49,7 @@ export function NoticeImageField({
     <div className="flex flex-col gap-1.5">
       <FileField
         label="Picture"
-        help="Optional. A JPG, PNG or WebP under 5 MB. It shows on the notice and in the email."
+        help="A JPG, PNG or WebP under 5 MB. It shows on the notice and in the email."
         accept=".jpg,.jpeg,.png,.webp"
         maxBytes={MAX_NOTICE_IMAGE_BYTES}
         {...(onBusyChange ? { onBusyChange } : {})}
@@ -72,7 +72,11 @@ export function NoticeImageField({
           });
         }}
       />
-      {problem && <p className="text-body-sm text-warning-text">{problem}</p>}
+      {problem && (
+        <p role="alert" className="text-body-sm text-ink">
+          {problem}
+        </p>
+      )}
     </div>
   );
 }

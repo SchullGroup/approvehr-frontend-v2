@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -44,77 +44,13 @@ beforeEach(() => {
   replace.mockClear();
 });
 
-/** The tile with this label: its figure and its line of detail. */
-function tile(label: string) {
-  const el = screen.getByText(label).closest(".rounded-lg") as HTMLElement;
-  const [value, hint] = [...el.querySelectorAll(":scope > p")].map(
-    (p) => p.textContent,
-  );
-  return { value, hint, el };
-}
-
 const panel = (title: string) =>
-  screen
-    .getByRole("heading", { name: title })
-    .closest(".rounded-lg") as HTMLElement;
+  screen.getByRole("heading", { name: title }).closest("section")!;
 
 describe("the view's place in the project", () => {
   it("is what ?view=reports shows", async () => {
     const { viewById } = await import("@/app/(app)/projects/[id]/views");
     expect(viewById("reports").Component).toBe(ReportsView);
-  });
-});
-
-describe("the tiles", () => {
-  it("shows open issues and the points left", () => {
-    renderReports();
-    expect(tile("Open tasks")).toMatchObject({
-      value: "13",
-      hint: "46 effort left",
-    });
-  });
-
-  it("shows what was done in 7 days and the points shipped", () => {
-    renderReports();
-    expect(tile("Done in 7 days")).toMatchObject({
-      value: "4",
-      hint: "9 effort finished",
-    });
-  });
-
-  it("has no Open bugs tile", () => {
-    renderReports();
-    expect(screen.queryByText("Open problems")).toBeNull();
-  });
-
-  it("shows what is overdue, in the warning colour while there is any", () => {
-    renderReports();
-    const overdue = tile("Overdue");
-    expect(overdue.value).toBe("1");
-    expect(within(overdue.el).getByText("1")).toHaveClass("text-warning-text");
-  });
-
-  it("is calm when nothing is wrong, and says one point as one point", () => {
-    const data = sampleData();
-    renderReports({
-      ...data,
-      issues: data.issues.filter((i) => i.type !== "BUG" && i.dueDate === null),
-    });
-    const overdue = tile("Overdue");
-    expect(within(overdue.el).getByText("0")).not.toHaveClass(
-      "text-warning-text",
-    );
-    expect(tile("Overdue").value).toBe("0");
-  });
-
-  it("writes a single point in the singular", () => {
-    const data = sampleData();
-    const lone = {
-      ...data.issues.find((i) => i.key === "CHK-22")!,
-      points: 1,
-    };
-    renderReports({ ...data, issues: [lone] });
-    expect(tile("Open tasks").hint).toBe("1 effort left");
   });
 });
 
@@ -126,13 +62,10 @@ describe("the sprint burndown", () => {
     });
     expect(chart).toBeInTheDocument();
     expect(within(chart).getByText("18 left")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        (_, el) =>
-          el?.tagName === "P" &&
-          /^18 of 27 effort left\./.test(el.textContent ?? ""),
-      ),
-    ).toHaveTextContent("18 of 27 effort left. 7 days left in the cycle.");
+    /* What is left leads the page, with how long there is to do it. */
+    const lead = screen.getByRole("region", { name: "Cycle progress" });
+    expect(within(lead).getByText("18 of 27 effort left")).toBeVisible();
+    expect(within(lead).getByText("7 days left")).toBeVisible();
     const table = screen.getByRole("table", {
       name: /Cycle 3: effort left at the end of each day/,
     });
@@ -151,7 +84,7 @@ describe("the sprint burndown", () => {
       within(select)
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["Cycle 3 (active)", "Cycle 2", "Cycle 1"]);
+    ).toEqual(["Cycle 3", "Cycle 2", "Cycle 1"]);
     expect(select).toHaveValue("sp-chk-3");
   });
 
@@ -175,7 +108,9 @@ describe("the sprint burndown", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/committed were left when it closed/),
+      within(screen.getByRole("region", { name: "Cycle progress" })).getByText(
+        "Complete",
+      ),
     ).toBeInTheDocument();
     /* A closed sprint has no today. */
     expect(screen.queryByText("Today")).not.toBeInTheDocument();
@@ -197,7 +132,11 @@ describe("the sprint burndown", () => {
         s.state === "ACTIVE" ? { ...s, startDate: null, endDate: null } : s,
       ),
     });
-    expect(screen.getByText(/has no start and end dates/)).toBeInTheDocument();
+    /* The figure is still there, counted in tasks. */
+    expect(screen.getByText("3 of 7 tasks done")).toBeInTheDocument();
+    expect(
+      screen.getByText("A chart needs the cycle's start and end dates."),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("img", { name: /progress/ }),
     ).not.toBeInTheDocument();
@@ -211,21 +150,22 @@ describe("the sprint burndown", () => {
         i.sprintId === "sp-chk-3" ? { ...i, points: null } : i,
       ),
     });
-    expect(screen.getByText(/have no effort yet/)).toBeInTheDocument();
+    expect(screen.getByText("3 of 7 tasks done")).toBeInTheDocument();
+    expect(
+      screen.getByText("A chart needs effort on its tasks."),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("img", { name: /progress/ }),
     ).not.toBeInTheDocument();
   });
 
-  it("says to start a sprint when none has begun", () => {
+  it("leaves the cycle out when none has begun", () => {
     const data = sampleData();
     renderReports({
       ...data,
       sprints: data.sprints.filter((s) => s.state === "PLANNED"),
     });
-    expect(
-      screen.getByText("Start a cycle to see its progress."),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Cycle progress" })).toBeNull();
     expect(
       screen.queryByRole("combobox", { name: "Cycle" }),
     ).not.toBeInTheDocument();
@@ -245,9 +185,12 @@ describe("the sprint burndown", () => {
     ).toBeInTheDocument();
   });
 
-  it("says how far over a sprint ran, and that it ends today", () => {
+  it("says when it ends today, and how far over it has run", () => {
     renderReports(sampleData(), { today: "2026-10-22" });
-    expect(screen.getByText(/It ends today\./)).toBeInTheDocument();
+    expect(screen.getByText("Ends today")).toBeInTheDocument();
+    cleanup();
+    renderReports(sampleData(), { today: "2026-10-24" });
+    expect(screen.getByText("2 days over")).toBeInTheDocument();
   });
 });
 
@@ -257,8 +200,8 @@ describe("velocity", () => {
     const velocity = panel("Pace");
     /* Once on the bar and once in the table for a screen reader. */
     expect(within(velocity).getAllByText("Cycle 1")).toHaveLength(2);
-    expect(within(velocity).getByText("18 of 21")).toBeInTheDocument();
-    expect(within(velocity).getByText("22 of 24")).toBeInTheDocument();
+    expect(within(velocity).getByText("18 of 21 effort")).toBeInTheDocument();
+    expect(within(velocity).getByText("22 of 24 effort")).toBeInTheDocument();
     expect(within(velocity).getByText("Average 20 effort")).toBeInTheDocument();
     const table = within(velocity).getByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(3);
@@ -267,15 +210,13 @@ describe("velocity", () => {
     );
   });
 
-  it("says to complete a sprint when none has closed", () => {
+  it("is left out until a cycle has closed", () => {
     const data = sampleData();
     renderReports({
       ...data,
       sprints: data.sprints.filter((s) => s.state !== "CLOSED"),
     });
-    expect(
-      screen.getByText("Complete a cycle to start tracking pace."),
-    ).toBeInTheDocument();
+    expect(screen.queryByText("Pace")).toBeNull();
   });
 
   it("says when a closed sprint has no figure, rather than showing zero", () => {
@@ -301,10 +242,10 @@ describe("workload", () => {
     const rows = within(panel("Workload")).getAllByRole("listitem");
     /* The avatar's initials are decorative and come first in the text. */
     const texts = rows.map((r) => r.textContent ?? "");
-    expect(texts[0]).toMatch(/Unassigned26 effort · 5 tasks$/);
-    expect(texts[1]).toMatch(/Adaeze Okonkwo11 effort · 3 tasks$/);
-    expect(texts[2]).toMatch(/Emeka Anyanwu7 effort · 3 tasks$/);
-    expect(texts[3]).toMatch(/Ngozi Eze2 effort · 2 tasks$/);
+    expect(texts[0]).toMatch(/Unassigned5 tasks26 effort$/);
+    expect(texts[1]).toMatch(/Adaeze Okonkwo3 tasks11 effort$/);
+    expect(texts[2]).toMatch(/Emeka Anyanwu3 tasks7 effort$/);
+    expect(texts[3]).toMatch(/Ngozi Eze2 tasks2 effort$/);
     expect(rows).toHaveLength(4);
   });
 
@@ -314,8 +255,8 @@ describe("workload", () => {
       .getAllByRole("listitem")
       .map(
         (row) =>
-          (row.querySelector(".h-2.bg-sunken > span") as HTMLElement).style
-            .width,
+          (row.querySelector("[aria-hidden=true].block > span") as HTMLElement)
+            .style.width,
       );
     expect(bars[0]).toBe("100%");
     expect(parseFloat(bars[1]!)).toBeCloseTo((11 / 26) * 100, 5);
@@ -327,17 +268,20 @@ describe("workload", () => {
       ...data,
       issues: data.issues.map((i) => ({ ...i, points: null })),
     });
-    expect(
-      screen.getByText("Open tasks by person. None has effort yet."),
-    ).toBeInTheDocument();
-    expect(screen.getAllByText(/0 effort/).length).toBeGreaterThan(0);
+    const rows = within(panel("Workload")).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("5 tasks");
+    /* No column of "0 effort". */
+    expect(within(panel("Workload")).queryByText(/effort/)).toBeNull();
   });
 
   it("says nothing is open when it is not", () => {
     const data = sampleData();
-    renderReports({ ...data, issues: [] });
+    renderReports({
+      ...data,
+      issues: data.issues.filter((i) => i.doneAt !== null),
+    });
     expect(
-      screen.getByText("Nothing is open, so nobody has any work on."),
+      within(panel("Workload")).getByText("Nothing is open."),
     ).toBeInTheDocument();
   });
 });
@@ -347,9 +291,7 @@ describe("the issue breakdown", () => {
     renderReports();
     const breakdown = panel("Task breakdown");
     expect(
-      within(breakdown).getByText(
-        "22 tasks in this project, initiatives not counted",
-      ),
+      within(breakdown).getByText("4 done in the last 7 days"),
     ).toBeInTheDocument();
     for (const legend of [
       "To do 9",
@@ -381,20 +323,19 @@ describe("the issue breakdown", () => {
     ).toBeInTheDocument();
   });
 
-  it("says so when there is nothing to count", () => {
+  it("is one line and the way to start when there is nothing to count", async () => {
     const data = sampleData();
-    renderReports({ ...data, issues: [] });
-    expect(
-      within(panel("Task breakdown")).queryByText("No tasks yet"),
-    ).not.toBeInTheDocument();
-    /* Nothing to add up, so no strip of zeros above it either. */
-    expect(screen.queryByText("Overdue")).not.toBeInTheDocument();
-    expect(screen.queryByText("Done in 7 days")).not.toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Create a task and its stage and type are counted here.",
-      ),
-    ).toBeInTheDocument();
+    const { ctx } = renderReports({ ...data, issues: [] });
+    expect(screen.getByText("No tasks yet")).toBeInTheDocument();
+    expect(screen.queryByText("Workload")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "New task" }));
+    expect(ctx.openCreate).toHaveBeenCalled();
+  });
+
+  it("offers nothing to press to somebody who can only read", () => {
+    const data = sampleData();
+    renderReports({ ...data, issues: [] }, { canWork: false });
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
 
@@ -408,29 +349,16 @@ describe("a Kanban project", () => {
     };
   }
 
-  it("leaves out the burndown and the velocity, and says why in a line", () => {
+  it("leaves out the cycle and the pace", () => {
     renderReports(kanban());
-    expect(
-      screen.getByText(
-        "Cycle progress and pace appear on a board with cycles.",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("Cycle progress")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Cycle progress" })).toBeNull();
     expect(screen.queryByText("Pace")).not.toBeInTheDocument();
   });
 
-  it("still shows the tiles, the workload and the breakdown", () => {
+  it("still shows the workload and the breakdown", () => {
     renderReports(kanban());
-    expect(tile("Open tasks").value).toBe("13");
     expect(screen.getByText("Workload")).toBeInTheDocument();
     expect(screen.getByText("Task breakdown")).toBeInTheDocument();
-  });
-
-  it("says nothing about sprints on a Scrum project", () => {
-    renderReports();
-    expect(
-      screen.queryByText(/a Kanban project has none/),
-    ).not.toBeInTheDocument();
   });
 });
 
@@ -535,7 +463,7 @@ describe("what a screen reader is given", () => {
 
   it("writes every chart's legend as text", () => {
     renderReports();
-    for (const text of ["Effort left", "Even pace", "Committed", "Completed"]) {
+    for (const text of ["Effort left", "Even pace"]) {
       expect(screen.getAllByText(text).length).toBeGreaterThan(0);
     }
   });

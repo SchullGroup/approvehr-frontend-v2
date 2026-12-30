@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApiFormQuestion, ApiReviewDetail } from "@/lib/api/performance";
-import { ReviewFormCard } from "@/app/(app)/performance/reviews/[id]/review-form-card";
+import { ReviewAnswers } from "@/app/(app)/performance/reviews/[id]/review-answers";
 import {
   ReadAnswerBody,
   SelfAnswerLine,
@@ -188,7 +188,7 @@ describe("the side-by-side card", () => {
 
   it("shows both comments, each in its own column, on the one row", () => {
     render(
-      <ReviewFormCard
+      <ReviewAnswers
         review={manager}
         selfReview={self}
         selfLoading={false}
@@ -207,7 +207,7 @@ describe("the side-by-side card", () => {
 
   it("shows only the one that was written when the other side wrote none", () => {
     render(
-      <ReviewFormCard
+      <ReviewAnswers
         review={review({
           questions: [rated("q1", "How did the quarter go?", 2, null, 1)],
         })}
@@ -226,7 +226,7 @@ describe("the side-by-side card", () => {
 
   it("shows a manager's own review alone with its comment, as before", () => {
     render(
-      <ReviewFormCard
+      <ReviewAnswers
         review={manager}
         selfReview={null}
         selfLoading={false}

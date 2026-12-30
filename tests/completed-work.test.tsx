@@ -237,14 +237,6 @@ describe("when there is nothing", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("is still there to be opened in the approval queue, where it is only asked on opening", () => {
-    hook.read = read({ groups: [], total: 0, capped: false });
-    render(<CompletedWork goal={kpi} lazy />);
-    expect(
-      screen.getByRole("button", { name: /Completed work/ }),
-    ).toBeInTheDocument();
-  });
-
   it("says how many of how many when the list is capped", async () => {
     hook.read = read({ ...team, total: 240, capped: true });
     render(<CompletedWork goal={department} />);
@@ -252,31 +244,6 @@ describe("when there is nothing", () => {
       screen.getByRole("button", { name: /Completed work/ }),
     );
     expect(screen.getByText("Showing 3 of 240.")).toBeInTheDocument();
-  });
-});
-
-describe("asking only when wanted", () => {
-  it("asks at once in a dialog opened for one objective", () => {
-    render(<CompletedWork goal={kpi} />);
-    expect(hook.calls.at(-1)).toMatchObject({ enabled: true });
-  });
-
-  it("asks nothing in a list until one is opened, then asks", async () => {
-    hook.read = read(null);
-    render(<CompletedWork goal={kpi} lazy />);
-    expect(
-      hook.calls.every((c) => (c as { enabled: boolean }).enabled === false),
-    ).toBe(true);
-    await userEvent.click(
-      screen.getByRole("button", { name: /Completed work/ }),
-    );
-    expect(hook.calls.at(-1)).toMatchObject({ enabled: true });
-  });
-
-  it("draws nothing while it loads: the box appears only once there is work in it", () => {
-    hook.read = read(null, { loading: true });
-    const { container } = render(<CompletedWork goal={kpi} />);
-    expect(container).toBeEmptyDOMElement();
   });
 });
 

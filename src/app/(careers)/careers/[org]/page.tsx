@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, MapPin } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { CareersBrand } from "@/components/marketing/careers-brand";
 import { CareersNotice } from "@/components/marketing/careers-notice";
-import { Reveal } from "@/components/marketing/motion";
 import {
   payRange,
   readableDate,
@@ -65,7 +64,7 @@ export default async function CareersListingPage({
   if (!result.ok && result.reason === "missing") notFound();
 
   return (
-    <section className="px-4 pb-28 pt-16 sm:pt-24">
+    <section className="relative px-4 pb-28 pt-16 sm:pt-24">
       <div className="container-page">
         {result.ok && result.value.company && (
           <CareersBrand
@@ -73,21 +72,10 @@ export default async function CareersListingPage({
             branding={result.value.branding ?? undefined}
           />
         )}
-        <Reveal>
-          <header className="max-w-3xl">
-            <p className="mb-3 text-meta font-semibold text-slate-muted">
-              Careers
-            </p>
-            <h1 className="text-h1 text-slate">Open roles</h1>
-            <p className="mt-5 text-lead text-slate-muted">
-              Everything currently being hired for. Applying takes a name, an
-              email and a minute.
-            </p>
-          </header>
-        </Reveal>
+        <h1 className="text-h1 text-slate">Open roles</h1>
 
         {!result.ok ? (
-          <div className="mt-14">
+          <div className="mt-10">
             <CareersNotice
               reason={result.reason}
               retryAfterSeconds={result.retryAfterSeconds}
@@ -98,21 +86,15 @@ export default async function CareersListingPage({
             />
           </div>
         ) : result.value.roles.length === 0 ? (
-          <Reveal delay={80}>
-            <div className="mt-14 rounded-3xl border border-sand-line bg-white/70 p-10 sm:p-14">
-              <h2 className="text-h3 text-slate">Nothing open right now</h2>
-              <p className="mt-3 max-w-md text-body leading-relaxed">
-                No roles are being advertised today. New ones appear on this
-                page the moment they go live.
-              </p>
-            </div>
-          </Reveal>
+          <p className="mt-10 border-t border-sand-line pt-8">
+            Nothing is open right now. New roles appear here.
+          </p>
         ) : (
-          <ul className="mt-14 flex list-none flex-col gap-4">
-            {result.value.roles.map((role, index) => (
-              <Reveal key={role.slug} as="li" delay={Math.min(index, 3) * 70}>
-                <RoleCard org={org} role={role} />
-              </Reveal>
+          <ul className="mt-10 list-none divide-y divide-sand-line border-y border-sand-line">
+            {result.value.roles.map((role) => (
+              <li key={role.slug}>
+                <RoleRow org={org} role={role} />
+              </li>
             ))}
           </ul>
         )}
@@ -123,57 +105,43 @@ export default async function CareersListingPage({
 
 /* -------------------------------------------------------------------------- */
 
-function RoleCard({ org, role }: { org: string; role: PublicRole }) {
+/** One role. The title is the link, and it covers the row. */
+function RoleRow({ org, role }: { org: string; role: PublicRole }) {
   const pay = payRange(role);
+  const facts = [
+    { term: "Where", value: role.location },
+    { term: "Type of work", value: workTypeLabel(role.employmentType) },
+    {
+      term: "Last day to apply",
+      value: role.closesOn ? `Apply by ${readableDate(role.closesOn)}` : null,
+    },
+  ].filter((fact) => fact.value);
 
   return (
-    <article className="group relative flex flex-col gap-4 rounded-3xl border border-sand-line bg-white/70 p-7 transition-all duration-300 ease-out-soft hover:-translate-y-0.5 hover:border-slate/25 hover:shadow-[0_12px_28px_-8px_rgb(20_18_15/0.14)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-slate sm:flex-row sm:items-center sm:gap-8">
-      <div className="min-w-0 flex-1">
-        <h2 className="text-h4 text-slate">{role.title}</h2>
-        <p className="mt-2 max-w-2xl text-body leading-relaxed">
-          {role.summary}
-        </p>
-
-        <dl className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-body-sm text-slate-muted">
-          <div className="flex items-center gap-1.5">
-            <dt className="sr-only-focusable">Type of work</dt>
-            <dd>{workTypeLabel(role.employmentType)}</dd>
-          </div>
-          {role.location && (
-            <div className="flex items-center gap-1.5">
-              <dt className="sr-only-focusable">Where</dt>
-              <dd className="flex items-center gap-1.5">
-                <MapPin aria-hidden="true" className="size-3.5" />
-                {role.location}
-              </dd>
+    <article className="group relative flex flex-wrap items-baseline justify-between gap-x-10 gap-y-2 py-6">
+      <div className="min-w-0 flex-1 basis-72">
+        <h2 className="text-h4 text-slate">
+          <Link
+            href={`/careers/${org}/${role.slug}`}
+            className="underline-offset-4 outline-none group-hover:underline after:absolute after:inset-0 after:content-[''] focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-slate"
+          >
+            {role.title}
+          </Link>
+        </h2>
+        <dl className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-body-sm text-slate-muted">
+          {facts.map((fact) => (
+            <div key={fact.term}>
+              <dt className="sr-only-focusable">{fact.term}</dt>
+              <dd>{fact.value}</dd>
             </div>
-          )}
-          {pay && (
-            <div className="flex items-center gap-1.5">
-              <dt className="sr-only-focusable">Pay</dt>
-              <dd className="tabular">{pay}</dd>
-            </div>
-          )}
-          {role.closesOn && (
-            <div className="flex items-center gap-1.5">
-              <dt className="sr-only-focusable">Last day to apply</dt>
-              <dd>Apply by {readableDate(role.closesOn)}</dd>
-            </div>
-          )}
+          ))}
         </dl>
       </div>
-
-      {/* One stretched link over the card. Wrapping the article in an anchor
-          would nest this link inside it — invalid, and it breaks hydration. */}
-      <Link
-        href={`/careers/${org}/${role.slug}`}
-        className="inline-flex shrink-0 items-center gap-2 text-body-sm font-medium text-slate transition-colors hover:text-slate-muted after:absolute after:inset-0 after:content-['']"
-      >
-        See the role
-        <span className="flex size-6 items-center justify-center rounded-full bg-slate/8 transition-all duration-200 ease-out-soft group-hover:bg-slate group-hover:text-white">
-          <ArrowRight aria-hidden="true" className="size-3.5" />
-        </span>
-      </Link>
+      {pay && <p className="tabular font-medium text-slate">{pay}</p>}
+      <ChevronRight
+        aria-hidden="true"
+        className="size-4 shrink-0 self-center text-slate-muted max-sm:hidden"
+      />
     </article>
   );
 }

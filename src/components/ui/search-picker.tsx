@@ -29,11 +29,12 @@ import type { PickerOption } from "./picker";
  *    the moment they typed something else, and the form would hold an id with
  *    no name beside it.
  * 2. **A list that does not answer the box says so.** While `pending` the old
- *    rows stay (a list that empties on every keystroke flickers) but they are
- *    dimmed, nothing is highlighted, and Enter does nothing. Otherwise a fast
- *    typist presses Enter on the row for the *previous* letters and thanks the
- *    wrong person. A click is still taken: that is somebody choosing a row they
- *    are looking at.
+ *    rows that still match what is typed stay (a list that empties on every
+ *    keystroke flickers), dimmed, with nothing highlighted, and Enter does
+ *    nothing. The ones that do not match go at once: type "Ngozi" and press the
+ *    first row quickly, and it used to be whoever headed the list before, who
+ *    then got the loan. A click on a row that is left is still taken: that is
+ *    somebody choosing a name they are looking at.
  * 3. **Failure is not "nobody matches".** `failed` says the search did not
  *    work and offers a retry; an empty answer says nobody matches. They are
  *    different facts about the company and the screen must not mix them.
@@ -95,7 +96,7 @@ export function SearchPicker({
   selected,
   onSelect,
   onQueryChange,
-  options,
+  options: offered,
   pending = false,
   failed = false,
   onRetry,
@@ -120,6 +121,15 @@ export function SearchPicker({
   const text = typing ?? selected?.label ?? "";
   const typed = typing?.trim() ?? "";
   const settled = !pending && !failed;
+  const words = typed.toLowerCase().split(/\s+/);
+  const options =
+    settled || typed === ""
+      ? offered
+      : offered.filter((option) =>
+          words.every((word) =>
+            `${option.label} ${option.hint ?? ""}`.toLowerCase().includes(word),
+          ),
+        );
   const last = options.length - 1;
   /* Nothing is highlighted while the list is out of date, so there is nothing
      for Enter to take by mistake. */

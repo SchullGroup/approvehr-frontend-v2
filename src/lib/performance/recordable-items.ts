@@ -60,7 +60,7 @@ export const sectionOptionLabel = (section: Pick<ApiSection, "name">): string =>
   `${section.name}, ${OVERALL_RATING_OPTION.toLowerCase()}`;
 
 /** Added to an item the period already asks on its review form. */
-export const ANSWERED_ON_FORM = "Answered on the review form";
+export const ANSWERED_ON_FORM = "Answered on the appraisal form";
 
 /**
  * **Decision 6, and the one place the web holds it**: whether an item the period already asks on its
@@ -198,6 +198,10 @@ export function recordablePicker({
   return { groups: byGroup, flat, empty };
 }
 
+/** For one period whose appraisal form already asks every item. */
+export const ALL_ON_FORM =
+  "This period asks all of these on the appraisal form, so there is nothing to record here.";
+
 /**
  * Said under the picker when every item is worked out from its questions, so a rating recorded here
  * would count towards nothing. A label for an empty list, not a rule: what each item is worked out
@@ -205,8 +209,8 @@ export function recordablePicker({
  */
 export function nothingToRecordWords(canEdit: boolean): string {
   return canEdit
-    ? "Nothing here is worked out from an overall rating, so there is nothing to record. Ratings come from the questions on the review form, or switch a section to its overall rating under Sections in Settings."
-    : "Nothing here is worked out from an overall rating, so there is nothing to record. Ratings come from the questions on the review form.";
+    ? "Every score here comes from the questions on the appraisal form, so there is nothing to record. A section can be scored by an overall rating instead, under Sections in Settings."
+    : "Every score here comes from the questions on the appraisal form, so there is nothing to record.";
 }
 
 /**

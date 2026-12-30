@@ -1,6 +1,6 @@
 "use client";
 
-import { Card, CardBody, SegmentedControl } from "@/components/ui";
+import { SegmentedControl } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { useMoneyPrivacy } from "@/lib/store/money-privacy";
 import { type ThemeChoice, useThemeChoice } from "@/lib/store/theme";
@@ -19,7 +19,7 @@ const AMOUNT_OPTIONS: { value: AmountsChoice; label: string }[] = [
 
 /**
  * Personal, not company-wide — deliberately no permission gate. Nothing here
- * is org-visible, so unlike every other card on /settings, nobody needs to
+ * is org-visible, so unlike every other page of Settings, nobody needs to
  * let you change it.
  */
 export function AppearanceScreen() {
@@ -31,58 +31,51 @@ export function AppearanceScreen() {
       <PageHeader
         title="Appearance"
         breadcrumb={[{ href: "/settings", label: "Settings" }]}
+        subline="Only for you, on this device."
       />
-      <PageBody className="flex flex-col gap-6">
-        <Card>
-          <CardBody className="flex flex-col gap-4">
-            <div>
-              <h2 className="text-body-md font-semibold text-ink">Theme</h2>
-              <p className="mt-1 text-body-sm leading-relaxed text-body">
-                Light by default. Switch to dark here whenever you want it —
-                this does not follow your device&apos;s own setting, so it stays
-                whichever you pick regardless of what your OS is doing. Nobody
-                else&apos;s screen changes, and nobody needs to let you do this.
-              </p>
-              <p className="text-body-sm leading-relaxed text-body">
-                Saved on this device only. It will not be here on another
-                device. Signing in somewhere else starts back on Light.
-              </p>
-            </div>
+      <PageBody>
+        <div className="max-w-3xl divide-y divide-line border-y border-line">
+          <Choice title="Theme">
             <SegmentedControl<ThemeChoice>
               label="Theme"
               options={OPTIONS}
               value={choice}
               onChange={setChoice}
             />
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardBody className="flex flex-col gap-4">
-            <div>
-              <h2 className="text-body-md font-semibold text-ink">
-                Pay figures
-              </h2>
-              <p className="mt-1 text-body-sm leading-relaxed text-body">
-                Hide turns every amount on screen into dots: salaries, payslips,
-                payroll totals, loans and expenses. Use it when you are showing
-                the platform to staff or sharing your screen.
-              </p>
-              <p className="text-body-sm leading-relaxed text-body">
-                It only changes what is on your screen. Who is allowed to see
-                pay is set by roles, not here. Saved on this device only, and it
-                stays hidden until you switch it back.
-              </p>
-            </div>
+          </Choice>
+          <Choice
+            title="Pay figures"
+            detail="Hide turns every amount into dots, for when you share your screen."
+          >
             <SegmentedControl<AmountsChoice>
               label="Pay figures"
               options={AMOUNT_OPTIONS}
               value={hidden ? "hide" : "show"}
               onChange={(next) => setHidden(next === "hide")}
             />
-          </CardBody>
-        </Card>
+          </Choice>
+        </div>
       </PageBody>
     </>
+  );
+}
+
+function Choice({
+  title,
+  detail,
+  children,
+}: {
+  title: string;
+  detail?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4">
+      <div className="min-w-0">
+        <h2 className="text-body-sm font-medium text-ink">{title}</h2>
+        {detail && <p className="mt-0.5 text-body-sm text-muted">{detail}</p>}
+      </div>
+      {children}
+    </section>
   );
 }

@@ -26,6 +26,7 @@ import type { LeaveRow, LeaveTypeRow } from "@/lib/api/leave";
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(),
+  change: vi.fn(),
   upload: vi.fn(),
   limits: null as unknown,
   storage: true as boolean | null,
@@ -37,6 +38,10 @@ const mocks = vi.hoisted(() => ({
   notice: 0,
   /** The type's own supporting-file setting. */
   policy: "OPTIONAL" as string,
+  /** What the person has left, by kind of leave. */
+  balances: [] as { leaveType: string; entitled: number; remaining: number }[],
+  held: [] as string[],
+  balanceAsked: null as { id: string | null; year?: number } | null,
 }));
 
 const LIMITS: LeaveFileLimits = {
@@ -69,7 +74,7 @@ const SICK: LeaveTypeRow = {
 
 vi.mock("@/lib/permissions", async (original) => ({
   ...(await original<typeof import("@/lib/permissions")>()),
-  useCan: () => false,
+  useCan: (permission: string) => mocks.held.includes(permission),
 }));
 vi.mock("@/lib/store/session", async (original) => ({
   ...(await original<typeof import("@/lib/store/session")>()),
@@ -80,6 +85,14 @@ vi.mock("@/lib/store/employees-api", async (original) => ({
   ...(await original<typeof import("@/lib/store/employees-api")>()),
   useEmployee: () => ({ employee: { managerId: "mgr-1" } }),
   useEmployeeDirectory: () => ({ employees: [] }),
+  useEmployeeSearch: () => ({
+    search: vi.fn(),
+    options: [{ value: "emp-2", label: "Bola Ade" }],
+    pending: false,
+    failed: false,
+    retry: vi.fn(),
+    more: false,
+  }),
 }));
 vi.mock("@/lib/store/attendance", async (original) => ({
   ...(await original<typeof import("@/lib/store/attendance")>()),
@@ -101,9 +114,13 @@ vi.mock("@/lib/store/leave-api", () => ({
       },
     ],
   }),
-  useLeaveBalancesFor: () => ({ of: () => undefined }),
+  useEmployeeLeaveBalances: (id: string | null, year?: number) => {
+    mocks.balanceAsked = { id, year };
+    return { balances: mocks.balances, loading: false };
+  },
   useLeaveMutations: () => ({
     create: mocks.create,
+    change: mocks.change,
     connected: mocks.connected,
   }),
 }));
@@ -125,6 +142,10 @@ const created = (over: Partial<LeaveRow> = {}) =>
   ({
     id: "r1",
     employeeName: "Ada Okafor",
+    employeeId: "emp-1",
+    leaveType: "Annual",
+    from: "2026-11-02",
+    to: "2026-11-04",
     days: 3,
     approverId: "mgr-1",
     approverName: "Tolu Bello",
@@ -134,19 +155,21 @@ const created = (over: Partial<LeaveRow> = {}) =>
 const pdf = (name = "certificate.pdf", size = 2000) =>
   new File([new Uint8Array(size)], name, { type: "application/pdf" });
 
-function mount(requests: LeaveRow[] = []) {
+function mount(requests: LeaveRow[] = [], changing: LeaveRow | null = null) {
   const onCreated = vi.fn();
+  const onClose = vi.fn();
   render(
     <ToastProvider>
       <BookLeaveDialog
         open
-        onClose={vi.fn()}
+        changing={changing}
+        onClose={onClose}
         onCreated={onCreated}
         requests={requests}
       />
     </ToastProvider>,
   );
-  return { onCreated };
+  return { onCreated, onClose };
 }
 
 /** The heading of the file group: its legend says whether a file is required. */
@@ -177,6 +200,10 @@ beforeEach(() => {
     request: created(),
     warnings: [],
   });
+  mocks.change.mockReset().mockResolvedValue({
+    request: created({ id: "r2" }),
+    warnings: [],
+  });
   mocks.upload.mockReset();
   mocks.upload.mockImplementation(async (file: File) => ({
     storageKey: `key-${file.name}`,
@@ -190,6 +217,9 @@ beforeEach(() => {
   mocks.reasonRequired = null;
   mocks.notice = 0;
   mocks.policy = "OPTIONAL";
+  mocks.balances = [];
+  mocks.balanceAsked = null;
+  mocks.held = [];
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -197,7 +227,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe("when the picker is offered", () => {
   it("offers it where the server can keep a file, saying what it takes", () => {
     mount();
-    expect(legend()).toBe("Supporting file (optional)");
+    expect(legend()).toBe("Supporting file");
     expect(
       screen.getByText("PDF, PNG and HEIC, up to 5 files of 5 MB each."),
     ).toBeInTheDocument();
@@ -206,7 +236,7 @@ describe("when the picker is offered", () => {
   it("offers it on every leave type while the server can keep a file, a type set to none included (UAT 23 Nov, T1)", () => {
     mocks.policy = "NONE";
     mount();
-    expect(legend()).toBe("Supporting file (optional)");
+    expect(legend()).toBe("Supporting file");
   });
 
   it("does not offer it where the server cannot", () => {
@@ -228,12 +258,14 @@ describe("when the picker is offered", () => {
     mocks.connected = false;
     mount();
     expect(screen.queryByText("Supporting file")).toBeNull();
-    expect(screen.getByText("Annual leave needs evidence")).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Annual leave needs evidence/),
+    ).toBeInTheDocument();
   });
 
   it("does not repeat the old evidence callout beside the new setting", () => {
     mount();
-    expect(screen.queryByText("Annual leave needs evidence")).toBeNull();
+    expect(screen.queryByText(/^Annual leave needs evidence/)).toBeNull();
   });
 });
 
@@ -290,6 +322,71 @@ describe("when a file is required", () => {
     send();
     await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
     expect(mocks.create.mock.calls[0]![0]).not.toHaveProperty("attachments");
+  });
+});
+
+describe("the days left, as the dates are chosen", () => {
+  beforeEach(() => {
+    mocks.balances = [{ leaveType: "Annual", entitled: 20, remaining: 8 }];
+  });
+  const left = () => screen.getByText(/of 20 left/).textContent;
+
+  it("counts down from what is left", () => {
+    mount();
+    expect(left()).toBe("8 of 20 left");
+    pickDates();
+    expect(screen.getByText("3 working days")).toBeInTheDocument();
+    expect(left()).toBe("5 of 20 left after this");
+  });
+
+  it("says how far over it goes, and lets the approver decide", async () => {
+    mocks.balances = [{ leaveType: "Annual", entitled: 20, remaining: 2 }];
+    mount();
+    pickDates();
+    expect(screen.getByText(/more than is left/).textContent).toBe(
+      "1 more than is left",
+    );
+    send();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+  });
+
+  it("reads the year the leave starts in, which is the one it comes off", () => {
+    mount();
+    fireEvent.change(screen.getByLabelText(/^From/), {
+      target: { value: "2027-01-04" },
+    });
+    expect(mocks.balanceAsked).toEqual({ id: "emp-1", year: 2027 });
+  });
+});
+
+describe("who a request is sent to", () => {
+  it("names your own manager when it is your leave", async () => {
+    mount();
+    pickDates();
+    send();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    expect(mocks.create.mock.calls[0]![0]).toMatchObject({
+      employeeId: "emp-1",
+      approverId: "mgr-1",
+    });
+  });
+
+  it("names nobody when it is somebody else's, so the API sends it to their manager", async () => {
+    /* The API refuses an approver who does not manage the person, which the HR
+       person at the keyboard usually does not. */
+    mocks.held = ["APPROVE_LEAVE_ALL"];
+    mount();
+    fireEvent.focus(screen.getByLabelText("Who is it for?"));
+    fireEvent.change(screen.getByLabelText("Who is it for?"), {
+      target: { value: "bola" },
+    });
+    fireEvent.click(await screen.findByRole("option", { name: /Bola Ade/ }));
+    pickDates();
+    send();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    const sent = mocks.create.mock.calls[0]![0];
+    expect(sent.employeeId).toBe("emp-2");
+    expect(sent).not.toHaveProperty("approverId");
   });
 });
 
@@ -383,7 +480,7 @@ describe("sending with files", () => {
     pickDates();
     choose(pdf("my-medical-certificate.pdf"));
     send();
-    await screen.findByText("Leave request raised");
+    await screen.findByText("Sent to Tolu Bello");
     expect(screen.queryByText(/my-medical-certificate/)).toBeNull();
   });
 
@@ -709,11 +806,11 @@ describe("when the leave type does not ask for a reason, or the server does not 
     ["says it does not", false],
     ["says nothing", null],
   ])(
-    "a server that %s: optional, and sends without one",
+    "a server that %s: not marked required, and sends without one",
     async (_name, setting) => {
       mocks.reasonRequired = setting;
       mount();
-      expect(reasonLabel().textContent).toBe("Reason (optional)");
+      expect(reasonLabel().textContent).toBe("Reason");
       pickDates();
       send();
       await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
@@ -762,7 +859,7 @@ describe("files that go to the uploader and are linked by their address", () => 
 
   it("offers the picker, says what the route takes, and says the files are public to anyone with the address", () => {
     mount();
-    expect(legend()).toBe("Supporting file (optional)");
+    expect(legend()).toBe("Supporting file");
     expect(
       screen.getByText(
         "PDF up to 2 MB, JPEG and PNG up to 3 MB, up to 5 files.",
@@ -982,5 +1079,55 @@ describe("the dates, as they are typed (UAT 23 Nov, U65)", () => {
     mount();
     pickDates();
     expect(screen.queryByText(/before the start date|Overlaps/)).toBeNull();
+  });
+});
+
+describe("changing a request nobody has decided", () => {
+  const waiting = created({
+    id: "r1",
+    status: "pending",
+    reason: "Family wedding",
+    attachmentCount: 1,
+  });
+  const sendChange = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Send the change" }));
+
+  beforeEach(() => {
+    mocks.balances = [{ leaveType: "Annual", entitled: 20, remaining: 8 }];
+  });
+
+  it("opens filled in, and gives its own days back before counting", () => {
+    mount([waiting], waiting);
+    expect(screen.getByLabelText(/^From/)).toHaveValue("2026-11-02");
+    expect(screen.getByLabelText(/^To/)).toHaveValue("2026-11-04");
+    expect(screen.getByLabelText(/^Reason/)).toHaveValue("Family wedding");
+    /* 8 left with these 3 already held back: 11, less 3. */
+    expect(screen.getByText(/of 20 left/).textContent).toContain("8");
+    /* Its own dates are not an overlap with itself. */
+    expect(screen.queryByText(/already/i)).toBeNull();
+  });
+
+  it("sends the new dates in its place, and the file it had answers the file rule", async () => {
+    mocks.rule = { policy: "REQUIRED", requiredOverDays: 2, required: true };
+    mount([waiting], waiting);
+    fireEvent.change(screen.getByLabelText(/^To/), {
+      target: { value: "2026-11-05" },
+    });
+    sendChange();
+    await waitFor(() => expect(mocks.change).toHaveBeenCalledTimes(1));
+    expect(mocks.change.mock.calls[0]![0]).toBe("r1");
+    expect(mocks.change.mock.calls[0]![1]).toMatchObject({
+      from: "2026-11-02",
+      to: "2026-11-05",
+      reason: "Family wedding",
+    });
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing when nothing was changed", () => {
+    const { onClose } = mount([waiting], waiting);
+    sendChange();
+    expect(mocks.change).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
   });
 });

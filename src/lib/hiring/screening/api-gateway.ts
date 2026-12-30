@@ -115,7 +115,8 @@ export const apiScreeningGateway: ScreeningGateway = {
 
   rescore: {
     progress: async (postingId, signal) =>
-      progressFromRuns(await screeningApi.runs(postingId, 1, signal)),
+      /* Two: one save can start a pass over the scores and one over the flags. */
+      progressFromRuns(await screeningApi.runs(postingId, 2, signal)),
     start: async (postingId) => {
       await screeningApi.rescore(postingId);
     },

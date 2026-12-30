@@ -20,6 +20,7 @@ import { DashboardHeader } from "./header";
 import { WIDGET_COMPONENTS } from "./widgets";
 import {
   defaultLayout,
+  homeTier,
   resolveLayout,
   type WidgetContext,
   type WidgetSpec,
@@ -106,7 +107,10 @@ export function DashboardScreen() {
     [permissions, features],
   );
 
-  const tier: RoleTier = roles.primary ? roleTier(roles.primary.name) : "staff";
+  const tier: RoleTier = homeTier(
+    roles.primary ? roleTier(roles.primary.name) : "staff",
+    context.has,
+  );
 
   /**
    * The arrangement, resolved.

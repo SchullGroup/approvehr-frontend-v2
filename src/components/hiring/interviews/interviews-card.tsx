@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus } from "lucide-react";
-import { Button, Card, CardBody, CardHeader, useToast } from "@/components/ui";
+import { Button, LedgerSection, useToast } from "@/components/ui";
 import type { Person } from "@/components/hiring/people-editor";
 import { ApiError } from "@/lib/api/client";
 import { usePanelPeople } from "@/lib/hiring/access/use-panel-people";
@@ -31,7 +30,7 @@ import { InterviewCard } from "./interview-card";
 import { InterviewReminders } from "./interview-reminders";
 
 /**
- * The Interviews card of a record: every interview, a way to book one, and the dialogs
+ * The interviews on a record: every interview, a way to book one, and the dialogs
  * to book, change and cancel.
  *
  * ## One card for a connected record and a practice one
@@ -280,63 +279,62 @@ export function InterviewsCard({
 
   return (
     <>
-      <Card>
-        <CardHeader
-          title="Interviews"
-          action={
-            canManage || badge ? (
-              <span className="inline-flex flex-wrap items-center gap-2">
-                {badge}
-                {canManage && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setScheduling(true)}
-                  >
-                    <Plus aria-hidden="true" className="size-3.5" />
-                    Schedule
-                  </Button>
-                )}
-              </span>
-            ) : undefined
-          }
-        />
-        <CardBody className="flex flex-col gap-2.5">
-          {shown.length === 0 && (
-            <p className="text-body-sm text-muted">Nothing scheduled.</p>
-          )}
-          {shown.map((iv) => (
-            <InterviewCard
-              key={iv.id}
-              interview={iv}
-              timeZone={timeZone}
-              now={gateway.now()}
-              canManage={canManage}
-              busy={busyId === iv.id}
-              getFile={getFile}
-              onReschedule={setRescheduling}
-              onCancel={setCancelling}
-              onComplete={(target) => void settle(target, "COMPLETED")}
-              onNoShow={(target) => void settle(target, "NO_SHOW")}
-              {...(supported ? { onNotify: setNotifying } : {})}
-              scorecardActions={scorecardActions?.(iv)}
-              scorecardPanel={scorecardPanel?.(iv)}
-              reminders={
-                <InterviewReminders
-                  interview={iv}
-                  timeZone={timeZone}
-                  now={gateway.now()}
-                  canManage={canManage}
-                  busy={busyId === iv.id}
-                  onCandidateReminders={(target, on) =>
-                    void candidateReminders(target, on)
-                  }
-                />
-              }
-            />
-          ))}
-        </CardBody>
-      </Card>
+      <LedgerSection
+        title="Interviews"
+        action={
+          canManage || badge ? (
+            <span className="inline-flex flex-wrap items-center gap-2">
+              {badge}
+              {canManage && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setScheduling(true)}
+                >
+                  Schedule interview
+                </Button>
+              )}
+            </span>
+          ) : undefined
+        }
+      >
+        {shown.length === 0 ? (
+          <p className="text-body-sm text-muted">Nothing scheduled.</p>
+        ) : (
+          <ul className="divide-y divide-line border-y border-line">
+            {shown.map((iv) => (
+              <InterviewCard
+                key={iv.id}
+                interview={iv}
+                timeZone={timeZone}
+                now={gateway.now()}
+                canManage={canManage}
+                busy={busyId === iv.id}
+                getFile={getFile}
+                onReschedule={setRescheduling}
+                onCancel={setCancelling}
+                onComplete={(target) => void settle(target, "COMPLETED")}
+                onNoShow={(target) => void settle(target, "NO_SHOW")}
+                {...(supported ? { onNotify: setNotifying } : {})}
+                scorecardActions={scorecardActions?.(iv)}
+                scorecardPanel={scorecardPanel?.(iv)}
+                reminders={
+                  <InterviewReminders
+                    interview={iv}
+                    timeZone={timeZone}
+                    now={gateway.now()}
+                    canManage={canManage}
+                    busy={busyId === iv.id}
+                    onCandidateReminders={(target, on) =>
+                      void candidateReminders(target, on)
+                    }
+                  />
+                }
+              />
+            ))}
+          </ul>
+        )}
+      </LedgerSection>
 
       {/* Each dialog stays mounted regardless of its gating state: `Modal` decides
           whether to render from the real `open` prop, so it can see that value go
@@ -347,11 +345,12 @@ export function InterviewsCard({
         onConfirm={schedule}
         getFile={getFile}
         candidateName={candidateName}
+        stageName={stageName}
         timeZone={timeZone}
         now={gateway.now()}
         stagePanel={stagePanel}
         people={directory.people}
-        peopleLoading={directory.loading}
+        peopleLoading={directory.loading || stageMail.loading}
         panelSupported={supported}
         readiness={supported ? readiness.data : null}
         explainer={explainer.data}

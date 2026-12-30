@@ -105,9 +105,7 @@ describe("who can be chosen", () => {
 describe("what is saved", () => {
   it("sends the set as it stands, once, and says it saved", async () => {
     open({ initial: [seed("ben")] });
-    await userEvent.click(
-      screen.getByRole("button", { name: "Save the mapping" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
     expect(onSave).toHaveBeenCalledWith([
       { appraiserId: "ben", role: "LINE_MANAGER", weightBp: 10_000 },
@@ -116,9 +114,7 @@ describe("what is saved", () => {
 
   it("opens on the obvious first appraiser when nothing is saved", async () => {
     open({ initial: [], startWith: "cleo", subjectId: "ada" });
-    await userEvent.click(
-      screen.getByRole("button", { name: "Save the mapping" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect(onSave).toHaveBeenCalledWith([
       { appraiserId: "cleo", role: "LINE_MANAGER", weightBp: 10_000 },
@@ -138,9 +134,7 @@ describe("what is saved", () => {
       screen.getByRole("button", { name: /Remove this appraiser/ }),
     );
     expect(screen.getByText("Nobody would appraise them")).toBeTruthy();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Save the mapping" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith([]));
   });
 
@@ -149,9 +143,7 @@ describe("what is saved", () => {
       new ApiError(403, "forbidden", "You cannot choose your own appraiser."),
     );
     open();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Save the mapping" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(
       await screen.findByText("You cannot choose your own appraiser."),
     ).toBeTruthy();
@@ -160,30 +152,29 @@ describe("what is saved", () => {
 });
 
 describe("the rules the server enforces, shown while the row is on screen", () => {
-  it("shuts Save and says by how much when the shares do not make 100%", async () => {
+  it("sends nothing and says by how much when the shares do not make 100%", async () => {
     open({
       initial: [
         seed("ben", 6_000),
         seed("cleo", 6_000, "FUNCTIONAL_MANAGER" as never),
       ],
     });
-    expect(
-      screen.getByRole("button", { name: "Save the mapping" }),
-    ).toHaveProperty("disabled", true);
-    expect(screen.getByText(/These add up to 120%/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/These add up to 120%/);
+    expect(onSave).not.toHaveBeenCalled();
   });
 
-  it("will not save the same person twice", () => {
+  it("will not save the same person twice", async () => {
     open({
       initial: [
         seed("ben", 5_000),
         seed("ben", 5_000, "FUNCTIONAL_MANAGER" as never),
       ],
     });
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(screen.getByText(/listed twice/)).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Save the mapping" }),
-    ).toHaveProperty("disabled", true);
+    expect(onSave).not.toHaveBeenCalled();
   });
 
   it("will not take off somebody who has already sent their review, and says so", () => {
@@ -198,15 +189,16 @@ describe("the rules the server enforces, shown while the row is on screen", () =
       name: /Remove this appraiser/,
     });
     expect(removes[1]).toHaveProperty("disabled", true);
-    expect(screen.getByText(/They have already sent this review/)).toBeTruthy();
+    expect(screen.getByText(/Already sent this appraisal/)).toBeTruthy();
   });
 
-  it("shuts Save with the caller's reason when the caller needs something first", () => {
+  it("gives the caller's reason, and sends nothing, when the caller needs something first", async () => {
     open({ blocked: "Choose the team this rule is for." });
-    expect(screen.getByText("Choose the team this rule is for.")).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Save the mapping" }),
-    ).toHaveProperty("disabled", true);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Choose the team this rule is for.",
+    );
+    expect(onSave).not.toHaveBeenCalled();
   });
 });
 

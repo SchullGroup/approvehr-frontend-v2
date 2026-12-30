@@ -6,10 +6,10 @@ import { demoPipeline, demoRun } from "@/lib/hiring/pipeline/demo-store";
 import { renderInToasts } from "./pipeline-workspace-helpers";
 
 /**
- * The talent pool: people kept on file for another role, across every job.
+ * The talent pool: people kept on file for another job, across every job.
  *
- * It lists people, not applications, because the next role's recruiter asks "who
- * have we already met", and for each person it lists every role they have been in.
+ * It lists people, not applications, because the next job's recruiter asks "who
+ * have we already met", and for each person it lists every job they have been in.
  */
 
 vi.mock("@/lib/store/session", () => ({
@@ -45,10 +45,10 @@ beforeEach(() => {
 });
 
 describe("the talent pool", () => {
-  it("lists people once, with the roles they have been in", async () => {
+  it("lists people once, with the jobs they have been in", async () => {
     renderInToasts(<TalentPoolScreen />);
     const roles = await screen.findAllByRole("list", {
-      name: /^Roles .* has been in$/,
+      name: /^Jobs .* has been in$/,
     });
     expect(roles.length).toBeGreaterThan(0);
     const first = within(roles[0] as HTMLElement).getAllByRole("listitem")[0];
@@ -65,14 +65,14 @@ describe("the talent pool", () => {
       await screen.findByText("You cannot see the talent pool"),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("list", { name: /Roles/ }),
+      screen.queryByRole("list", { name: /Jobs/ }),
     ).not.toBeInTheDocument();
   });
 
   it("is narrowed by a search, and says nobody matches when nobody does", async () => {
     const user = userEvent.setup();
     renderInToasts(<TalentPoolScreen />);
-    await screen.findAllByRole("list", { name: /^Roles/ });
+    await screen.findAllByRole("list", { name: /^Jobs/ });
     await user.type(
       screen.getByRole("textbox", { name: "Find somebody in the talent pool" }),
       "zzzzzz",
@@ -84,24 +84,24 @@ describe("the talent pool", () => {
     const user = userEvent.setup();
     renderInToasts(<TalentPoolScreen />);
     const buttons = await screen.findAllByRole("button", {
-      name: "Take out of the talent pool",
+      name: /^Take .* out of the talent pool$/,
     });
     const before = buttons.length;
-    const name = (buttons[0]?.closest("li") as HTMLElement).querySelector("p")
-      ?.textContent as string;
+    const name = (buttons[0]?.getAttribute("aria-label") ?? "").replace(
+      /^Take (.*) out of the talent pool$/,
+      "$1",
+    );
     await user.click(buttons[0] as HTMLElement);
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(
       "Their applications and the tags on them are not changed.",
     );
     await user.click(within(dialog).getByRole("button", { name: "Take out" }));
-    expect(
-      await screen.findByText(`${name} is out of the talent pool`),
-    ).toBeInTheDocument();
     await waitFor(() =>
       expect(
-        screen.getAllByRole("button", { name: "Take out of the talent pool" })
-          .length,
+        screen.getAllByRole("button", {
+          name: /^Take .* out of the talent pool$/,
+        }).length,
       ).toBe(before - 1),
     );
     const book = demoPipeline.current();

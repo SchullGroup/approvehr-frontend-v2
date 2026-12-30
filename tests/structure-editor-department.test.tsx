@@ -1,7 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ToastProvider } from "@/components/ui";
 import type {
   ApiStructureBody,
   ApiStructureCheck,
@@ -15,14 +14,9 @@ import {
 import { SECTION_IDS, SUB_IDS, wireStructure } from "./structure-fixtures";
 
 /**
- * The structure editor, as a department's weights use it.
- *
- * Four things it does for a department that it does not for the company, each one optional so the
- * company's editor is exactly what it was: rows the department is never asked are greyed with the
- * server's sentence and have no box while a set is written; what a row is worked out from is shown and
- * not chosen; a set may be saved as it stands when starting one is the choice; and the toast names the
- * department. Every assertion about the company's editor is in `structure-editor.test.tsx`; this file
- * only says what the new props change, and that leaving them out changes nothing.
+ * The weights table, as a department's weights use it: lines the department is never asked carry the
+ * server's sentence and have no box while a set is written, and a set may be saved as it stands when
+ * starting one is the choice. (What a line is worked out from is the company's: `section-worked-out-from`.)
  */
 
 const check =
@@ -30,27 +24,20 @@ const check =
     (body: ApiStructureBody, signal: AbortSignal) => Promise<ApiStructureCheck>
   >();
 const save = vi.fn<(body: ApiStructureBody) => Promise<unknown>>();
-const ok: ApiStructureCheck = { ok: true, problems: [] };
 const settle = { timeout: 4000 };
 
-type Props = Partial<Parameters<typeof StructureEditor>[0]>;
-
-const mount = (
-  props: Props = {},
-  wire = wireStructure({ weightSubsections: true }),
-) =>
+const mount = (props: Partial<Parameters<typeof StructureEditor>[0]> = {}) =>
   render(
-    <ToastProvider>
-      <StructureEditor
-        structure={fromWire(wire)}
-        editable
-        readOnlyReason="Only people who manage settings can change these."
-        checkBody={check}
-        saveBody={save}
-        {...props}
-      />
-    </ToastProvider>,
+    <StructureEditor
+      structure={fromWire(wireStructure({ weightSubsections: true }))}
+      editable
+      readOnlyReason={null}
+      checkBody={check}
+      saveBody={save}
+      {...props}
+    />,
   );
+const box = (name: string) => screen.queryByRole("spinbutton", { name });
 
 const LEAD =
   "Leadership is only asked of Sales, so it cannot have a weight in Operations.";
@@ -62,151 +49,71 @@ const never = new Map([
 
 beforeEach(() => {
   vi.resetAllMocks();
-  check.mockResolvedValue(ok);
+  check.mockResolvedValue({ ok: true, problems: [] });
   save.mockResolvedValue({});
 });
 
-describe("rows the department is never asked, while a set is written", () => {
-  it("have no weight box, say Not asked here, and carry the server's sentence", () => {
+describe("lines the department is never asked", () => {
+  it("have no box while a set is written, say so, and carry the server's sentence", () => {
     mount({ unavailable: never });
-    expect(
-      screen.queryByRole("spinbutton", {
-        name: "Leadership, weight under Manager appraisal",
-      }),
-    ).toBeNull();
-    expect(screen.getByText(LEAD)).toBeInTheDocument();
-    expect(screen.getAllByText("Not asked here").length).toBeGreaterThan(0);
-  });
-
-  it("do this for a subsection too, and leave its section's own box alone", () => {
-    mount({ unavailable: never });
-    /* Core is asked under both appraisals, so the subsection is listed, and greyed, under both. */
-    expect(screen.getAllByText(CRAFT)).toHaveLength(2);
-    expect(
-      screen.queryByRole("spinbutton", {
-        name: "Technical craft, weight under Manager appraisal",
-      }),
-    ).toBeNull();
-    expect(
-      screen.getByRole("spinbutton", {
-        name: "Core competencies, weight under Manager appraisal",
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("spinbutton", {
-        name: "Problem solving, weight under Manager appraisal",
-      }),
-    ).toBeInTheDocument();
-  });
-
-  it("list no subsections for a section that is never asked", () => {
-    const wire = wireStructure({ weightSubsections: true });
-    mount(
-      {
-        unavailable: new Map([
-          [sectionKey(SECTION_IDS.behavioural), "Not asked."],
-        ]),
-      },
-      wire,
+    expect(box("Leadership, weight under Manager appraisal")).toBeNull();
+    expect(screen.getByText(LEAD).closest("tr")).toHaveTextContent(
+      "Not asked here",
     );
-    expect(screen.queryByText("Collaboration")).toBeNull();
-    expect(screen.queryByText("Inside Behavioural competencies")).toBeNull();
+    /* Core is asked under both parts, so the subsection is listed under both. */
+    expect(screen.getAllByText(CRAFT)).toHaveLength(2);
+    expect(box("Technical craft, weight under Manager appraisal")).toBeNull();
+    expect(
+      box("Core competencies, weight under Manager appraisal"),
+    ).toBeInTheDocument();
+    expect(
+      box("Problem solving, weight under Manager appraisal"),
+    ).toBeInTheDocument();
   });
-});
 
-describe("rows the department is never asked, read only", () => {
-  it("are drawn as they are, with the company's weight, and the server's sentence under them", () => {
+  it("list nothing under a section that is never asked", () => {
+    mount({
+      unavailable: new Map([
+        [sectionKey(SECTION_IDS.behavioural), "Not asked."],
+      ]),
+    });
+    expect(screen.queryByText("Collaboration")).toBeNull();
+  });
+
+  it("are read with the weight they have, and the server's sentence", () => {
     mount({ unavailable: never, editable: false });
     expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
-    expect(screen.getByText(LEAD)).toBeInTheDocument();
+    expect(screen.getByText(LEAD).closest("tr")).toHaveTextContent("20%");
     expect(screen.queryByText("Not asked here")).toBeNull();
   });
 });
 
-describe("what a row is worked out from", () => {
-  it("is shown as text and not chosen, while the weights are typed", () => {
-    mount({ workedLocked: true });
-    expect(screen.queryAllByRole("combobox")).toHaveLength(0);
-    expect(screen.getAllByText("Its questions").length).toBeGreaterThan(0);
-    expect(
-      screen.getByRole("spinbutton", { name: "Results, weight" }),
-    ).toBeInTheDocument();
-  });
-
-  it("is a picker for the company, as it always was", () => {
-    mount();
-    expect(
-      screen.getByRole("combobox", {
-        name: "Manager appraisal, worked out from",
-      }),
-    ).toBeInTheDocument();
-  });
-});
-
 describe("saving what is on the page as it stands", () => {
-  it("is not possible by default: nothing has changed", () => {
-    mount();
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-    expect(screen.getByText("Nothing has changed yet.")).toBeInTheDocument();
-    expect(check).not.toHaveBeenCalled();
-  });
-
-  it("is possible once the server's check passes, when starting a set is the choice", async () => {
+  it("is offered at once when starting a set is the choice, and sends the set once", async () => {
     mount({ allowUnchanged: true });
-    expect(screen.queryByText("Nothing has changed yet.")).toBeNull();
-    await waitFor(
-      () => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
-      settle,
-    );
-    expect(check).toHaveBeenCalledTimes(1);
+    /* Nothing typed, so there is nothing to discard. */
+    expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1), settle);
   });
 
-  it("stays shut on a blocker even then", async () => {
+  it("sends nothing over a blocker even then", async () => {
     check.mockResolvedValue({
       ok: false,
       problems: [
         {
-          code: "SECTION_TOTAL",
+          code: "SECTION_NOT_ASKED",
           severity: "BLOCKER",
-          message: "The sections under Manager appraisal add up to 70%.",
+          message: LEAD,
           appraisal: "MANAGER",
+          sectionId: SECTION_IDS.leadership,
         },
       ],
     });
     mount({ allowUnchanged: true });
-    expect(
-      await screen.findByText(
-        "The sections under Manager appraisal add up to 70%.",
-        undefined,
-        settle,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-  });
-
-  it("sends the set once, and tells the person under the title it was given", async () => {
-    mount({ allowUnchanged: true, savedTitle: "Weights saved for Operations" });
-    await waitFor(
-      () => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
-      settle,
-    );
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    expect(
-      await screen.findByText("Weights saved for Operations"),
-    ).toBeInTheDocument();
-  });
-
-  it("says Scoring saved where no title was given, as it always did", async () => {
-    mount();
-    const box = screen.getByRole("spinbutton", { name: "Results, weight" });
-    await userEvent.clear(box);
-    await userEvent.type(box, "45");
-    await waitFor(
-      () => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
-      settle,
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Scoring saved")).toBeInTheDocument();
+    const said = await screen.findByText(LEAD, undefined, settle);
+    expect(said.closest("tr")).toHaveTextContent("Leadership");
+    expect(save).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 
@@ -41,7 +41,18 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
 }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: () => null,
+  PageHeader: ({
+    action,
+    tabs,
+  }: {
+    action?: React.ReactNode;
+    tabs?: React.ReactNode;
+  }) => (
+    <div>
+      {action}
+      {tabs}
+    </div>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -67,16 +78,11 @@ describe("switched-off leave types", () => {
         <LeavePolicyForm />
       </ToastProvider>,
     );
-    const card = (await screen.findByText("Study leave")).closest(
-      "[class*='rounded']",
-    ) as HTMLElement;
     fireEvent.click(
-      within(card).getByRole("button", { name: /Turn it back on/ }),
+      await screen.findByRole("button", { name: "Turn Study leave back on" }),
     );
     expect(mocks.restoreType).toHaveBeenCalledWith("t-study");
-    expect(
-      screen.queryByText(/This list lasts as long as this page/),
-    ).toBeNull();
+    expect(screen.queryByText(/before you leave this page/)).toBeNull();
   });
 
   it("falls back to this visit's list on a server that cannot list them", async () => {

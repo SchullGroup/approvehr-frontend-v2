@@ -1,4 +1,3 @@
-import { Globe } from "lucide-react";
 import { accentFor } from "@/lib/marketing/accent";
 import { logoSrc, type PublicBranding } from "@/lib/marketing/careers";
 
@@ -31,57 +30,52 @@ export function CareersBrand({
   const website = branding?.websiteUrl ?? null;
 
   return (
-    <header
-      data-testid="careers-brand"
-      className="relative mb-10 flex flex-col gap-4 border-b border-sand-line pb-8"
-    >
+    <>
+      {/* The company's colour, as one strip along the top of its page. */}
       {accent && (
         <span
           aria-hidden="true"
           data-testid="careers-accent"
-          className="absolute -top-px left-0 h-1 w-16 rounded-full"
+          className="absolute inset-x-0 top-0 h-1"
           style={{ backgroundColor: accent.decorative }}
         />
       )}
-      <div className="flex items-center gap-4">
-        {logo && (
-          // eslint-disable-next-line @next/next/no-img-element -- a company's own logo from the API's route; sized by its box, and not worth the image optimiser's origin allow-list
-          <img
-            src={logo}
-            alt={`${company} logo`}
-            width={56}
-            height={56}
-            loading="eager"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            className="size-14 shrink-0 rounded-xl border bg-white object-contain p-1"
-            style={{
-              borderColor: accent?.decorative ?? "var(--color-sand-line)",
-            }}
-          />
-        )}
-        <div className="min-w-0">
-          <p className="truncate text-body-md font-semibold text-slate">
-            {company}
-          </p>
-          {website && (
-            <a
-              href={website}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-body-sm text-slate-muted underline decoration-slate-muted/40 underline-offset-2 hover:text-slate"
-            >
-              <Globe aria-hidden="true" className="size-3.5" />
-              {website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
-            </a>
+      <header data-testid="careers-brand" className="mb-14 flex flex-col gap-4">
+        <div className="flex items-center gap-4">
+          {logo && (
+            // eslint-disable-next-line @next/next/no-img-element -- a company's own logo from the API's route; sized by its box, and not worth the image optimiser's origin allow-list
+            <img
+              src={logo}
+              alt={`${company} logo`}
+              width={48}
+              height={48}
+              loading="eager"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="size-12 shrink-0 rounded-lg border bg-white object-contain p-1"
+              style={{
+                borderColor: accent?.decorative ?? "var(--color-sand-line)",
+              }}
+            />
           )}
+          <div className="min-w-0">
+            <p className="truncate text-body-md font-semibold text-slate">
+              {company}
+            </p>
+            {website && (
+              <a
+                href={website}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-body-sm text-slate-muted underline-offset-4 hover:text-slate hover:underline"
+              >
+                {website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
+              </a>
+            )}
+          </div>
         </div>
-      </div>
-      {about && (
-        <p className="max-w-2xl text-body-sm leading-relaxed text-slate-soft">
-          {about}
-        </p>
-      )}
-    </header>
+        {about && <p className="max-w-2xl text-slate-soft">{about}</p>}
+      </header>
+    </>
   );
 }

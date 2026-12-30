@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   ApiProjectSource,
-  ApiTask,
   ApiTaskForGrading,
 } from "@/lib/api/performance";
 
@@ -38,7 +37,6 @@ vi.mock("@/lib/store/projects", () => ({
 }));
 
 let queue: ApiTaskForGrading[] = [];
-let logged: ApiTask[] = [];
 
 vi.mock("@/lib/store/performance", () => ({
   useTasksForGrading: () => ({
@@ -47,18 +45,7 @@ vi.mock("@/lib/store/performance", () => ({
     error: null,
     reload: vi.fn(),
   }),
-  useGoalTasks: () => ({
-    tasks: logged,
-    loading: false,
-    error: null,
-    reload: vi.fn(),
-  }),
   useKpis: () => ({ goals: [], loading: false }),
-  useTaskActions: () => ({
-    editable: true,
-    submitTask: vi.fn(),
-    gradeTask: vi.fn(),
-  }),
 }));
 
 vi.mock("@/lib/store/session", () => ({
@@ -76,7 +63,6 @@ beforeEach(() => {
   actor = { employeeId: "e-reader", editRecords: false };
   myProjects = [];
   queue = [];
-  logged = [];
   listRequested.mockClear();
 });
 

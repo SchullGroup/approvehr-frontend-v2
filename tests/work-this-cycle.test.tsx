@@ -361,12 +361,12 @@ describe("where it sits", () => {
     expect(screen.getByText("Close the books")).toBeVisible();
   });
 
-  it("is in a card of its own on a page, and bare in a drawer", () => {
+  it("is a named part of its own on a page, and bare in a drawer", () => {
     const { container, unmount } = render(<WorkThisCycle {...props} framed />);
-    expect(container.querySelector("[data-card]")).not.toBeNull();
+    expect(container.querySelector("section[aria-label]")).not.toBeNull();
     unmount();
     const bare = render(<WorkThisCycle {...props} />);
-    expect(bare.container.querySelector("[data-card]")).toBeNull();
+    expect(bare.container.querySelector("section")).toBeNull();
   });
 });
 

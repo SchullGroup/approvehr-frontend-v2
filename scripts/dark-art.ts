@@ -4,22 +4,20 @@
  *     npx tsx scripts/dark-art.ts           # write them
  *     npx tsx scripts/dark-art.ts --check   # fail if any is missing or out of date (part of `npm run check`)
  *
- * The Open Peeps figures (`public/illustrations/peeps/`) are a white fill and a black line, and the Open Doodles
- * scenes (`public/wellness/scenes/`) a black line and one pink. On a dark page black line work cannot be read and
- * a white fill is a glaring patch, so the dark theme draws each one in the theme's own indigo instead:
+ * The Open Peeps figures (`public/illustrations/peeps/`) are a white fill and a black line. On a dark page black
+ * line work cannot be read and a white fill is a glaring patch, so the dark theme draws each one in the theme's own
+ * indigo instead:
  *
  * - the line in `--color-accent-text` (the dark theme's indigo text, well over 3:1 on every dark surface),
  * - the fill in `--color-accent-soft` (the dark indigo wash, so a figure stays solid and does not show the card
- *   through it),
- * - the scenes' pink in `--color-well-pink-text` (the Wellness pink, lightened for dark).
+ *   through it).
  *
  * The colours are read out of the `:root[data-theme="dark"]` block of `src/app/globals.css` every time, so a
  * figure follows the token if the token moves; `--check` is what notices a token changed and the files did not.
  * Each light file must contain exactly the colours listed below and no others: a new colour in a new figure
  * stops the script rather than being drawn as it is on a dark page.
  *
- * `Illustration` and `SceneImage` draw the file under `dark/` when `<html data-theme="dark">` is set, and the
- * light file otherwise. docs/illustrations.md has the rules.
+ * `Illustration` draws the file under `dark/` when `<html data-theme="dark">` is set, and the light file otherwise. docs/illustrations.md has the rules.
  */
 import {
   existsSync,
@@ -49,7 +47,6 @@ export function darkTokens(css: string): Record<string, string> {
   return {
     line: read("accent-text"),
     fill: read("accent-soft"),
-    pink: read("well-pink-text"),
   };
 }
 
@@ -63,10 +60,6 @@ const SETS: Set[] = [
   {
     dir: "public/illustrations/peeps",
     swap: (t) => ({ "#fff": t.fill!, "#000": t.line! }),
-  },
-  {
-    dir: "public/wellness/scenes",
-    swap: (t) => ({ "#000000": t.line!, "#FF5678": t.pink! }),
   },
 ];
 

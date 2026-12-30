@@ -88,6 +88,22 @@ export function BulkInviteButton({
   /** Fired after a send, so a caller can refresh whatever it is showing. */
   onDone?: () => void;
 }) {
+  const invite = useBulkInvite(onDone);
+  if (!invite.offered) return null;
+  return (
+    <>
+      <Button variant={variant} size="sm" onClick={invite.open}>
+        <KeyRound aria-hidden="true" className="size-3.5" />
+        {label}
+        {invite.waiting ? ` (${invite.waiting})` : ""}
+      </Button>
+      {invite.dialog}
+    </>
+  );
+}
+
+/** The same invitation, for a screen that offers it from a menu. */
+export function useBulkInvite(onDone?: () => void) {
   const session = useSession();
   const canInvite = useCan("INVITE_STAFF");
   const toast = useToast();
@@ -120,11 +136,6 @@ export function BulkInviteButton({
       live = false;
     };
   }, [canInvite, session.isConnected, result]);
-
-  /* Absent, not disabled. Somebody who cannot invite has no use for a button
-     the API would refuse — the rule the nav and the dashboard tiles follow. */
-  if (!canInvite) return null;
-  if (waiting === 0 && !open) return null;
 
   async function openDialog() {
     /* An invitation creates a real account and sends a real email — the same
@@ -190,14 +201,14 @@ export function BulkInviteButton({
     }
   }
 
-  return (
-    <>
-      <Button variant={variant} size="sm" onClick={() => void openDialog()}>
-        <KeyRound aria-hidden="true" className="size-3.5" />
-        {label}
-        {waiting ? ` (${waiting})` : ""}
-      </Button>
-
+  return {
+    /* Absent, not disabled. Somebody who cannot invite has no use for a button
+       the API would refuse, and nor does a company where nobody is waiting. */
+    offered: canInvite && (waiting !== 0 || open),
+    /** How many people have no login yet, once counted. */
+    waiting,
+    open: () => void openDialog(),
+    dialog: (
       <InviteStaffDialog
         open={open}
         candidates={candidates}
@@ -213,6 +224,6 @@ export function BulkInviteButton({
         onClose={() => setOpen(false)}
         onSend={(people, roleId) => void send(people, roleId)}
       />
-    </>
-  );
+    ),
+  };
 }

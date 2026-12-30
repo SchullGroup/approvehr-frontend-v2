@@ -25,6 +25,10 @@ vi.mock("@/lib/payroll/use-settings", () => ({
     loading: false,
   }),
 }));
+vi.mock("@/components/portal/shell", () => ({
+  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageBody: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return { ...actual, useToast: () => ({ push: vi.fn() }) };
@@ -52,7 +56,7 @@ beforeEach(() => {
 
 describe("who is in the pension scheme", () => {
   it("asks for active people in the API's own word", () => {
-    render(<PensionSchemePanel canEdit />);
+    render(<PensionSchemePanel />);
     expect(directoryCalls[0]).toMatchObject({ status: "ACTIVE" });
   });
 
@@ -65,7 +69,7 @@ describe("who is in the pension scheme", () => {
         "Some fields are not valid.",
       ),
     };
-    render(<PensionSchemePanel canEdit />);
+    render(<PensionSchemePanel />);
     expect(screen.queryByText("Nobody to show.")).toBeNull();
     expect(screen.getByText(/did not load/i)).toBeInTheDocument();
   });
@@ -78,7 +82,7 @@ describe("who is in the pension scheme", () => {
         { id: "e1", fullName: "Ada Eze", jobTitle: "Clerk", department: null },
       ],
     };
-    render(<PensionSchemePanel canEdit={false} />);
+    render(<PensionSchemePanel />);
     expect(screen.queryByText("Nobody to show.")).toBeNull();
     expect(
       screen.getByText(/needs the “Edit records” permission/),

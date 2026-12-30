@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Plus } from "lucide-react";
 import {
   Button,
   Field,
@@ -55,36 +54,7 @@ const AUDIENCES: { value: ReviewAudience; label: string }[] = [
  * exactly that gap. Gone the moment the period starts, same as HR's own
  * question list: `addManagerQuestion` refuses once the cycle has left DRAFT.
  */
-export function ManagerQuestionButton({
-  cycleId,
-  onAdded,
-}: {
-  cycleId: string;
-  onAdded: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
-        <Plus aria-hidden="true" className="size-3.5" />
-        Add your own question
-      </Button>
-
-      <ManagerQuestionDialog
-        open={open}
-        cycleId={cycleId}
-        onClose={() => setOpen(false)}
-        onAdded={() => {
-          setOpen(false);
-          onAdded();
-        }}
-      />
-    </>
-  );
-}
-
-function ManagerQuestionDialog({
+export function ManagerQuestionDialog({
   open,
   cycleId,
   onClose,

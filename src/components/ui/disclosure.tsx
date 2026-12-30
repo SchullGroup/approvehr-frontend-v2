@@ -151,6 +151,7 @@ export function Disclosure({
     <Heading>
       <button
         type="button"
+        data-disclosure-button=""
         aria-expanded={open}
         aria-controls={panelId}
         onClick={toggle}
@@ -229,6 +230,8 @@ export function Disclosure({
 
   return (
     <div
+      /* On a `LedgerPage` this is a line of the page, not a box: `app/sheet.css`. */
+      data-disclosure=""
       className={cn(
         "rounded-lg border border-line",
         dense && "rounded-md",
@@ -250,6 +253,7 @@ export function Disclosure({
           otherwise. */}
       <div
         id={panelId}
+        data-disclosure-panel=""
         role={region ? "region" : "group"}
         aria-labelledby={titleId}
         hidden={!open}

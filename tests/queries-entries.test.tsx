@@ -44,8 +44,7 @@ vi.mock("@/lib/store/queries", async (original) => ({
   },
 }));
 
-const { LettersFromHr, QueriesAboutPerson } =
-  await import("@/app/(app)/people/queries/entries");
+const { LettersFromHr } = await import("@/app/(app)/people/queries/entries");
 
 const page = (
   rows: ReturnType<typeof summary>[],
@@ -149,38 +148,5 @@ describe("Letters from HR, on the person's own profile", () => {
     render(<LettersFromHr />);
     expect(screen.getByText("Replied")).toBeInTheDocument();
     expect(screen.queryByText(/reply by/)).not.toBeInTheDocument();
-  });
-});
-
-describe("the link on a person's record", () => {
-  it("is for somebody who works queries, and carries no number", () => {
-    held = new Set(["ISSUE_QUERIES"]);
-    registerState = { data: page([summary()], null, 7) };
-    render(<QueriesAboutPerson employeeId="e-1" />);
-    const link = screen.getByRole("link", {
-      name: "See the queries about them",
-    });
-    expect(link).toHaveAttribute("href", "/people/queries?subject=e-1");
-    expect(document.body.textContent ?? "").not.toMatch(/\d/);
-  });
-
-  it("is absent for anybody else, and asks for nothing", () => {
-    const { container } = render(<QueriesAboutPerson employeeId="e-1" />);
-    expect(container).toBeEmptyDOMElement();
-    expect(registerHook).toHaveBeenLastCalledWith(expect.anything(), false);
-  });
-
-  it("is absent when there are none, with no claim that there are none", () => {
-    held = new Set(["DECIDE_QUERIES"]);
-    registerState = { data: page([], null, 0) };
-    const { container } = render(<QueriesAboutPerson employeeId="e-1" />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("is absent when queries are off", () => {
-    held = new Set(["ISSUE_QUERIES"]);
-    on = false;
-    const { container } = render(<QueriesAboutPerson employeeId="e-1" />);
-    expect(container).toBeEmptyDOMElement();
   });
 });

@@ -1,8 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FileText, ShieldCheck } from "lucide-react";
-import { Badge, Button, type BadgeTone } from "@/components/ui";
+import { Download } from "lucide-react";
+import {
+  Button,
+  RowActions,
+  StatusLine,
+  type RowActionItem,
+} from "@/components/ui";
 import { QueryOriginLine } from "@/components/queries/linked-query";
 import { cn } from "@/lib/cn";
 import {
@@ -29,56 +34,36 @@ import { formatDateShort } from "@/lib/time";
  * in it.
  */
 
-/** Late is danger, this week is warning, later is neutral. Colour never carries it alone. */
-export function DueChip({
-  daysLeft,
-  overdue,
-}: {
-  daysLeft: number | null;
-  overdue: boolean;
-}) {
-  const tone: BadgeTone = overdue
-    ? "danger"
-    : daysLeft !== null && daysLeft <= 7
-      ? "warning"
-      : "neutral";
-  return (
-    <Badge tone={tone} size="sm">
-      {dueLabel(daysLeft)}
-    </Badge>
-  );
-}
-
-export function StatusChip({ request }: { request: ApiDocumentRequest }) {
+/** Where a request has got to: a dot and a word. */
+export function RequestStatus({ request }: { request: ApiDocumentRequest }) {
   if (request.status === "FULFILLED") {
-    return (
-      <Badge tone="success" size="sm">
-        Received
-      </Badge>
-    );
+    return <StatusLine tone="good">Received</StatusLine>;
   }
   if (request.status === "WAIVED") {
-    return (
-      <Badge tone="neutral" size="sm">
-        Dropped
-      </Badge>
-    );
+    return <StatusLine tone="quiet">Dropped</StatusLine>;
   }
-  return <DueChip daysLeft={request.daysLeft} overdue={request.overdue} />;
+  return (
+    <StatusLine
+      tone={
+        request.overdue || (request.daysLeft !== null && request.daysLeft <= 7)
+          ? "waiting"
+          : "quiet"
+      }
+    >
+      {dueLabel(request.daysLeft)}
+    </StatusLine>
+  );
 }
 
 /* -------------------------------------------------------------------------- */
 
 export function RequestRow({
   request,
-  /** Shown above the name when the row is not already inside one person's file. */
-  showPerson = false,
   /** Staff screens only: a link back to the query it was asked under. Never on the person's own. */
   showQuery = false,
   actions,
 }: {
   request: ApiDocumentRequest;
-  showPerson?: boolean;
   showQuery?: boolean;
   actions?: React.ReactNode;
 }) {
@@ -99,19 +84,11 @@ export function RequestRow({
     .join(" · ");
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-md border border-line p-3">
+    <li className="flex flex-wrap items-center gap-3 py-3">
       <div className="min-w-0 flex-1">
-        {showPerson && (
-          <p className="text-meta text-muted">
-            {request.employeeName} · {request.employeeNo}
-          </p>
-        )}
-        <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-body-sm font-medium text-ink">
           {request.name}
-          <Badge tone="neutral" size="sm">
-            {CATEGORY_LABEL[request.category]}
-          </Badge>
-          <StatusChip request={request} />
+          <RequestStatus request={request} />
         </p>
         {secondary && (
           <p className="mt-0.5 text-body-sm text-muted">{secondary}</p>
@@ -124,9 +101,9 @@ export function RequestRow({
         )}
       </div>
       {actions && (
-        <div className="flex shrink-0 flex-wrap gap-1.5">{actions}</div>
+        <div className="flex shrink-0 items-center gap-2">{actions}</div>
       )}
-    </div>
+    </li>
   );
 }
 
@@ -134,66 +111,43 @@ export function RequestRow({
 
 export function DocumentRow({
   document,
-  action,
+  menu = [],
 }: {
   document: ApiDocument;
-  action?: React.ReactNode;
+  /** What this reader may do with it, beside opening it. */
+  menu?: RowActionItem[];
 }) {
   const timeZone = useOrgTimezone();
 
   return (
-    <div
+    <li
       className={cn(
-        "flex flex-wrap items-center gap-3 rounded-md border border-line p-3",
+        "flex flex-wrap items-center gap-3 py-3",
         document.archived && "opacity-60",
       )}
     >
-      <span
-        aria-hidden="true"
-        className="flex size-8 shrink-0 items-center justify-center rounded-md bg-sunken text-muted [&>svg]:size-4"
-      >
-        <FileText />
-      </span>
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
-          {document.name}
-          <Badge tone="neutral" size="sm">
-            {CATEGORY_LABEL[document.category]}
-          </Badge>
-          {document.verified && (
-            <Badge
-              tone="success"
-              size="sm"
-              icon={<ShieldCheck aria-hidden="true" />}
-            >
-              Checked
-            </Badge>
-          )}
-          {document.fulfilsRequestId !== null && (
-            <Badge tone="accent" size="sm">
-              Answers a request
-            </Badge>
-          )}
-          {document.archived && (
-            <Badge tone="neutral" size="sm">
-              Past
-            </Badge>
-          )}
+        <p className="text-body-sm font-medium text-ink">{document.name}</p>
+        <p className="mt-0.5 text-body-sm text-muted">
+          {[
+            CATEGORY_LABEL[document.category],
+            `added ${formatDateShort(document.uploadedAt, timeZone)}`,
+            document.verified ? "checked" : null,
+            document.archived ? "past" : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
-        {/* The date, and a way to open it. The key used to be printed here
-            because it was all there was; a reader has no use for a storage
-            path once the file behind it can actually be fetched. */}
-        <p className="mt-0.5 truncate text-body-sm text-muted">
-          Added {formatDateShort(document.uploadedAt, timeZone)}
-        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
         <OpenDocument
           id={document.id}
           name={document.name}
           hasFile={document.hasFile}
         />
+        <RowActions label={`More for ${document.name}`} items={menu} />
       </div>
-      {action && <div className="flex shrink-0 gap-1.5">{action}</div>}
-    </div>
+    </li>
   );
 }
 
@@ -230,10 +184,10 @@ function OpenDocument({
   const [note, setNote] = useState<string | null>(null);
 
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Button
         type="button"
-        variant="secondary"
+        variant="outline"
         size="sm"
         disabled={busy}
         onClick={() => {

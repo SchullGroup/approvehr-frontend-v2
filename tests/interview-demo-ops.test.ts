@@ -145,7 +145,7 @@ describe("booking an interview", () => {
     );
   });
 
-  it("refuses an invitation for a time that has passed, but books the same past interview without one", () => {
+  it("refuses a time that has passed, with an invitation or without one", () => {
     const past = "2026-08-01T09:00:00.000Z";
     const asked = schedule(
       EMPTY,
@@ -169,7 +169,7 @@ describe("booking an interview", () => {
         "Africa/Lagos",
         NOW,
       ).ok,
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("numbers each booking differently", () => {

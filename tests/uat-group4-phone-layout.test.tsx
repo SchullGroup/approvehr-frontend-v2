@@ -87,10 +87,10 @@ describe("pages measured at 390px", () => {
     expect(doc).toContain("break-words min-[480px]:truncate");
   });
 
-  it("Who appraises whom has no filter bar to squeeze: department cards, then each appraiser's people", () => {
+  it("Who appraises whom keeps two columns on a phone, and a list that fits beside the name", () => {
     const page = source("src/app/(app)/performance/appraiser-map.tsx");
-    expect(page).not.toContain("<FilterBar");
-    expect(page).toContain("sm:grid-cols-2");
+    expect(page).toContain("w-40 max-w-full sm:w-64");
+    expect(page).toContain('className="hidden sm:table-cell"');
   });
 
   it("Employees opens on one summary line, not a chart and four tiles", () => {

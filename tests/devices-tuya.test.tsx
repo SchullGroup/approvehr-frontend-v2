@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiAttendanceDevice } from "@/lib/api/attendance";
 import { deviceUserLabel } from "@/lib/api/attendance";
 import { DevicesScreen } from "@/app/(app)/settings/devices/devices-screen";
+import { seenWords } from "@/app/(app)/settings/devices/device-status";
 import { EnrolmentsDrawer } from "@/app/(app)/settings/devices/enrolments-drawer";
 
 /**
@@ -36,6 +37,7 @@ const device = (
 let devices: ApiAttendanceDevice[] = [];
 const update = vi.fn(async () => device());
 const reload = vi.fn();
+const rotateSecret = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
@@ -79,7 +81,7 @@ vi.mock("@/lib/store/attendance-devices", () => ({
     register: vi.fn(),
     archive: vi.fn(),
     restore: vi.fn(),
-    rotateSecret: vi.fn(),
+    rotateSecret,
     map: vi.fn(),
     unmap: vi.fn(),
   }),
@@ -112,37 +114,80 @@ describe("deviceUserLabel", () => {
 });
 
 describe("the devices screen", () => {
-  it("labels a Smart Life device and hides its secret", async () => {
+  it("says a Smart Life device has gone quiet, and keeps its secret out of reach", async () => {
     devices = [device({ syncStale: true })];
     render(<DevicesScreen />);
 
-    expect(screen.getAllByText("Smart Life").length).toBeGreaterThan(0);
+    const row = screen.getByRole("row", { name: /Front door/ });
+    expect(row.textContent).toContain("Smart Life, door entry only");
     expect(
-      screen.getAllByText(
-        "Not synced for 5 days — scans older than 7 days are lost",
-      ).length,
+      within(row).getAllByText("Not synced for 5 days").length,
     ).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: /new secret/i })).toBeNull();
 
     const user = userEvent.setup();
-    const [toggle] = screen.getAllByRole("switch", {
-      name: "Door entry only",
-    });
-    await user.click(toggle!);
+    await user.click(
+      screen.getByRole("button", { name: "More actions for Front door" }),
+    );
+    expect(screen.queryByRole("menuitem", { name: "New secret" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Switch off" })).toBeTruthy();
+  });
+
+  it("opens the device from its row, and changes entry-only where it is said", async () => {
+    devices = [device({ syncStale: true })];
+    render(<DevicesScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Front door" }));
+
+    const drawer = screen.getByRole("dialog");
+    expect(
+      within(drawer).getByText(
+        "Not synced for 5 days. Scans older than 7 days are lost.",
+      ),
+    ).toBeTruthy();
+    await user.click(
+      within(drawer).getByRole("switch", { name: "Door entry only" }),
+    );
     await waitFor(() =>
       expect(update).toHaveBeenCalledWith("d1", { entryOnly: false }),
     );
   });
 
-  it("keeps the secret controls on an agent device", () => {
+  it("offers an agent device a new secret, and asks before issuing one", async () => {
     devices = [
       device({ provider: "AGENT", entryOnly: false, secret: "whsec_…abcd" }),
     ];
     render(<DevicesScreen />);
-    expect(screen.queryByText("Smart Life")).toBeNull();
+    expect(screen.queryByText(/Smart Life/)).toBeNull();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", { name: "More actions for Front door" }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "New secret" }));
     expect(
-      screen.getAllByRole("button", { name: /new secret/i }).length,
-    ).toBeGreaterThan(0);
+      within(screen.getByRole("dialog")).getByText(
+        /The current secret stops working at once/,
+      ),
+    ).toBeTruthy();
+    expect(rotateSecret).not.toHaveBeenCalled();
+  });
+
+  it("says when a device was last heard from, and never dates one that never was", () => {
+    const now = new Date("2026-12-23T12:00:00.000Z");
+    expect(seenWords("2026-12-23T11:59:40.000Z", now, "Africa/Lagos")).toBe(
+      "Seen just now",
+    );
+    expect(seenWords("2026-12-23T09:30:00.000Z", now, "Africa/Lagos")).toBe(
+      "Seen 2 hours ago",
+    );
+    expect(seenWords("2026-12-22T11:00:00.000Z", now, "Africa/Lagos")).toBe(
+      "Seen 1 day ago",
+    );
+    expect(
+      seenWords("2026-11-02T11:00:00.000Z", now, "Africa/Lagos"),
+    ).toContain("2 Nov");
+    devices = [device()];
+    render(<DevicesScreen />);
+    expect(screen.getAllByText("Nothing yet").length).toBeGreaterThan(0);
   });
 });
 

@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({ rows: [] as ApiEmploymentChangeRow[] }));
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/people/changes",
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
 }));
 vi.mock("@/lib/permissions", () => ({
   useCan: () => true,
@@ -74,6 +76,16 @@ describe("the Promotions table", () => {
     const cell = screen.getByText("1 Nov 2026");
     expect(cell.closest("td")?.className).toContain("whitespace-nowrap");
     expect(screen.queryByText("2026-11-01")).toBeNull();
+  });
+
+  it("says when it takes effect on a phone too, where that column is hidden", () => {
+    state.rows = [change({})];
+    render(<ChangesScreen />);
+    const onPhone = screen.getByText("From 1 Nov 2026");
+    expect(onPhone.className).toContain("sm:hidden");
+    expect(
+      screen.getByRole("columnheader", { name: "Takes effect" }).className,
+    ).toContain("hidden sm:table-cell");
   });
 
   it("names the grade instead of saying new grade", () => {

@@ -20,6 +20,20 @@ const LOOKS: Record<string, { tone: BadgeTone; label: string }> = {
   exited: { tone: "neutral", label: "Left the company" },
 };
 
+/** The dot beside the word, for a list. */
+const DOT: Record<BadgeTone, "good" | "moving" | "waiting" | "quiet"> = {
+  success: "good",
+  info: "moving",
+  accent: "moving",
+  warning: "waiting",
+  danger: "waiting",
+  neutral: "quiet",
+  ink: "quiet",
+};
+
+export const employmentDot = (status: string) =>
+  DOT[employmentStatusLook(status).tone];
+
 export function employmentStatusLook(status: string): {
   tone: BadgeTone;
   label: string;

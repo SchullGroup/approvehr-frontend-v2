@@ -181,7 +181,7 @@ describe("the board's drawer", () => {
     const { ctx, issue } = renderDrawer();
     await choose("Accept");
     expect(api.acceptTask).toHaveBeenCalledWith(issue.id);
-    await screen.findByText("CHK-10 accepted");
+    await screen.findByText(/Accepted by Adaeze Okonkwo on /);
     expect(ctx.actions.refreshIssue).toHaveBeenCalledTimes(1);
     expect(ctx.actions.refreshIssue).toHaveBeenCalledWith(issue);
     expect(reloadThread).toHaveBeenCalledTimes(1);
@@ -208,29 +208,31 @@ describe("the board's drawer", () => {
 });
 
 describe("the facts beside a task that was closed as won't do", () => {
-  const dt = (name: string) => screen.queryByText(name, { selector: "dt" });
+  /* A row under More: its name, and what it says. */
+  const fact = (name: string) =>
+    screen
+      .queryAllByText(name, { selector: "span" })
+      .find((el) => /10 Nov 2026/.test(el.parentElement?.textContent ?? "")) ??
+    null;
 
   it("do not call it Done: it was not finished, so the row says Won't do and when", () => {
     thread = { ...thread, canMarkWontDo: false, canAccept: false };
     renderDrawer({}, { wontDo: WONT_DO, doneAt: "2026-11-10T10:00:00.000Z" });
-    expect(dt("Done")).toBeNull();
-    const row = dt("Won't do")!.closest("div")!;
-    expect(row).toBeInTheDocument();
-    expect(row).toHaveTextContent("10 Nov 2026");
+    expect(fact("Done")).toBeNull();
+    expect(fact("Won't do")).toBeInTheDocument();
   });
 
   it("still say Done, and when, for a task that was finished", () => {
     thread = { ...thread, canMarkWontDo: false, canAccept: false };
     renderDrawer({}, { doneAt: "2026-11-10T10:00:00.000Z" });
-    const row = dt("Done")!.closest("div")!;
-    expect(row).toHaveTextContent("10 Nov 2026");
-    expect(dt("Won't do")).toBeNull();
+    expect(fact("Done")).toBeInTheDocument();
+    expect(fact("Won't do")).toBeNull();
   });
 
   it("say Done for a task whose server sent no won't-do mark at all: absent makes no claim", () => {
     thread = { ...thread, canMarkWontDo: false, canAccept: false };
     renderDrawer({}, { doneAt: "2026-11-10T10:00:00.000Z", wontDo: undefined });
-    expect(dt("Done")).not.toBeNull();
+    expect(fact("Done")).toBeInTheDocument();
   });
 });
 
@@ -265,10 +267,9 @@ describe("the leader's reduced view", () => {
     });
     mount({ canAccept: true, canMarkWontDo: false });
     await userEvent.click(screen.getByRole("button", { name: "Accept" }));
-    expect(await screen.findByText("CHK-10 accepted")).toBeInTheDocument();
     /* Nothing re-reads for them, so it is shown from what the server answered. */
     expect(
-      screen.getByText(/Accepted by Adaeze Okonkwo on /),
+      await screen.findByText(/Accepted by Adaeze Okonkwo on /),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Take back acceptance" }),

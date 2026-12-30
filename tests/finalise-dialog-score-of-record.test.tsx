@@ -53,19 +53,21 @@ describe("what the person is told they will read", () => {
   it("is the period's score, as it stands now, when the page can read it", () => {
     open({ review: review(), scoreNow: "Meets Expectations · 3.1" });
     expect(paragraph()).toMatch(
-      /^Chidi will be told their rating, "Meets Expectations · 3\.1", as it stands now\./,
+      /^Chidi will be told their score, "Meets Expectations · 3\.1", as it stands now\./,
     );
   });
 
-  it("never calls the appraiser's own mark their rating", () => {
+  it("never calls the appraiser's own rating their score", () => {
     open({ review: review(), scoreNow: "Meets Expectations · 3.1" });
-    expect(paragraph()).not.toMatch(/their rating, "Exceeds Expectations"/);
+    expect(paragraph()).not.toMatch(
+      /their (score|rating), "Exceeds Expectations"/,
+    );
   });
 
-  it("says the appraiser's mark is theirs, and stays with the review", () => {
+  it("says the appraiser's mark is theirs, and stays with the appraisal", () => {
     open({ review: review(), scoreNow: "Meets Expectations · 3.1" });
     expect(paragraph()).toContain(
-      `Adaeze Okonkwo's own overall rating, "Exceeds Expectations", stays with the review.`,
+      `Adaeze Okonkwo's own overall rating, "Exceeds Expectations", stays with the appraisal.`,
     );
   });
 
@@ -73,7 +75,7 @@ describe("what the person is told they will read", () => {
     open({ review: review(), scoreNow: null });
     const text = paragraph();
     expect(text).toMatch(/^Chidi will read the score for the period\./);
-    expect(text).not.toMatch(/will be told their rating/);
+    expect(text).not.toMatch(/will be told their (score|rating)/);
     /* The mark is still said, and still as the appraiser's. */
     expect(text).toContain("own overall rating");
   });
@@ -82,6 +84,18 @@ describe("what the person is told they will read", () => {
     open({ review: review({ rating: null }), scoreNow: null });
     const text = paragraph();
     expect(text).toMatch(/^Chidi will read the answers\./);
+    expect(text).not.toMatch(/own overall rating/);
+  });
+
+  it("still names the score where the form gave no overall rating", () => {
+    open({
+      review: review({ rating: null }),
+      scoreNow: "Meets Expectations · 3.1",
+    });
+    const text = paragraph();
+    expect(text).toMatch(
+      /^Chidi will be told their score, "Meets Expectations · 3\.1", as it stands now\./,
+    );
     expect(text).not.toMatch(/own overall rating/);
   });
 

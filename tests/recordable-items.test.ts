@@ -139,7 +139,7 @@ describe("decision 6, in the one place the web holds it", () => {
 });
 
 describe("an item the period asks on its review form", () => {
-  it("is listed and greyed, and said to be answered on the review form", () => {
+  it("is listed and greyed, and said to be answered on the appraisal form", () => {
     const result = picker({
       competencies: [
         competency({
@@ -155,7 +155,7 @@ describe("an item the period asks on its review form", () => {
       disabled: true,
     });
     expect(result.groups[0]!.options[1]).toMatchObject({ disabled: false });
-    expect(ANSWERED_ON_FORM).toBe("Answered on the review form");
+    expect(ANSWERED_ON_FORM).toBe("Answered on the appraisal form");
   });
 
   it("is offered again when the server says the flag is false: nothing here holds the rule", () => {
@@ -241,7 +241,7 @@ describe("a section worked out from its own overall rating", () => {
     expect(picker({ sections: [section({})] }).groups).toHaveLength(1);
   });
 
-  it("is greyed, and said to be answered on the review form, when the period asks it", () => {
+  it("is greyed, and said to be answered on the appraisal form, when the period asks it", () => {
     const result = picker({
       sections: [
         section({ workedOutFrom: "OVERALL_RATING", answeredOnForm: true }),

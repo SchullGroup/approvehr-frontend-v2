@@ -1,19 +1,15 @@
 "use client";
 
-import { BookOpen, Check, Eye, ThumbsDown, ThumbsUp } from "lucide-react";
+import { BookOpen, Check, ThumbsDown, ThumbsUp } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
-  Badge,
   Button,
   ButtonLink,
-  Card,
-  CardBody,
-  CardFooter,
   EmptyState,
   RichText,
   SkeletonText,
-  TextLink,
 } from "@/components/ui";
+import { LedgerSection, StatusLine } from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { Can } from "@/lib/permissions";
 import { useKbArticle } from "@/lib/store/knowledge";
@@ -46,16 +42,8 @@ import { useKbArticle } from "@/lib/store/knowledge";
  * different and much more discouraging fact.
  */
 export function ArticleScreen({ slug }: { slug: string }) {
-  const {
-    article,
-    loading,
-    error,
-    notFound,
-    yourVote,
-    tally,
-    feedbackRefusal,
-    vote,
-  } = useKbArticle(slug);
+  const { article, loading, error, notFound, yourVote, feedbackRefusal, vote } =
+    useKbArticle(slug);
 
   if (loading) {
     return (
@@ -68,11 +56,9 @@ export function ArticleScreen({ slug }: { slug: string }) {
           ]}
         />
         <PageBody>
-          <Card>
-            <CardBody>
-              <SkeletonText lines={8} />
-            </CardBody>
-          </Card>
+          <div className="max-w-2xl">
+            <SkeletonText lines={8} />
+          </div>
         </PageBody>
       </>
     );
@@ -89,31 +75,29 @@ export function ArticleScreen({ slug }: { slug: string }) {
           ]}
         />
         <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<BookOpen aria-hidden="true" />}
-              title={
-                notFound ? "That article is not here" : "Could not open that"
-              }
-              description={
-                notFound
-                  ? "It may have been taken down while somebody rewrites it."
-                  : (error?.message ??
-                    "Something went wrong reading it. Try again.")
-              }
-              action={
-                <div className="flex flex-wrap justify-center gap-2">
-                  <ButtonLink href="/help/kb" variant="secondary" size="sm">
-                    All help articles
-                  </ButtonLink>
-                  <ButtonLink href="/help" variant="accent" size="sm">
-                    Ask the help desk
-                  </ButtonLink>
-                </div>
-              }
-            />
-          </Card>
+          <EmptyState
+            plain
+            icon={<BookOpen aria-hidden="true" />}
+            title={
+              notFound ? "That article is not here" : "Could not open that"
+            }
+            description={
+              notFound
+                ? "It may have been taken down while somebody rewrites it."
+                : (error?.message ??
+                  "Something went wrong reading it. Try again.")
+            }
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <ButtonLink href="/help/kb" variant="outline" size="sm">
+                  All help articles
+                </ButtonLink>
+                <ButtonLink href="/help" variant="accent" size="sm">
+                  Ask the help desk
+                </ButtonLink>
+              </div>
+            }
+          />
         </PageBody>
       </>
     );
@@ -127,111 +111,68 @@ export function ArticleScreen({ slug }: { slug: string }) {
           { href: "/help", label: "Help desk" },
           { href: "/help/kb", label: "Help articles" },
         ]}
+        {...(article.section.length > 0
+          ? { subline: article.section.map((entry) => entry.name).join(", ") }
+          : {})}
         meta={
-          <>
-            {article.status === "draft" && (
-              <Badge tone="warning" size="sm" dot>
-                Draft: staff cannot see this yet
-              </Badge>
-            )}
-            {article.section.map((section) => (
-              <Badge key={section.id} tone="neutral" size="sm">
-                {section.name}
-              </Badge>
-            ))}
-          </>
+          article.status === "draft" && (
+            <StatusLine tone="waiting">
+              Draft: staff cannot see this yet
+            </StatusLine>
+          )
         }
         action={
           <Can permission="MANAGE_SETTINGS">
-            <ButtonLink
-              href="/settings/knowledge"
-              variant="secondary"
-              size="sm"
-            >
+            <ButtonLink href="/settings/knowledge" variant="outline" size="sm">
               Manage articles
             </ButtonLink>
           </Can>
         }
       />
 
-      <PageBody className="flex flex-col gap-5">
-        <Card className="max-w-3xl">
-          <CardBody>
-            {/* The body is written with **bold** and lists, and used to be
-                printed as typed — the asterisks and all. */}
-            <RichText>{article.body}</RichText>
-          </CardBody>
+      <PageBody>
+        <div className="flex max-w-2xl flex-col gap-10">
+          <RichText>{article.body}</RichText>
 
-          <CardFooter className="flex flex-wrap items-center justify-between gap-4">
-            <span className="flex items-center gap-1.5 text-meta text-muted">
-              <Eye aria-hidden="true" className="size-3.5" />
-              <span className="tabular">{article.views}</span>
-              {article.views === 1 ? "read" : "reads"}
-              {tally.helpfulness !== null && (
+          <LedgerSection title="Was this helpful?">
+            <div className="flex flex-col gap-3 pt-4">
+              {feedbackRefusal ? (
+                /* The API's own sentence. It names what is missing and what fixes
+                 it, which is more than this screen could say. */
+                <p className="text-body-sm text-body">{feedbackRefusal}</p>
+              ) : (
                 <>
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular">{tally.helpfulness}%</span>
-                  of {tally.helpful + tally.notHelpful} said it helped
+                  <div className="flex flex-wrap items-center gap-2">
+                    <VoteButton
+                      chosen={yourVote === "helpful"}
+                      onClick={() => void vote(true)}
+                      icon={<ThumbsUp aria-hidden="true" className="size-4" />}
+                    >
+                      Yes
+                    </VoteButton>
+                    <VoteButton
+                      chosen={yourVote === "not-helpful"}
+                      onClick={() => void vote(false)}
+                      icon={
+                        <ThumbsDown aria-hidden="true" className="size-4" />
+                      }
+                    >
+                      No
+                    </VoteButton>
+                  </div>
+
+                  {yourVote === "not-helpful" && (
+                    <div>
+                      <ButtonLink href="/help" variant="accent" size="sm">
+                        Ask the help desk
+                      </ButtonLink>
+                    </div>
+                  )}
                 </>
               )}
-            </span>
-            <TextLink href="/help/kb" className="text-body-sm">
-              All help articles
-            </TextLink>
-          </CardFooter>
-        </Card>
-
-        <Card className="max-w-3xl">
-          <CardBody className="flex flex-col gap-3">
-            <p className="text-body-sm font-medium text-ink">
-              Was this helpful?
-            </p>
-
-            {feedbackRefusal ? (
-              /* The API's own sentence. It names what is missing and what fixes
-                 it, which is more than this screen could say. */
-              <p className="text-body-sm leading-relaxed text-warning-text">
-                {feedbackRefusal}
-              </p>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center gap-2">
-                  <VoteButton
-                    chosen={yourVote === "helpful"}
-                    onClick={() => void vote(true)}
-                    icon={<ThumbsUp aria-hidden="true" className="size-4" />}
-                  >
-                    Yes, it helped
-                  </VoteButton>
-                  <VoteButton
-                    chosen={yourVote === "not-helpful"}
-                    onClick={() => void vote(false)}
-                    icon={<ThumbsDown aria-hidden="true" className="size-4" />}
-                  >
-                    No, it did not
-                  </VoteButton>
-                </div>
-
-                {yourVote === "helpful" && (
-                  <p className="text-body-sm text-muted">
-                    Saved: you said yes.
-                  </p>
-                )}
-
-                {yourVote === "not-helpful" && (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <p className="text-body-sm text-muted">
-                      Saved: you said no.
-                    </p>
-                    <ButtonLink href="/help" variant="accent" size="sm">
-                      Ask the help desk
-                    </ButtonLink>
-                  </div>
-                )}
-              </>
-            )}
-          </CardBody>
-        </Card>
+            </div>
+          </LedgerSection>
+        </div>
       </PageBody>
     </>
   );
@@ -260,11 +201,11 @@ function VoteButton({
 }) {
   return (
     <Button
-      variant={chosen ? "primary" : "secondary"}
+      variant="outline"
       size="sm"
       aria-pressed={chosen}
       onClick={onClick}
-      className={cn(chosen && "ring-3 ring-accent/25")}
+      className={cn(chosen && "border-accent-text text-accent-text")}
     >
       {chosen ? <Check aria-hidden="true" className="size-4" /> : icon}
       {children}

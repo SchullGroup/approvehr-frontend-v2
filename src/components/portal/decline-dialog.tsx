@@ -15,7 +15,7 @@ const COPY = {
     title: "Decline",
     description: (what: string) =>
       `Declining “${what}”. They see what you write here.`,
-    placeholder: "That account number does not match your bank statement.",
+    placeholder: "",
     missing: "Write a line so they know why.",
   },
   record: {
@@ -51,6 +51,7 @@ export function DeclineDialog({
   what,
   reader = "requester",
   maxLength,
+  example,
   onClose,
   onConfirm,
 }: {
@@ -59,6 +60,8 @@ export function DeclineDialog({
   what: string;
   /** The server's limit on a reason, where it has one. */
   maxLength?: number;
+  /** A reason that fits this kind of request. One for another kind is worse than none. */
+  example?: string | undefined;
   /** `record` when nobody raised the row, so the note is kept rather than sent. */
   reader?: "requester" | "reject" | "record";
   onClose: () => void;
@@ -123,7 +126,7 @@ export function DeclineDialog({
           rows={3}
           value={note}
           {...(maxLength ? { maxLength } : {})}
-          placeholder={copy.placeholder}
+          placeholder={example ?? copy.placeholder}
           onChange={(e) => {
             const next = e.target.value;
             setNote(next);

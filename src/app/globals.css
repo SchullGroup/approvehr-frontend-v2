@@ -76,6 +76,10 @@
   --color-success-soft: #f0f2f9;
   --color-success-line: #c8cfe8;
 
+  /* The tick in the logo. A fill for something finished, carrying `well-ink`
+     (8.9:1) and never text of its own. The same on both themes. */
+  --color-check: #8ac97d;
+
   --color-warning: #c9a96e;
   --color-warning-text: #7a5a1c; /* 6.2:1 */
   --color-warning-soft: #faf5ea;

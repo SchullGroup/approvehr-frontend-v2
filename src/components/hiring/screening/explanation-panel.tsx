@@ -1,9 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ChevronDown, FileSearch, TriangleAlert } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { Badge, Button, ButtonLink, Callout, Skeleton } from "@/components/ui";
+import {
+  Button,
+  ButtonLink,
+  Disclosure,
+  Skeleton,
+  StatusLine,
+} from "@/components/ui";
 import type {
   CriterionKind,
   Evidence,
@@ -25,8 +31,8 @@ import { useExplanation } from "@/lib/hiring/screening/use-screening";
  *
  * One row per thing the advert asked for: matched, partly, missing, or unknown,
  * with the few words of the CV that say so, the credit it earned, and how sure the
- * match is. Each of the five parts says how much of the 100 it carries. The one-line formula and the version of the criteria it was worked out
- * with are at the top. **Never the CV itself**: only the short stretches the match
+ * match is. Each of the five parts says how much of the 100 it carries. The score
+ * is what is read; how it was worked out is folded under it. **Never the CV itself**: only the short stretches the match
  * was made on, so reading this is not a way round the audited route that opens a
  * file.
  *
@@ -50,6 +56,13 @@ const GROUPS: { kind: CriterionKind; title: string }[] = [
   { kind: "EDUCATION", title: "Education level" },
   { kind: "LOCATION", title: "Location" },
 ];
+
+const VERDICT_DOT = {
+  MATCHED: "good",
+  PARTIAL: "moving",
+  MISSING: "quiet",
+  UNKNOWN: "quiet",
+} as const;
 
 const CONFIDENCE_WORDS = {
   HIGH: "Sure of this match",
@@ -128,9 +141,7 @@ function Item({ item }: { item: ExplanationItem }) {
         <span className="min-w-0 text-body-sm font-medium text-ink [overflow-wrap:anywhere]">
           {item.label}
         </span>
-        <Badge tone={words.tone} size="sm">
-          {words.label}
-        </Badge>
+        <StatusLine tone={VERDICT_DOT[item.verdict]}>{words.label}</StatusLine>
         {item.confidence &&
           (item.verdict === "MATCHED" || item.verdict === "PARTIAL") && (
             <span className="text-meta text-muted">
@@ -155,22 +166,24 @@ function StandingNote({ explanation }: { explanation: Explanation }) {
   if (!standing) return null;
   if (standing.kept) {
     return (
-      <Callout tone="neutral" title="Kept in the running">
-        {standing.kept.by ?? "A person"} kept them in the running, and said:{" "}
+      <p className="text-body-sm text-body">
+        Kept in the running by {standing.kept.by ?? "a person"}:{" "}
         {standing.kept.reason}
-      </Callout>
+      </p>
     );
   }
   if (!standing.below) return null;
   return (
-    <Callout tone="warning" title="Below the pass mark">
-      <ul className="list-disc pl-5">
-        {standing.reasons.map((reason) => (
-          <li key={reason.kind}>{reason.text}</li>
-        ))}
-      </ul>
-      <p className="mt-2">A person decides what happens next.</p>
-    </Callout>
+    <div>
+      <StatusLine tone="waiting" strong>
+        Below the pass mark
+      </StatusLine>
+      {standing.reasons.map((reason) => (
+        <p key={reason.kind} className="mt-1 pl-4 text-body-sm text-muted">
+          {reason.text}
+        </p>
+      ))}
+    </div>
   );
 }
 
@@ -232,18 +245,17 @@ export function ExplanationView({
         className="flex flex-col items-start gap-3"
         data-testid="explanation"
       >
-        <p className="flex items-center gap-2 text-body-sm font-medium text-ink">
-          {extraction.state === "NO_TEXT" ||
-          extraction.state === "COULD_NOT_READ" ? (
-            <TriangleAlert
-              aria-hidden="true"
-              className="size-4 text-warning-text"
-            />
-          ) : (
-            <FileSearch aria-hidden="true" className="size-4 text-muted" />
-          )}
+        <StatusLine
+          strong
+          tone={
+            extraction.state === "NO_TEXT" ||
+            extraction.state === "COULD_NOT_READ"
+              ? "waiting"
+              : "quiet"
+          }
+        >
           {words.label}
-        </p>
+        </StatusLine>
         {/* The API's own sentence says why this CV has no score; where it wrote
             none, ours does. Never both, which would say the same thing twice. */}
         <p className="text-body-sm text-body">
@@ -269,72 +281,61 @@ export function ExplanationView({
 
   return (
     <div className="flex flex-col gap-4" data-testid="explanation">
-      <div className="flex flex-col gap-1">
-        <p className="text-body-md font-semibold text-ink">
-          Fit score <span className="tabular">{explanation.score}</span> out of
-          100
+      <div className="flex flex-col gap-1.5">
+        <p className="flex items-baseline gap-2">
+          <span className="tabular text-h3 text-ink">{explanation.score}</span>
+          <span className="text-body-sm text-muted">
+            Fit score out of 100. Advice only: a person decides.
+          </span>
         </p>
-        {explanation.formula && (
-          <p className="text-meta text-muted">
-            How it is worked out: {explanation.formula}
+        {explanation.coverage !== null && explanation.coverage < 60 && (
+          <p className="text-body-sm text-muted">
+            The CV only covered {String(explanation.coverage)}% of what you
+            asked for.
           </p>
         )}
-        {explanation.coverage !== null && (
-          <p className="text-meta text-muted">
-            It could judge {String(explanation.coverage)}% of what you asked
-            for.
-            {explanation.coverage < 60
-              ? " Read the score as what could be read, not as the whole picture."
-              : ""}
-          </p>
+        {explanation.stale && (
+          <p className="text-body-sm text-muted">{STALE_NOTE}</p>
         )}
-        <p className="text-meta text-muted">
-          {explanation.version !== null
-            ? `Worked out with version ${String(explanation.version)} of the criteria.`
-            : ""}{" "}
-          It is advice for the person reading. It decides nothing.
-        </p>
       </div>
 
       <StandingNote explanation={explanation} />
 
-      {explanation.stale && (
-        <Callout tone="info" title="Scored with an older version">
-          {STALE_NOTE}
-          {explanation.version === null
-            ? ""
-            : explanation.currentVersion !== null
-              ? ` This score is from version ${String(explanation.version)}, and the advert is now on version ${String(explanation.currentVersion)}.`
-              : ` This score is from version ${String(explanation.version)}.`}
-        </Callout>
-      )}
-
-      <div className="flex flex-col gap-4">
-        {GROUPS.map((group) => {
-          const items = explanation.items.filter(
-            (item) => item.kind === group.kind,
-          );
-          if (items.length === 0) return null;
-          const share = shareOf(explanation, group.kind);
-          return (
-            <section key={group.kind} aria-label={group.title}>
-              <h4 className="flex flex-wrap items-baseline gap-x-2 text-meta font-semibold text-faint">
-                {group.title}
-                <span className="font-normal">
-                  {share === null
-                    ? "Left out: nothing in it could be judged"
-                    : `Counts for ${String(share)} of the 100`}
-                </span>
-              </h4>
-              <ul className="divide-y divide-line">
-                {items.map((item) => (
-                  <Item key={item.id} item={item} />
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
+      <Disclosure dense title="How this was worked out" keepMounted>
+        <div className="flex flex-col gap-5">
+          {GROUPS.map((group) => {
+            const items = explanation.items.filter(
+              (item) => item.kind === group.kind,
+            );
+            if (items.length === 0) return null;
+            const share = shareOf(explanation, group.kind);
+            return (
+              <section key={group.kind} aria-label={group.title}>
+                <h4 className="flex flex-wrap items-baseline justify-between gap-x-2 text-body-sm font-semibold text-ink">
+                  {group.title}
+                  <span className="tabular font-normal text-muted">
+                    {share === null
+                      ? "Left out: nothing in it could be judged"
+                      : `Counts for ${String(share)} of the 100`}
+                  </span>
+                </h4>
+                <ul className="mt-1 divide-y divide-line">
+                  {items.map((item) => (
+                    <Item key={item.id} item={item} />
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+          {(explanation.formula || explanation.version !== null) && (
+            <p className="text-meta text-muted">
+              {explanation.formula}{" "}
+              {explanation.version !== null &&
+                `Version ${String(explanation.version)} of the criteria.`}
+            </p>
+          )}
+        </div>
+      </Disclosure>
     </div>
   );
 }
@@ -372,7 +373,7 @@ export function ExplanationPanel({
   if (state.error || !state.explanation) {
     return (
       <div className="flex flex-col items-start gap-2">
-        <p role="alert" className="text-body-sm text-danger-text">
+        <p role="alert" className="text-body-sm text-ink">
           {state.error?.message ?? "The explanation could not be loaded."}
         </p>
         <Button variant="secondary" size="sm" onClick={state.reload}>

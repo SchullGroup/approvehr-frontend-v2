@@ -45,7 +45,7 @@ export function SharedProjectOptions({
       <optgroup label="Shared a project">
         {shared.map(({ person, shared: count }) => (
           <option key={person.id} value={person.id}>
-            {`${text(person)} — ${sharedLabel(count)}`}
+            {`${text(person)} · ${sharedLabel(count)}`}
           </option>
         ))}
       </optgroup>

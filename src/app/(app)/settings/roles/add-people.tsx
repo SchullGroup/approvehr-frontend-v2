@@ -1,20 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
-import {
-  Button,
-  Callout,
-  Checkbox,
-  EmptyState,
-  Input,
-  Modal,
-} from "@/components/ui";
+import { Checkbox, FilterBar, LoadState, Modal } from "@/components/ui";
 import {
   useAssignableAccounts,
   useRoleMembers,
   type RoleView,
 } from "@/lib/store/permissions";
+import { DialogActions, refusalText } from "../setting-rows";
 import { nameSome } from "./role-editor";
 
 /**
@@ -52,12 +45,9 @@ import { nameSome } from "./role-editor";
  * to live: this dialog already knows which candidates carry `employeeId:
  * null` — that is on every `RoleMember` — and it already knows whether the
  * role grants `MANAGE_ROLES`. Nothing here is blocked; `Owner` and any role
- * like it work perfectly well with no linked record. The callout below just
- * says so, and says where to fix it if the person actually is staff: the
- * `UnlinkedAccountsPanel` on the page this dialog sits on top of, whose whole
- * job is exactly this list. A toast timing out six seconds after the add
- * would be easy to miss; this is visible for as long as the box the account
- * is being chosen from.
+ * like it work perfectly well with no linked record. The line below just says
+ * so, and says where to fix it if the person actually is staff: their row on
+ * People, whose menu links or creates the record.
  */
 export function AddPeopleDialog({
   role,
@@ -71,11 +61,13 @@ export function AddPeopleDialog({
   roleIds: string[];
   open: boolean;
   onClose: () => void;
-  onAdd: (userIds: string[]) => Promise<boolean>;
+  /** Rejects with the reason, which is said beside Add. */
+  onAdd: (userIds: string[]) => Promise<unknown>;
 }) {
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   /* Every role's membership, unioned. In demo mode this is the seeded directory
      and the argument is ignored. */
@@ -124,92 +116,78 @@ export function AddPeopleDialog({
       open={open}
       onClose={onClose}
       title={`Add people to ${role.name}`}
-      description={`They get everything this role can do${
-        role.labels.length > 0 ? `: ${role.labels.join(", ")}.` : "."
-      }`}
       footer={
-        <div className="flex w-full items-center justify-between gap-3">
-          <p className="text-body-sm text-muted">
-            {chosen.length === 0
-              ? "Nobody selected"
-              : `${chosen.length} selected`}
-          </p>
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button
-              variant="accent"
-              disabled={chosen.length === 0 || busy}
-              loading={busy}
-              onClick={() => {
-                setBusy(true);
-                void onAdd(chosen).finally(() => setBusy(false));
-              }}
-            >
-              Add {chosen.length > 0 ? chosen.length : ""}
-            </Button>
-          </div>
-        </div>
+        <DialogActions
+          refused={refused}
+          busy={busy}
+          disabled={chosen.length === 0}
+          label={chosen.length > 0 ? `Add ${chosen.length}` : "Add"}
+          onCancel={onClose}
+          onSave={() => {
+            setBusy(true);
+            setRefused(null);
+            onAdd(chosen)
+              .catch((caught: unknown) => setRefused(refusalText(caught)))
+              .finally(() => setBusy(false));
+          }}
+        />
       }
     >
       <div className="flex flex-col gap-4">
-        <Input
-          value={query}
-          autoFocus
-          placeholder="Search by name or email"
-          onChange={(e) => {
-            const value = e.target.value;
-            setQuery(value);
-          }}
+        <FilterBar
+          search={query}
+          onSearchChange={setQuery}
+          searchPlaceholder="Name or email"
+          searchLabel="Search people"
         />
-
-        {candidates.length === 0 ? (
-          <EmptyState
-            compact
-            icon={<Search aria-hidden="true" />}
-            title={
-              loading
-                ? "Loading…"
-                : query
-                  ? "Nobody matches that"
-                  : "Everybody with an account is already in this role"
-            }
-          />
-        ) : (
-          <ul className="flex max-h-80 flex-col divide-y divide-line overflow-y-auto rounded-md border border-line">
-            {candidates.map((account) => (
-              <li key={account.userId} className="px-3.5 py-2.5">
-                <Checkbox
-                  checked={chosen.includes(account.userId)}
-                  onChange={(e) =>
-                    setChosen((current) =>
-                      e.target.checked
-                        ? [...current, account.userId]
-                        : current.filter((id) => id !== account.userId),
-                    )
-                  }
-                  label={account.name}
-                  description={account.email}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
+        <LoadState
+          loading={loading}
+          error={null}
+          subject="people"
+          hasData={accounts.length > 0}
+          skeleton="list"
+        >
+          {candidates.length === 0 ? (
+            <p className="text-body-sm text-muted">
+              {query
+                ? "Nobody matches that."
+                : "Everybody who can sign in is already in this role."}
+            </p>
+          ) : (
+            <ul className="flex max-h-80 flex-col divide-y divide-line overflow-y-auto border-y border-line">
+              {candidates.map((account) => (
+                <li key={account.userId} className="py-2.5">
+                  <Checkbox
+                    checked={chosen.includes(account.userId)}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setChosen((current) =>
+                        on
+                          ? [...current, account.userId]
+                          : current.filter((id) => id !== account.userId),
+                      );
+                    }}
+                    label={account.name}
+                    description={account.email}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </LoadState>
 
         {chosenUnlinked.length > 0 && (
-          <Callout tone="neutral">
-            {chosenUnlinked.length === 1
-              ? `${chosenUnlinked[0]!.name} has no personnel record yet.`
-              : `${nameSome(chosenUnlinked.map((account) => account.name))} have no personnel record yet.`}{" "}
-            {role.name} works fine without one, nothing here is blocked. If they
-            are actually staff, close this and the role editor behind it, then
-            link or create their record from{" "}
-            <strong>Accounts with no personnel record</strong> on this screen.
-          </Callout>
+          <p role="status" className="text-body-sm text-muted">
+            {nameSome(chosenUnlinked.map((account) => account.name))}{" "}
+            {chosenUnlinked.length === 1 ? "has" : "have"} no staff record. That
+            is fine here. If they are staff, link one from their row on People.
+          </p>
         )}
-
-        {note && <p className="text-body-sm text-muted">{note}</p>}
+        {note && (
+          <p className="text-body-sm text-muted">
+            Somebody missing? Only people who already have a sign-in are listed.
+          </p>
+        )}
       </div>
     </Modal>
   );

@@ -9,6 +9,10 @@ import {
   type ScoreComponent,
 } from "@/lib/api/performance";
 
+/** A score as the figure of a page. On a phone it breaks inside the words, never before the number. */
+export const scoreHeadline = (words: string): string =>
+  words.replace(" · ", "\u00a0·\u00a0");
+
 /**
  * The sentences under each part of a mark, in words a person reading their own
  * result can check against the numbers beside them.

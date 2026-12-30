@@ -57,7 +57,7 @@ export function DueTimeInput({
               ? "Pick a time"
               : "No time (due by end of day)"
         }
-        className="h-9 w-auto pr-8"
+        className={cn("w-auto", !required && "h-9 pr-8")}
       />
       {!noDate && !disabled && !required && value && (
         <button

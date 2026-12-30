@@ -1,10 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CheckCircle2, Loader2 } from "lucide-react";
 import { ApiError, onAuthChange, tokens } from "@/lib/api/client";
-import { Button, ButtonLink, Callout, Illustration } from "@/components/ui";
+import {
+  Button,
+  ButtonLink,
+  SuccessMoment,
+  TextLink,
+  Working,
+} from "@/components/ui";
 import { account, type DeliveryHint } from "@/lib/api/account";
+import {
+  AuthFoot,
+  AuthRefusal,
+  AuthTitle,
+} from "@/components/portal/auth-parts";
 import { DeliveryNote } from "@/components/portal/delivery-note";
 import { auth } from "@/lib/api/endpoints";
 
@@ -125,112 +135,67 @@ export function VerifyEmailScreen({ token }: { token: string | null }) {
   }
 
   if (phase.kind === "confirming") {
-    return (
-      <>
-        <h1 className="text-h2 text-ink">Confirming your email</h1>
-        <p className="mt-4 flex items-center gap-2 text-muted">
-          <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-          One moment.
-        </p>
-      </>
-    );
+    return <Working title="Confirming your email" />;
   }
 
-  if (phase.kind === "confirmed") {
+  if (phase.kind === "confirmed" || phase.kind === "already") {
     return (
-      <>
-        <Illustration name="paper-b" height={128} className="mb-4" />
-        <h1 className="text-h2 text-ink">Email confirmed</h1>
-        <Callout
-          tone="success"
-          icon={<CheckCircle2 aria-hidden="true" />}
-          className="mt-5"
-        >
-          {phase.email} is confirmed.
-        </Callout>
-        <ButtonLink
-          href="/dashboard"
-          variant="accent"
-          className="mt-6 self-start"
-        >
-          Open ApproveHR
-        </ButtonLink>
-      </>
-    );
-  }
-
-  if (phase.kind === "already") {
-    return (
-      <>
-        <h1 className="text-h2 text-ink">Already confirmed</h1>
-        <ButtonLink
-          href="/dashboard"
-          variant="accent"
-          className="mt-6 self-start"
-        >
-          Open ApproveHR
-        </ButtonLink>
-      </>
+      <SuccessMoment
+        headingLevel={1}
+        title={
+          phase.kind === "confirmed" ? "Email confirmed" : "Already confirmed"
+        }
+        {...(phase.kind === "confirmed" ? { lead: phase.email } : {})}
+        actions={
+          <ButtonLink href="/dashboard" variant="accent">
+            Open ApproveHR
+          </ButtonLink>
+        }
+      />
     );
   }
 
   if (phase.kind === "sent") {
     return (
       <>
-        <h1 className="text-h2 text-ink">Confirm your email</h1>
         {phase.hint ? (
-          <DeliveryNote
-            hint={phase.hint}
-            href={(fresh) => `/verify-email?token=${encodeURIComponent(fresh)}`}
-            action="Confirm my email"
-          />
+          <>
+            <AuthTitle>Confirm your email</AuthTitle>
+            <DeliveryNote
+              hint={phase.hint}
+              href={(fresh) =>
+                `/verify-email?token=${encodeURIComponent(fresh)}`
+              }
+              action="Confirm my email"
+            />
+          </>
         ) : (
-          <Callout tone="info" title="Link sent" className="mt-5">
-            Open it from your inbox to finish. It lasts a day.
-          </Callout>
+          <AuthTitle lead="Open the link we sent. It lasts a day.">
+            Check your email
+          </AuthTitle>
         )}
-        <ButtonLink href="/dashboard" className="mt-6 self-start">
-          Back to ApproveHR
-        </ButtonLink>
+        <AuthFoot>
+          <TextLink href="/dashboard">Back to ApproveHR</TextLink>
+        </AuthFoot>
       </>
     );
   }
 
-  /* `idle` and `dead` share everything below the heading: in both cases the only
-     thing that helps is a new link, and the only question is whether this
-     browser is holding a session that can ask for one. */
+  /* `idle` and `dead` differ only in what is said: in both the one thing that
+     helps is a new link, and the one question is whether this browser is
+     signed in and can ask for it. */
   return (
     <>
-      <h1 className="text-h2 text-ink">Confirm your email</h1>
-
-      {phase.kind === "dead" && (
-        <Callout
-          tone="danger"
-          title="This link no longer works"
-          className="mt-5"
-        >
-          {phase.message}
-        </Callout>
+      {phase.kind === "dead" ? (
+        <AuthTitle lead={phase.message}>This link no longer works</AuthTitle>
+      ) : (
+        <AuthTitle>Confirm your email</AuthTitle>
       )}
-
-      {error && (
-        <Callout
-          tone="danger"
-          title={
-            error.code === "rate_limited"
-              ? "Too many attempts"
-              : "That did not work"
-          }
-          className="mt-5"
-        >
-          {error.message}
-        </Callout>
-      )}
-
-      <div className="mt-6 flex flex-wrap items-center gap-3">
+      <div className="mt-8 flex flex-col items-start gap-4">
+        <AuthRefusal error={error} />
         {signedIn ? (
           <Button variant="accent" loading={busy} onClick={() => void resend()}>
-            {busy ? "Sending…" : "Send me a new link"}
+            Send me a new link
           </Button>
         ) : (
           <ButtonLink href="/dashboard" variant="accent">

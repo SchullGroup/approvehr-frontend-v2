@@ -39,7 +39,7 @@ export function guideLinkProblem(link: string): string | null {
  * somebody and a colleague giving feedback are not asked to complete one.
  */
 export const STAFF_MESSAGE_WHERE =
-  "Shown above the first question of each person's own self-review. It is not shown on a manager's form or on feedback about a colleague.";
+  "Shown above the first question of each person's own form. It is not shown on a manager's form or on feedback about a colleague.";
 
 /** Days before the due date that are offered. The API takes 1 to 30. */
 export const REMINDER_CHOICES: number[] = [1, 2, 3, 5, 7, 14];

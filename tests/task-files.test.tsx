@@ -117,7 +117,12 @@ function renderDrawer(
   return { ctx, issue, data };
 }
 
-const files = () => screen.getByRole("region", { name: "Files" });
+/* With no file yet it is only the words "Attach files", which take a drop too;
+   with one it is a section of the panel. */
+const picker = () =>
+  screen.getByLabelText("Attach files", { selector: "input" });
+const files = () =>
+  screen.queryByRole("region", { name: "Files" }) ?? picker().parentElement!;
 
 let keys = 0;
 beforeEach(() => {
@@ -181,9 +186,7 @@ describe("the Files section", () => {
 
   it("asks for an upload URL, PUTs the file, then records it", async () => {
     const { issue } = renderDrawer();
-    const input = within(files()).getByLabelText("Attach files", {
-      selector: "input",
-    });
+    const input = picker();
     await userEvent.upload(input, file("plan.pdf", "application/pdf"));
     await waitFor(() => expect(api.recordAttachment).toHaveBeenCalled());
     expect(api.attachmentUploadUrl).toHaveBeenCalledWith(issue.id, {
@@ -203,10 +206,9 @@ describe("the Files section", () => {
       filename: "plan.pdf",
       contentType: "application/pdf",
     });
-    expect(await within(files()).findByText("plan.pdf")).toBeInTheDocument();
-    expect(pushToast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "File attached" }),
-    );
+    /* The file being there is the answer; nothing else is said. */
+    expect(await screen.findByText("plan.pdf")).toBeInTheDocument();
+    expect(pushToast).not.toHaveBeenCalled();
     expect(reloadThread).toHaveBeenCalled();
   });
 
@@ -237,29 +239,23 @@ describe("the Files section", () => {
   it("refuses a file over 10 MB before uploading it", async () => {
     renderDrawer();
     await userEvent.upload(
-      within(files()).getByLabelText("Attach files", { selector: "input" }),
+      picker(),
       file("huge.pdf", "application/pdf", 11 * 1024 * 1024),
     );
     expect(
-      await within(files()).findByText(
-        "That file is over 10 MB. Attach a smaller one.",
-      ),
+      await screen.findByText("That file is over 10 MB. Attach a smaller one."),
     ).toBeInTheDocument();
     expect(api.attachmentUploadUrl).not.toHaveBeenCalled();
   });
 
   it("refuses a kind of file that can't be attached", async () => {
     renderDrawer();
-    const input = within(files()).getByLabelText("Attach files", {
-      selector: "input",
-    });
     /* The picker's own filter is a hint; a drop goes around it. */
     fireEvent.drop(files(), {
       dataTransfer: { files: [file("tool.exe", "application/x-msdownload")] },
     });
-    expect(input).toBeInTheDocument();
     expect(
-      await within(files()).findByText(
+      await screen.findByText(
         "That kind of file can't be attached. Use an image, PDF or Office document.",
       ),
     ).toBeInTheDocument();
@@ -275,14 +271,9 @@ describe("the Files section", () => {
       ),
     );
     renderDrawer();
-    await userEvent.upload(
-      within(files()).getByLabelText("Attach files", { selector: "input" }),
-      file("plan.pdf", "application/pdf"),
-    );
+    await userEvent.upload(picker(), file("plan.pdf", "application/pdf"));
     expect(
-      await within(files()).findByText(
-        "File uploads aren't set up on this server.",
-      ),
+      await screen.findByText("File uploads aren't set up on this server."),
     ).toBeInTheDocument();
     expect(api.recordAttachment).not.toHaveBeenCalled();
   });
@@ -341,9 +332,8 @@ describe("the Files section", () => {
   it("hides Attach files whenever the API says the reader may not", () => {
     thread = { ...thread, canAttachToTask: false };
     renderDrawer();
-    expect(
-      within(files()).queryByRole("button", { name: "Attach files" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Attach files" })).toBeNull();
+    expect(screen.queryByLabelText("Attach files")).toBeNull();
   });
 
   it("the leader who set a personal task may attach to it", () => {
@@ -564,7 +554,7 @@ describe("files while creating a task", () => {
     };
     actions.createIssue.mockResolvedValue({
       ok: true,
-      value: { id: "new-1", key: "CHK-99" },
+      value: { ...sampleData().issues[0]!, id: "new-1", key: "CHK-99" },
     });
     const onClose = vi.fn();
     render(
@@ -578,12 +568,26 @@ describe("files while creating a task", () => {
   it("creates the task, then uploads and records each file on it", async () => {
     const { actions, onClose } = renderCreate();
     await userEvent.type(screen.getByLabelText(/^Title/), "Refund flow");
+    /* A task always has a due date and time. */
+    fireEvent.change(screen.getByLabelText(/^Due date/), {
+      target: { value: "2026-12-30" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Due time/), {
+      target: { value: "17:00" },
+    });
+    /* A task always has a due date; its time is filled in already. */
+    fireEvent.change(
+      screen.getByLabelText(/^Due/, { selector: "[type=date]" }),
+      {
+        target: { value: "2026-12-30" },
+      },
+    );
     await userEvent.upload(
       screen.getByLabelText("Attach files", { selector: "input" }),
       [file("a.pdf", "application/pdf"), file("b.png", "image/png")],
     );
     expect(screen.getByText("a.pdf")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create task" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(api.recordAttachment).toHaveBeenCalledTimes(2);
     expect(api.recordAttachment).toHaveBeenCalledWith(
@@ -610,11 +614,25 @@ describe("files while creating a task", () => {
     );
     const { actions, onClose } = renderCreate();
     await userEvent.type(screen.getByLabelText(/^Title/), "Refund flow");
+    /* A task always has a due date and time. */
+    fireEvent.change(screen.getByLabelText(/^Due date/), {
+      target: { value: "2026-12-30" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Due time/), {
+      target: { value: "17:00" },
+    });
+    /* A task always has a due date; its time is filled in already. */
+    fireEvent.change(
+      screen.getByLabelText(/^Due/, { selector: "[type=date]" }),
+      {
+        target: { value: "2026-12-30" },
+      },
+    );
     await userEvent.upload(
       screen.getByLabelText("Attach files", { selector: "input" }),
       [file("a.pdf", "application/pdf"), file("b.png", "image/png")],
     );
-    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create task" }));
     expect(
       await screen.findByText(
         "We couldn't find that upload. Upload the file again.",
@@ -622,7 +640,7 @@ describe("files while creating a task", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/CHK-99 was created/)).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create task" })).toBeNull();
     api.recordAttachment.mockResolvedValue(attachment({ filename: "b.png" }));
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());

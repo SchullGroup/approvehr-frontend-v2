@@ -44,7 +44,7 @@ vi.mock("@/lib/store/ai-chat", () => ({
     discard: () => undefined,
   }),
 }));
-vi.mock("@/components/ai/usage-gauge", () => ({ UsageGauge: () => null }));
+vi.mock("@/components/ai/usage-gauge", () => ({ UsageLine: () => null }));
 vi.mock("@/components/ai/turn-progress", () => ({ LiveTurn: () => null }));
 
 const { AssistantChat } = await import("@/components/portal/assistant-chat");
@@ -69,13 +69,13 @@ describe("the assistant page's suggested questions", () => {
     render(<AssistantChat />);
     expect(buttons()).toEqual([
       "What was my last net pay?",
-      "What leave have I asked for?",
+      "How many leave days do I have left?",
       "Which review periods are running?",
       "What can you do for me?",
     ]);
     expect(
       screen.getByText(
-        "Ask about your own pay, your leave, or the review periods. Try one of these:",
+        "Ask about your own pay, your leave, or the review periods.",
       ),
     ).toBeInTheDocument();
   });
@@ -86,7 +86,7 @@ describe("the assistant page's suggested questions", () => {
     const shown = buttons();
     expect(shown).not.toContain("Whose leave requests are waiting for me?");
     expect(shown).not.toContain("Who on my team is on leave?");
-    expect(shown).toContain("What leave have I asked for?");
+    expect(shown).toContain("How many leave days do I have left?");
   });
 
   it("shows the Payroll analyst a payroll question, though they cannot edit records", () => {
@@ -99,9 +99,7 @@ describe("the assistant page's suggested questions", () => {
       "What can you do for me?",
     ]);
     expect(
-      screen.getByText(
-        "Ask about your payroll runs or your own pay. Try one of these:",
-      ),
+      screen.getByText("Ask about your payroll runs or your own pay."),
     ).toBeInTheDocument();
   });
 

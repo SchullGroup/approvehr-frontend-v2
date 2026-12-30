@@ -17,6 +17,8 @@ import {
   paymentsApi,
   type ApiBankAccount,
   type ApiBatchDetail,
+  type ApiBatchSentAgain,
+  type ApiBatchSubmitted,
   type ApiLedgerEntry,
   type ApiLedgerPage,
   type ApiPayableRun,
@@ -2046,8 +2048,16 @@ export type PaymentActions = {
     id: string,
   ) => Promise<{ ok: boolean; discrepancies: PaymentDiscrepancy[] }>;
   approve: (id: string) => Promise<void>;
-  /** Always refuses today. Throws `ApiError` carrying the reason. */
-  release: (id: string) => Promise<never>;
+  /**
+   * Hand the payment to the bank. Throws `ApiError` with the reason when it was
+   * refused, so anything returned is money that is on its way.
+   */
+  release: (id: string) => Promise<ApiBatchSubmitted>;
+  /** Send refused payments again, to the bank details now on record. */
+  sendAgain: (
+    id: string,
+    instructionIds: readonly string[],
+  ) => Promise<ApiBatchSentAgain>;
   cancel: (id: string, reason?: string) => Promise<void>;
   /** The bank file. This is the one that works. */
   downloadFile: (id: string) => Promise<BankFileDownload>;
@@ -2162,18 +2172,23 @@ export function usePaymentActions(): PaymentActions {
    * a perfectly good bank file behind it.
    */
   const release = useCallback(
-    async (id: string): Promise<never> => {
+    async (id: string) => {
       if (isConnected) {
-        await paymentsApi.release(id);
-        /* Unreachable while no provider is wired: the call above throws 422. If
-           an adapter is ever registered this is where success lands, and the
-           screen will need a branch for it. */
+        const sent = await paymentsApi.release(id);
         bumpRevision();
-        throw new ApiError(
-          500,
-          "unexpected",
-          "That batch reported a result nothing here can render yet.",
-        );
+        return sent;
+      }
+      throw new ApiError(422, "no_payment_provider", NO_PROVIDER_REASON);
+    },
+    [isConnected],
+  );
+
+  const sendAgain = useCallback(
+    async (id: string, instructionIds: readonly string[]) => {
+      if (isConnected) {
+        const sent = await paymentsApi.sendAgain(id, instructionIds);
+        bumpRevision();
+        return sent;
       }
       throw new ApiError(422, "no_payment_provider", NO_PROVIDER_REASON);
     },
@@ -2332,6 +2347,7 @@ export function usePaymentActions(): PaymentActions {
     check,
     approve,
     release,
+    sendAgain,
     cancel,
     downloadFile,
     markPaid,
@@ -2450,64 +2466,6 @@ export function usePayableRuns(): PayableRunsState {
 }
 
 /* ------------------------------------------------------------------- labels */
-
-/**
- * Plain words for a status, and the shape that carries it.
- *
- * Never colour alone: every one of these is a label, and the badge that renders
- * it pairs the tone with the words. "Waiting at your bank" is what APPROVED
- * actually means today — the file has been produced and the money has not
- * moved — and calling it "Approved" invites somebody to read it as paid.
- */
-export const BATCH_STATUS: Record<
-  PaymentBatchStatus,
-  {
-    label: string;
-    tone: "neutral" | "accent" | "warning" | "success" | "danger";
-    hint: string;
-  }
-> = {
-  DRAFT: {
-    label: "Being built",
-    tone: "neutral",
-    hint: "Run the check to see whether it adds up.",
-  },
-  AWAITING_APPROVAL: {
-    label: "Ready to approve",
-    tone: "warning",
-    hint: "Everything adds up.",
-  },
-  APPROVED: {
-    label: "Approved (not yet paid)",
-    tone: "accent",
-    hint: "Download the payment file and upload it to your bank.",
-  },
-  SUBMITTED: {
-    label: "Sent, outcome unknown",
-    tone: "warning",
-    hint: "Do not send it again. Find out what happened at the bank first.",
-  },
-  COMPLETED: {
-    label: "Paid",
-    tone: "success",
-    hint: "Every payment in this batch settled.",
-  },
-  PARTIALLY_SETTLED: {
-    label: "Partly paid",
-    tone: "warning",
-    hint: "Some payments settled and some did not.",
-  },
-  FAILED: {
-    label: "Failed",
-    tone: "danger",
-    hint: "The payment was attempted and did not work.",
-  },
-  CANCELLED: {
-    label: "Cancelled",
-    tone: "neutral",
-    hint: "Stopped before anything went out.",
-  },
-};
 
 /** Plain words for a ledger row. `SALARY` out is the one people look for. */
 export const LEDGER_KIND_LABEL: Record<string, string> = {

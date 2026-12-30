@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ApiBoard } from "@/lib/api/announcements";
@@ -46,13 +46,10 @@ describe("an instant renders in the company's zone, not UTC's", () => {
 
     render(<AnnouncementsPanel board={board} />);
 
-    /* The noticeboard is a closed disclosure at the foot of the dashboard, and
-       a closed one holds none of its notices — so the date is only on screen
-       once it is opened, which is what a reader does before reading one. */
-    await userEvent.click(screen.getByRole("button", { name: /Noticeboard/ }));
-
-    expect(screen.getByText(/24 Jul 2026/)).toBeInTheDocument();
-    expect(screen.queryByText(/23 Jul 2026/)).not.toBeInTheDocument();
+    /* One closed line on Home. The day it was posted is on the row inside. */
+    fireEvent.click(screen.getByRole("button", { name: /Noticeboard/ }));
+    expect(screen.getByText(/24 Jul/)).toBeInTheDocument();
+    expect(screen.queryByText(/23 Jul/)).not.toBeInTheDocument();
   });
 
   it("DocumentRow's uploaded date", async () => {

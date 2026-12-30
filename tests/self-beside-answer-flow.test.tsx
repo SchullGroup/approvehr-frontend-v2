@@ -51,6 +51,7 @@ vi.mock("@/lib/store/ai", () => ({
 }));
 vi.mock("@/lib/store/performance", () => ({
   useRatingScale: () => ({ scale, editable: true }),
+  useKpis: () => ({ goals: [] }),
   useReviewMutations: () => ({ save, send }),
   useAppraisals: () => ({ loading: false, mine: { toComplete: [] } }),
 }));
@@ -236,7 +237,9 @@ describe("what the person answered, read beside the question", () => {
   it("is a manager's form as it was when the self review has not been sent", async () => {
     const user = userEvent.setup();
     mount(detail(), null);
-    expect(screen.queryByRole("button", { name: /self review/i })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /self-appraisal/i }),
+    ).toBeNull();
     await toFirstQuestion(user);
     expect(
       screen.queryByRole("region", { name: "Their own answer" }),
@@ -326,7 +329,7 @@ describe("their whole self review", () => {
       ]),
     );
     expect(
-      screen.getByRole("button", { name: "Chidi's self review" }),
+      screen.getByRole("button", { name: "Chidi's self-appraisal" }),
     ).toBeInTheDocument();
   });
 
@@ -348,7 +351,7 @@ describe("their whole self review", () => {
     );
     await userEvent
       .setup()
-      .click(screen.getByRole("button", { name: "Chidi's self review" }));
+      .click(screen.getByRole("button", { name: "Chidi's self-appraisal" }));
     const drawer = await screen.findByRole("dialog");
     expect(within(drawer).getByText("A year of shipping.")).toBeInTheDocument();
     expect(within(drawer).getByText("Hiring.")).toBeInTheDocument();
@@ -368,7 +371,7 @@ describe("their whole self review", () => {
       ]),
     );
     await user.click(
-      screen.getByRole("button", { name: "Chidi's self review" }),
+      screen.getByRole("button", { name: "Chidi's self-appraisal" }),
     );
     await screen.findByRole("dialog");
     await user.keyboard("{Escape}");

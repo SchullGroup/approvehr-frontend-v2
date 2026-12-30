@@ -296,7 +296,7 @@ describe("moving somebody", () => {
   it("refuses Rejected, which needs a reason", () => {
     const result = moveApp(book(many(1)), "a01", "s-rejected");
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toMatch(/Use Reject/);
+    if (!result.ok) expect(result.error).toMatch(/Use Turn down/);
   });
 
   it("refuses to take somebody out of an interview that nobody scored", () => {

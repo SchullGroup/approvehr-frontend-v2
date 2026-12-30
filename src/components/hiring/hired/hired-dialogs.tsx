@@ -31,11 +31,7 @@ function useFrozen<T>(value: T | null): T | null {
 
 function Failure({ message }: { message: string | null }) {
   if (!message) return null;
-  return (
-    <p role="alert" className="text-body-sm text-danger-text">
-      {message}
-    </p>
-  );
+  return <Callout tone="danger">{message}</Callout>;
 }
 
 /* --------------------------------------------------------- create employee */
@@ -67,11 +63,11 @@ export function CreateEmployeeDialog({
       title={`Create an employee record for ${shown.name}?`}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button
-            variant="primary"
+            variant="accent"
             loading={busy}
             onClick={() => onConfirm(shown)}
           >
@@ -127,11 +123,11 @@ export function LinkEmployeeDialog({
       title={`Link ${person.name} to an employee who is already here?`}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button
-            variant="primary"
+            variant="accent"
             loading={busy}
             disabled={existing.archived}
             onClick={() => onConfirm(person, existing.employeeId)}
@@ -143,7 +139,7 @@ export function LinkEmployeeDialog({
     >
       <div className="flex flex-col gap-3 text-body-sm text-body">
         <p>{said}</p>
-        <p className="rounded-md border border-line bg-canvas p-3">
+        <p className="border-y border-line py-3">
           <span className="block font-medium text-ink">{existing.name}</span>
           {existing.employeeNo && (
             <span className="block text-muted">{existing.employeeNo}</span>
@@ -153,16 +149,15 @@ export function LinkEmployeeDialog({
           )}
         </p>
         {existing.archived ? (
-          <p className="text-warning-text">
+          <p>
             That record has been archived. Restore it in People first, or give
             this hire another email address.
           </p>
         ) : (
           <p>
-            Linking marks this hire as that employee. Nothing is merged and
-            nothing on either record changes, and no new employee record is
-            created. If it is a different person who happens to share the email,
-            cancel and sort that out first.
+            Nothing is merged, nothing on either record changes, and no new
+            employee record is created. If it is a different person who shares
+            the email, cancel and sort that out first.
           </p>
         )}
         <Failure message={error} />
@@ -207,10 +202,10 @@ export function DidNotJoinDialog({
       open={open}
       onClose={onClose}
       size="md"
-      title={`Mark ${shown.name} as did not join?`}
+      title={`${shown.name} did not join?`}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button
@@ -277,10 +272,10 @@ export function BulkCreateDialog({
       title={`Create employee records for ${people(shown)}?`}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="primary" loading={busy} onClick={onConfirm}>
+          <Button variant="accent" loading={busy} onClick={onConfirm}>
             Create {shown.toLocaleString("en-NG")} employee{" "}
             {shown === 1 ? "record" : "records"}
           </Button>
@@ -291,12 +286,7 @@ export function BulkCreateDialog({
         {bulkCreateLines(shown).map((line) => (
           <p key={line}>{line}</p>
         ))}
-        {shown > 100 && (
-          <Callout tone="info" title="This may take a minute">
-            A long list is worked through in the background. You can watch it
-            go, and the list tells you who was and was not done when it ends.
-          </Callout>
-        )}
+        {shown > 100 && <p>This may take a minute. You can watch it go.</p>}
         <Failure message={error} />
       </div>
     </Modal>

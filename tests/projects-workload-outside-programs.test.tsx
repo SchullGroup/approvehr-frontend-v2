@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
  * Nov, U104 / PERF-32). The bars come from each program's rollup, and there is
  * no per-person count for projects in no program, so a company whose projects
  * sit outside programs read "Open 12" beside "Nothing open". It now says how
- * many open tasks are outside any program and where to find them.
+ * many open tasks are outside any program.
  */
 
 const metrics = (open: number) => ({
@@ -76,14 +76,15 @@ describe("Workload with projects outside any program", () => {
     expect(screen.queryByText("Nothing open")).toBeNull();
     expect(
       screen.getByText(
-        "12 open tasks are in 2 projects outside any program. This view counts tasks by person only inside programs; they are all under All tasks.",
+        "12 tasks in projects outside a program are not counted by person.",
       ),
     ).toBeInTheDocument();
   });
 
-  it("still says nothing is open when nothing is", () => {
+  it("draws no workload at all when nothing is open", () => {
     outside = { ...metrics(0), projects: 0 };
     render(<MasterScreen />);
-    expect(screen.getByText("Nothing open")).toBeInTheDocument();
+    expect(screen.queryByText("Workload")).toBeNull();
+    expect(screen.queryByText(/not counted by person/)).toBeNull();
   });
 });

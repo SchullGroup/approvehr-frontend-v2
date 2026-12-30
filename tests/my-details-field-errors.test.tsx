@@ -57,13 +57,106 @@ describe("a refused save on My profile", () => {
   it("puts the API's message under the field it names", async () => {
     const user = userEvent.setup();
     renderInToasts(<MyDetails me={me} only="immediate" />);
+    await user.click(screen.getByRole("button", { name: "Edit contact" }));
     const phone = screen.getByLabelText("Phone");
     await user.clear(phone);
     await user.type(phone, "call me maybe");
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
     expect(
       await screen.findByText("Enter a Nigerian phone number."),
     ).toBeInTheDocument();
     expect(phone).toHaveAttribute("aria-invalid", "true");
+  });
+});
+
+describe("a yearly rent declared on My profile", () => {
+  const edit = async () => {
+    const user = userEvent.setup();
+    renderInToasts(
+      <MyDetails
+        me={{ ...me, annualRentKobo: 60_000_000 } as unknown as Employee}
+        only="approval"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Edit rent relief" }));
+    return { user, rent: screen.getByLabelText("Yearly rent") };
+  };
+
+  it("is typed in naira and sent in kobo", async () => {
+    store.save.mockResolvedValue({
+      ok: true,
+      outcome: { applied: [], pending: [], refused: [] },
+    });
+    const { user, rent } = await edit();
+    expect(rent).toHaveValue("600000");
+    await user.clear(rent);
+    await user.type(rent, "₦850,000");
+    await user.click(screen.getByRole("button", { name: /^Send|^Save/ }));
+    expect(store.save).toHaveBeenCalledWith(
+      expect.objectContaining({ annualRentKobo: 85_000_000 }),
+    );
+  });
+
+  it("says so under the box when it is not an amount, and sends nothing", async () => {
+    const { user, rent } = await edit();
+    await user.clear(rent);
+    await user.type(rent, "about 600k");
+    await user.click(screen.getByRole("button", { name: /^Send|^Save/ }));
+    expect(
+      screen.getByText("Type the amount in naira, like 600,000."),
+    ).toBeInTheDocument();
+    expect(store.save).not.toHaveBeenCalled();
+  });
+});
+
+describe("what is already on the record", () => {
+  it("shows next of kin that has been saved, from the object the record carries", () => {
+    renderInToasts(
+      <MyDetails
+        me={
+          {
+            ...me,
+            nextOfKin: {
+              name: "Ngozi Nwosu",
+              relationship: "Sister",
+              phone: "08031112222",
+            },
+          } as unknown as Employee
+        }
+        only="immediate"
+      />,
+    );
+    expect(screen.getByText("Ngozi Nwosu")).toBeInTheDocument();
+    expect(screen.getByText("Sister")).toBeInTheDocument();
+    expect(screen.getByText("08031112222")).toBeInTheDocument();
+  });
+});
+
+describe("a personal email the server will not take", () => {
+  it("says why under the box, not somewhere else", async () => {
+    store.save.mockResolvedValue({
+      ok: true,
+      outcome: {
+        applied: [],
+        pending: [],
+        refused: [
+          {
+            field: "personalEmail",
+            reason: "That address is on somebody else's record.",
+          },
+        ],
+      },
+    });
+    const user = userEvent.setup();
+    renderInToasts(<MyDetails me={me} only="immediate" />);
+    await user.click(screen.getByRole("button", { name: "Edit contact" }));
+    const box = screen.getByLabelText("Personal email");
+    await user.type(box, "ada@example.test");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByText("That address is on somebody else's record."),
+    ).toBeInTheDocument();
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    expect(box).toHaveValue("ada@example.test");
   });
 });

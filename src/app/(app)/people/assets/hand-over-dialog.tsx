@@ -1,17 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Button,
   Callout,
   Field,
   Input,
   Modal,
+  SearchPicker,
   Select,
   Textarea,
+  type PickerOption,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
-import { useEmployeeDirectory } from "@/lib/store/employees-api";
+import { useEmployeeSearch } from "@/lib/store/employees-api";
 import {
   CONDITIONS,
   CONDITION_LABEL,
@@ -23,86 +25,51 @@ import {
 import { useOrgTimezone } from "@/lib/store/session";
 
 /**
- * Hand a piece of equipment to somebody.
+ * Hand a piece of equipment to somebody: who, when, and in what condition.
  *
- * Three fields and a note: who, when, and what state it is in on the way out.
- *
- * ## Why the date is editable and defaults to today
- *
- * Handovers get recorded on Monday for something that happened on Friday. A
- * date the form fixes to "now" makes the register disagree with the signature
- * on the paper form, and the register is the thing an exit checklist is built
- * from. The API refuses a date in the future and says so.
- *
- * ## Why the condition is asked for here as well as on the way back
- *
- * The difference between the two is the entire evidence trail for "it was fine
- * when we gave it to him". Asking once produces an argument later.
- *
- * ## Why a refusal is shown inside this dialog
- *
- * If somebody already has it, the API answers with their name and staff number.
- * That sentence is the most useful thing the register ever says, so it is shown
- * where the action was taken rather than as a toast that scrolls away.
+ * The date can be put back, because a handover on Friday gets written down on
+ * Monday. The condition is asked for here and again on the way back; the
+ * difference between the two is the evidence for "it was fine when I got it".
  */
 export function HandOverDialog({
-  item: itemProp,
+  item,
   open,
   onClose,
   onHandOver,
 }: {
-  /** `null` while closed — see the freeze below for why. */
-  item: EquipmentItem | null;
+  item: EquipmentItem;
   open: boolean;
   onClose: () => void;
-  onHandOver: (input: HandOverInput) => Promise<void>;
+  onHandOver: (input: HandOverInput, who: string) => Promise<void>;
 }) {
-  /* Remembers the last real item: the parent clears its prop to null the
-     instant it closes this, but the modal has to stay mounted with real
-     content so `Modal` below can animate its own close off the real `open`. */
-  const [item, setItem] = useState(itemProp);
-  if (itemProp && itemProp !== item) setItem(itemProp);
-
-  const { employees, loading: peopleLoading } = useEmployeeDirectory({
-    pageSize: 200,
-  });
+  const search = useEmployeeSearch();
   const timeZone = useOrgTimezone();
 
-  const [employeeId, setEmployeeId] = useState("");
+  const [person, setPerson] = useState<PickerOption | null>(null);
   const [assignedOn, setAssignedOn] = useState(today(timeZone));
-  const [condition, setCondition] = useState<AssetCondition>(
-    item?.condition ?? "GOOD",
-  );
+  const [condition, setCondition] = useState<AssetCondition>(item.condition);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
-  const colleagues = useMemo(
-    () =>
-      employees
-        .map((employee) => ({
-          id: employee.id,
-          name: `${employee.firstName} ${employee.lastName}`,
-          detail: `${employee.employeeNo} · ${employee.jobTitle}`,
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [employees],
-  );
-
-  if (!item) return null;
-
   async function submit() {
+    if (!person) return;
     setBusy(true);
     setRefusal(null);
     try {
-      await onHandOver({
-        employeeId,
-        assignedOn,
-        condition,
-        ...(note.trim() ? { note: note.trim() } : {}),
-      });
+      await onHandOver(
+        {
+          employeeId: person.value,
+          assignedOn,
+          condition,
+          ...(note.trim() ? { note: note.trim() } : {}),
+        },
+        person.label,
+      );
       onClose();
     } catch (error) {
+      /* If somebody already has it the API says who, which is the most useful
+         thing the register ever says. */
       setRefusal(
         error instanceof ApiError
           ? error.message
@@ -118,74 +85,53 @@ export function HandOverDialog({
       open={open}
       onClose={onClose}
       title={`Hand over ${item.name}`}
-      description={`Tag ${item.tag}${item.kind ? ` · ${item.kind}` : ""}`}
+      description={[item.tag, item.kind].filter(Boolean).join(" · ")}
       footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button
             variant="accent"
-            disabled={employeeId === "" || busy}
+            loading={busy}
+            disabled={person === null}
             onClick={() => void submit()}
           >
-            {busy ? "Recording…" : "Hand it over"}
+            Hand it over
           </Button>
-        </div>
+        </>
       }
     >
       <div className="flex flex-col gap-4">
-        {refusal && (
-          <Callout tone="warning" title="Not handed over">
-            {refusal}
-          </Callout>
-        )}
-
-        <Field
-          label="Who is taking it"
-          required
-          help={peopleLoading ? "Loading the staff list." : undefined}
-        >
-          <Select
-            value={employeeId}
-            autoFocus
-            placeholder="Choose somebody"
-            onChange={(e) => {
-              const value = e.target.value;
-              setEmployeeId(value);
-            }}
-          >
-            {colleagues.map((person) => (
-              <option key={person.id} value={person.id}>
-                {person.name} — {person.detail}
-              </option>
-            ))}
-          </Select>
+        <Field label="Who is taking it">
+          <SearchPicker
+            selected={person}
+            onSelect={setPerson}
+            onQueryChange={search.search}
+            options={search.options}
+            pending={search.pending}
+            failed={search.failed}
+            onRetry={search.retry}
+            more={search.more}
+            placeholder="Search for somebody"
+          />
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Handed over on" help="Not today? Put the real date.">
+          <Field label="Handed over on">
             <Input
               type="date"
               value={assignedOn}
               max={today(timeZone)}
-              onChange={(e) => {
-                const value = e.target.value;
-                setAssignedOn(value);
-              }}
+              onChange={(event) => setAssignedOn(event.target.value)}
             />
           </Field>
-
-          <Field
-            label="What state it is in"
-            help="Recorded again when it comes back."
-          >
+          <Field label="Condition">
             <Select
               value={condition}
-              onChange={(e) => {
-                const value = e.target.value as AssetCondition;
-                setCondition(value);
-              }}
+              onChange={(event) =>
+                setCondition(event.target.value as AssetCondition)
+              }
             >
               {CONDITIONS.map((value) => (
                 <option key={value} value={value}>
@@ -196,17 +142,15 @@ export function HandOverDialog({
           </Field>
         </div>
 
-        <Field label="Note" help="Anything worth remembering. Optional.">
+        <Field label="Note" optional>
           <Textarea
-            rows={3}
+            rows={2}
             value={note}
             placeholder="Charger and case included."
-            onChange={(e) => {
-              const value = e.target.value;
-              setNote(value);
-            }}
+            onChange={(event) => setNote(event.target.value)}
           />
         </Field>
+        {refusal && <Callout tone="danger">{refusal}</Callout>}
       </div>
     </Modal>
   );

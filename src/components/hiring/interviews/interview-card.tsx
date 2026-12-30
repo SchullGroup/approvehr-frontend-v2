@@ -1,13 +1,22 @@
 "use client";
 
-import { CalendarClock } from "lucide-react";
-import { Badge, Button } from "@/components/ui";
-import { INTERVIEW_KIND_LABEL } from "@/lib/api/recruitment";
+import {
+  Button,
+  Disclosure,
+  RowActions,
+  StatusLine,
+  type StatusTone,
+} from "@/components/ui";
+import {
+  INTERVIEW_KIND_LABEL,
+  type InterviewStatus,
+} from "@/lib/api/recruitment";
 import type { CalendarFile } from "@/lib/hiring/interviews/gateway";
 import type { InterviewView } from "@/lib/hiring/interviews/model";
 import { hasStarted } from "@/lib/hiring/interviews/timing";
 import { candidateWasInvited } from "@/lib/hiring/interviews/words";
 import { formatWeekdayTime, zoneLabel } from "@/lib/time";
+import { cn } from "@/lib/cn";
 import { CalendarMenu } from "./calendar-menu";
 import { InterviewEmails } from "./interview-emails";
 import { JoinLink } from "./join-link";
@@ -21,12 +30,13 @@ import { JoinLink } from "./join-link";
  * (a practice board has none) and arrive as slots.
  */
 
-const STATUS_TONE = {
-  SCHEDULED: "info",
-  COMPLETED: "success",
-  CANCELLED: "neutral",
-  NO_SHOW: "danger",
-} as const;
+/** Where an interview stands, in a word and a dot. */
+export const INTERVIEW_STATUS: Record<InterviewStatus, [StatusTone, string]> = {
+  SCHEDULED: ["moving", "Scheduled"],
+  COMPLETED: ["good", "Took place"],
+  CANCELLED: ["quiet", "Cancelled"],
+  NO_SHOW: ["quiet", "Did not come"],
+};
 
 export function InterviewCard({
   interview,
@@ -47,7 +57,7 @@ export function InterviewCard({
 }: {
   interview: InterviewView & { saving?: boolean };
   /**
-   * The time now, as an ISO instant (the gateway's). Mark complete is offered
+   * The time now, as an ISO instant (the gateway's). "It took place" is offered
    * only once the interview has started (U91 / PERF-30). Absent offers it, as
    * before.
    */
@@ -73,132 +83,141 @@ export function InterviewCard({
   const scheduled = interview.status === "SCHEDULED";
   /* The clock it was booked on: the company's, unless it was booked on another. */
   const zone = interview.timeZone ?? timeZone;
+  const started = now === undefined || hasStarted(interview, Date.parse(now));
+  const [tone, word] = INTERVIEW_STATUS[interview.status];
+  const unsent = (interview.notices ?? []).filter(
+    (notice) => notice.status === "SKIPPED" || notice.status === "FAILED",
+  ).length;
 
   return (
-    <div
-      className={className ?? "rounded-md border border-line p-3"}
+    <li
+      className={cn("py-4", className)}
       aria-busy={interview.saving || undefined}
     >
-      <div className="flex items-start gap-3">
-        <CalendarClock
-          aria-hidden="true"
-          className="mt-0.5 size-4 shrink-0 text-faint"
-        />
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1">
-          <p className="text-body-sm font-medium text-ink">
+          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-body-sm font-medium text-ink">
             {INTERVIEW_KIND_LABEL[interview.kind]}
+            <StatusLine
+              tone={interview.saving ? "quiet" : tone}
+              className="font-normal"
+            >
+              {interview.saving ? "Saving" : word}
+            </StatusLine>
           </p>
-          <p className="tabular mt-0.5 text-meta text-muted">
+          <p className="tabular mt-0.5 text-body-sm text-muted">
             {formatWeekdayTime(interview.scheduledFor, zone)} ·{" "}
             {zoneLabel(zone)} · {interview.durationMins} mins
             {interview.location ? ` · ${interview.location}` : ""}
             {interview.stageName ? ` · ${interview.stageName}` : ""}
           </p>
-          {interview.joinUrl && (
-            <p className="mt-1">
-              <JoinLink url={interview.joinUrl} />
-            </p>
-          )}
           {interview.panelists.length > 0 && (
-            <p className="mt-1 text-meta text-muted">
-              Invited to score it:{" "}
+            <p className="text-body-sm text-muted">
+              With{" "}
               {interview.panelists.map((person, index) => (
                 <span key={person.key}>
                   {index > 0 ? ", " : ""}
-                  <span className="text-body">{person.name}</span>
+                  {person.name}
                   {person.submitted ? " (scorecard in)" : " (waiting)"}
                 </span>
               ))}
             </p>
           )}
+          {scheduled && interview.joinUrl && (
+            <div className="mt-1">
+              <JoinLink url={interview.joinUrl} />
+            </div>
+          )}
           {interview.status === "CANCELLED" && interview.cancelReason && (
-            <p className="mt-1 text-meta text-muted">
-              Cancelled: {interview.cancelReason}
+            <p className="text-body-sm text-muted">
+              Why: {interview.cancelReason}
             </p>
           )}
         </div>
-        <Badge tone={STATUS_TONE[interview.status]} size="sm">
-          {interview.saving
-            ? "Saving"
-            : interview.status.replace("_", " ").toLowerCase()}
-        </Badge>
-      </div>
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-line pt-2.5">
-        {scorecardActions}
-        {scheduled && (
-          <CalendarMenu
-            interview={interview}
-            who="staff"
-            copyLink={false}
-            getFile={() => getFile(interview)}
-          />
-        )}
-        {scheduled && (
-          <>
-            {(now === undefined || hasStarted(interview, Date.parse(now))) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={() => onComplete(interview)}
-              >
-                Mark complete
-              </Button>
-            )}
+        <div className="flex flex-wrap items-center gap-2">
+          {scorecardActions}
+          {scheduled && !started && (
+            <CalendarMenu
+              interview={interview}
+              who="staff"
+              copyLink={false}
+              getFile={() => getFile(interview)}
+            />
+          )}
+          {scheduled && started && canManage && (
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
               disabled={busy}
-              onClick={() => onNoShow(interview)}
+              onClick={() => onComplete(interview)}
             >
-              No-show
+              It took place
             </Button>
-            {canManage &&
-              onNotify &&
-              interview.notices !== null &&
-              !candidateWasInvited(interview.notices) && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => onNotify(interview)}
-                >
-                  Send the invitation
-                </Button>
-              )}
-            {canManage && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={() => onReschedule(interview)}
-              >
-                Reschedule
-              </Button>
-            )}
-            {canManage && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={() => onCancel(interview)}
-              >
-                Cancel
-              </Button>
-            )}
-          </>
-        )}
+          )}
+          {canManage && (
+            <RowActions
+              label={`More for the ${INTERVIEW_KIND_LABEL[interview.kind].toLowerCase()} interview`}
+              items={[
+                {
+                  label: "Send the invitation",
+                  available:
+                    scheduled &&
+                    onNotify !== undefined &&
+                    interview.notices !== null &&
+                    !candidateWasInvited(interview.notices),
+                  disabled: busy,
+                  onSelect: () => onNotify?.(interview),
+                },
+                {
+                  label: "Change the time or place",
+                  available: scheduled,
+                  disabled: busy,
+                  onSelect: () => onReschedule(interview),
+                },
+                {
+                  label: "They did not come",
+                  available: scheduled,
+                  disabled: busy,
+                  onSelect: () => onNoShow(interview),
+                },
+                "separator",
+                {
+                  label: "Cancel the interview",
+                  tone: "danger",
+                  available: scheduled,
+                  disabled: busy,
+                  onSelect: () => onCancel(interview),
+                },
+              ]}
+            />
+          )}
+        </div>
       </div>
 
       {(interview.notices !== null || interview.reminders) && (
-        <div className="mt-2.5 flex flex-col gap-3 border-t border-line pt-2.5">
+        <Disclosure
+          title="Emails and reminders"
+          meta={
+            unsent > 0 && (
+              <span className="text-body-sm text-muted">
+                {unsent === 1 ? "1 not sent" : `${String(unsent)} not sent`}
+              </span>
+            )
+          }
+          region={false}
+          keepMounted
+          chevron="start"
+          className="mt-1 rounded-none border-0"
+          buttonClassName="w-auto rounded-sm px-0 py-1.5 hover:bg-transparent"
+          panelClassName="flex flex-col gap-4 border-t-0 px-0 pt-1 pb-0 [&[hidden]]:hidden"
+        >
           <InterviewEmails notices={interview.notices} timeZone={timeZone} />
           {reminders}
-        </div>
+        </Disclosure>
       )}
 
       {scorecardPanel}
-    </div>
+    </li>
   );
 }

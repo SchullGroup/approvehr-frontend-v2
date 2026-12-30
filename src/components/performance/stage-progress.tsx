@@ -1,5 +1,5 @@
 import { cn } from "@/lib/cn";
-import type { ReviewCycleStage } from "@/lib/api/performance";
+import type { ApiProgressCount, ReviewCycleStage } from "@/lib/api/performance";
 import {
   overallShare,
   stageFills,
@@ -56,11 +56,22 @@ export function stageShare(stage: ReviewCycleStage): number {
   return stagesReached(stage) / STAGES.length;
 }
 
+/** "12 of 67" under a stage's word, and nothing where there is nothing to count. */
+function HowMany({ count }: { count: ApiProgressCount | undefined }) {
+  if (!count || count.of <= 0) return null;
+  return (
+    <span className="tabular block font-normal text-muted">
+      {count.done} of {count.of}
+    </span>
+  );
+}
+
 export function StageProgress({
   stage,
   tone,
   label = "Progress",
   counts,
+  detailed = false,
   className,
 }: {
   stage: ReviewCycleStage;
@@ -69,6 +80,8 @@ export function StageProgress({
    * stage-only bar, and never an empty one.
    */
   counts?: StageCounts | null;
+  /** Say how many under each word, "12 of 67", with all four words on a phone too. */
+  detailed?: boolean;
   /** The fill colour. The period's own on its card; the accent where there is none. */
   tone?: string;
   /** The word on the left of the header. A period's name makes a better one for a screen reader. */
@@ -83,6 +96,12 @@ export function StageProgress({
   const soft = `color-mix(in srgb, ${fill} 30%, var(--color-sunken))`;
   const word = STAGE_WORDS[current] ?? STAGE_WORDS[0];
   const fills = started && counts ? stageFills(counts) : null;
+  const each = counts && [
+    counts.self,
+    counts.manager,
+    counts.finalised,
+    counts.acknowledged,
+  ];
   const percent = fills
     ? Math.round(overallShare(counts as StageCounts) * 100)
     : Math.round(stageShare(stage) * 100);
@@ -149,24 +168,38 @@ export function StageProgress({
             card) only the current one fits, so only it is shown; the others come
             in once the bar is wide enough to hold them. Measured on the bar's own
             width, not the screen's. */}
-        <ol className="grid grid-cols-4 gap-1.5" aria-hidden="true">
+        <ol
+          className="grid grid-cols-4 gap-1.5"
+          {...(detailed
+            ? { "aria-label": "How far this period has got" }
+            : { "aria-hidden": true })}
+        >
           {STAGE_WORDS.map((name, index) => (
             <li
               key={name}
               /* Pinned to its own column, so on a phone the one label that is
                  shown still sits under its section. */
               style={{ gridColumnStart: index + 1 }}
+              {...(detailed && index === current
+                ? { "aria-current": "step" as const }
+                : {})}
               className={cn(
-                "min-w-0 truncate text-meta",
+                "min-w-0 text-meta",
+                /* The longest word is under the last section, with a short one
+                   before it: it runs back into that room rather than being cut. */
+                detailed && index === STAGE_WORDS.length - 1
+                  ? "justify-self-end text-right whitespace-nowrap @sm:justify-self-auto @sm:text-left"
+                  : "truncate",
                 index === current
                   ? "block font-semibold text-ink"
                   : cn(
-                      "hidden @sm:block",
+                      !detailed && "hidden @sm:block",
                       index < reached ? "text-body" : "text-faint",
                     ),
               )}
             >
               {name}
+              {detailed && <HowMany count={each?.[index]} />}
             </li>
           ))}
         </ol>

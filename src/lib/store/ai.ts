@@ -17,6 +17,7 @@ import {
   suggestTaskSummary,
   ask as askApi,
   type ApiAnswer,
+  type AiUse,
   type ApiSuggestOutcome,
 } from "@/lib/api/ai";
 import { performanceApi } from "@/lib/api/performance";
@@ -44,10 +45,22 @@ export const SUGGESTIONS_UNAVAILABLE =
 /* --------------------------------------------------- the status, asked once */
 
 type Status = {
+  connected: boolean;
+  /** Null from a server with no switches, where there is nothing to offer. */
+  uses: Record<AiUse, boolean> | null;
   available: boolean;
   assistant: string | null;
   reason: string | null;
 };
+
+const UNKNOWN = {
+  available: false,
+  connected: false,
+  uses: null,
+  loading: true,
+  assistant: null,
+  reason: null,
+} as const;
 
 /**
  * One request per session, not one per component — the sidebar reads this on
@@ -80,12 +93,16 @@ async function ensureStatus(key: string): Promise<void> {
     try {
       const status = await assistantStatus();
       setStatus({
+        connected: status.connected ?? status.available,
+        uses: status.uses ?? null,
         available: status.available,
         assistant: status.assistant,
         reason: status.reason ?? null,
       });
     } catch {
       setStatus({
+        connected: false,
+        uses: null,
         available: false,
         assistant: null,
         reason: "Could not ask the server whether an assistant is wired.",
@@ -98,9 +115,24 @@ async function ensureStatus(key: string): Promise<void> {
   return inflight;
 }
 
-/** Whether to render a Suggest button. Returns `loading: true` while unknown. */
-export function useAssistantAvailable(): {
+/** Ask again, after a switch in Settings, AI has moved. */
+export async function refreshAssistantStatus(): Promise<void> {
+  const key = loadedFor;
+  if (key === null) return;
+  loadedFor = null;
+  await ensureStatus(key);
+}
+
+/**
+ * Whether one kind of AI help is on here. Returns `loading: true` while unknown. The kind
+ * is asked for rather than assumed: a company can have drafts on and the assistant off.
+ */
+export function useAssistantAvailable(use: AiUse = "suggestions"): {
   available: boolean;
+  /** Whether the server has a provider, whatever the company has switched on. */
+  connected: boolean;
+  /** The company's three switches as the server read them, or null where it has none. */
+  uses: Record<AiUse, boolean> | null;
   loading: boolean;
   /** The adapter's name. For a settings screen; never shown beside a suggestion. */
   assistant: string | null;
@@ -123,24 +155,30 @@ export function useAssistantAvailable(): {
 
   if (SALES_SCRIPT_ENABLED)
     return {
+      connected: true,
+      uses: null,
       available: true,
       loading: false,
       assistant: salesScriptAssistantName(),
       reason: null,
     };
 
-  if (isLoading)
-    return { available: false, loading: true, assistant: null, reason: null };
+  if (isLoading) return UNKNOWN;
   if (!isConnected)
     return {
+      connected: false,
+      uses: null,
       available: false,
       loading: false,
       assistant: null,
       reason: SUGGESTIONS_UNAVAILABLE,
     };
-  if (!answer)
-    return { available: false, loading: true, assistant: null, reason: null };
-  return { ...answer, loading: false };
+  if (!answer) return UNKNOWN;
+  return {
+    ...answer,
+    available: answer.uses ? answer.uses[use] : answer.available,
+    loading: false,
+  };
 }
 
 /* -------------------------------------------------------------- the requests */
@@ -226,7 +264,7 @@ export function useAutoReviewNote(
   employeeId: string,
   active: boolean,
 ): SuggestState & { retry: () => void } {
-  const { available } = useAssistantAvailable();
+  const { available } = useAssistantAvailable("appraisals");
   const [tick, setTick] = useState(0);
   const key = `${cycleId}|${employeeId}`;
   const full = `${key}|${String(tick)}`;

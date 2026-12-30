@@ -34,7 +34,12 @@ export const SERIES = [
  * exactly that claim — more persuasively than a number would, because a shape
  * reads as evidence.
  */
-export type Point = { label: string; value: number | null };
+export type Point = {
+  label: string;
+  value: number | null;
+  /** Its own colour, for a part that is not one of the series (the rest, the unknown). */
+  color?: string;
+};
 
 /** The readings that exist. Every chart measures its scale against these. */
 const recorded = (points: readonly Point[]): number[] =>
@@ -664,7 +669,7 @@ export function DonutChart({
     dash: fraction * circumference,
     offset:
       fractions.slice(0, i).reduce((sum, f) => sum + f, 0) * circumference,
-    color: SERIES[i % SERIES.length],
+    color: points[i]?.color ?? SERIES[i % SERIES.length],
   }));
 
   return (
@@ -730,7 +735,9 @@ export function DonutChart({
               <span
                 aria-hidden="true"
                 className="size-2.5 shrink-0 rounded-[3px]"
-                style={{ backgroundColor: SERIES[i % SERIES.length] }}
+                style={{
+                  backgroundColor: p.color ?? SERIES[i % SERIES.length],
+                }}
               />
               <span className="min-w-0 flex-1 truncate text-body">
                 {p.label}

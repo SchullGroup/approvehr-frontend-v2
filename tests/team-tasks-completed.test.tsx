@@ -74,35 +74,37 @@ beforeEach(() => {
 describe("the two views", () => {
   it("opens on open work, with the one control for open work and Completed", async () => {
     render(<TeamTasksScreen />);
-    expect(
-      await screen.findByRole("radio", { name: "All open" }),
-    ).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("radio", { name: "Overdue" })).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: "Quarter" })).toBeNull();
+    expect(await screen.findByRole("radio", { name: "Open" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.getByRole("radio", { name: "Late" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Period" })).toBeNull();
   });
 
   it("opens the Completed view from the address, with its period choice", async () => {
     search = new URLSearchParams("view=completed");
     render(<TeamTasksScreen />);
+    expect(await screen.findByRole("radio", { name: "Done" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     expect(
-      await screen.findByRole("radio", { name: "Completed" }),
-    ).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("radio", { name: "Quarter" })).toBeInTheDocument();
+      screen.getByRole("combobox", { name: "Period" }),
+    ).toBeInTheDocument();
     /* One control for both views: the open cuts stay beside Completed. */
-    expect(screen.getByRole("radio", { name: "Overdue" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Late" })).toBeInTheDocument();
   });
 
   it("keeps the choice in the address: Completed adds it, Open work takes it away", async () => {
     render(<TeamTasksScreen />);
-    await userEvent.click(
-      await screen.findByRole("radio", { name: "Completed" }),
-    );
+    await userEvent.click(await screen.findByRole("radio", { name: "Done" }));
     expect(replace).toHaveBeenLastCalledWith("/projects/team?view=completed", {
       scroll: false,
     });
     search = new URLSearchParams("view=completed");
     render(<TeamTasksScreen />);
-    const back = screen.getAllByRole("radio", { name: "All open" }).at(-1)!;
+    const back = screen.getAllByRole("radio", { name: "Open" }).at(-1)!;
     await userEvent.click(back);
     expect(replace).toHaveBeenLastCalledWith("/projects/team", {
       scroll: false,
@@ -112,9 +114,10 @@ describe("the two views", () => {
   it("falls back to open work for a value it does not know", async () => {
     search = new URLSearchParams("view=anything");
     render(<TeamTasksScreen />);
-    expect(
-      await screen.findByRole("radio", { name: "All open" }),
-    ).toHaveAttribute("aria-checked", "true");
+    expect(await screen.findByRole("radio", { name: "Open" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
   });
 });
 
@@ -123,11 +126,11 @@ describe("for HR", () => {
     scope.value = { everyone: true, leads: false };
     render(<TeamTasksScreen />);
     expect(
-      await screen.findByRole("radio", { name: "Quarter" }),
+      await screen.findByRole("combobox", { name: "Period" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: "All open" })).toBeNull();
-    expect(screen.queryByRole("radio", { name: "Completed" })).toBeNull();
-    expect(screen.queryByRole("radio", { name: "Overdue" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Open" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Done" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Late" })).toBeNull();
     expect(
       screen.queryByText("Everybody's finished work, by person."),
     ).toBeNull();
@@ -138,7 +141,7 @@ describe("for HR", () => {
     search = new URLSearchParams("view=open");
     render(<TeamTasksScreen />);
     expect(
-      await screen.findByRole("radio", { name: "Quarter" }),
+      await screen.findByRole("combobox", { name: "Period" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Nobody reports to you/)).toBeNull();
   });
@@ -147,18 +150,19 @@ describe("for HR", () => {
     scope.value = { everyone: true, leads: null };
     render(<TeamTasksScreen />);
     expect(
-      await screen.findByRole("radio", { name: "Quarter" }),
+      await screen.findByRole("combobox", { name: "Period" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: "All open" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Open" })).toBeNull();
   });
 
   it("who do lead people, open on Completed and may switch to their open work", async () => {
     scope.value = { everyone: true, leads: true };
     render(<TeamTasksScreen />);
-    expect(
-      await screen.findByRole("radio", { name: "Completed" }),
-    ).toHaveAttribute("aria-checked", "true");
-    await userEvent.click(screen.getByRole("radio", { name: "All open" }));
+    expect(await screen.findByRole("radio", { name: "Done" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await userEvent.click(screen.getByRole("radio", { name: "Open" }));
     expect(replace).toHaveBeenLastCalledWith("/projects/team?view=open", {
       scroll: false,
     });
@@ -168,10 +172,11 @@ describe("for HR", () => {
     scope.value = { everyone: true, leads: true };
     search = new URLSearchParams("view=open");
     render(<TeamTasksScreen />);
-    expect(
-      await screen.findByRole("radio", { name: "All open" }),
-    ).toHaveAttribute("aria-checked", "true");
-    await userEvent.click(screen.getByRole("radio", { name: "Completed" }));
+    expect(await screen.findByRole("radio", { name: "Open" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await userEvent.click(screen.getByRole("radio", { name: "Done" }));
     expect(replace).toHaveBeenLastCalledWith("/projects/team", {
       scroll: false,
     });
@@ -180,11 +185,10 @@ describe("for HR", () => {
   it("is not how a manager sees it: they keep opening on open work", async () => {
     scope.value = { everyone: false, leads: true };
     render(<TeamTasksScreen />);
-    expect(
-      await screen.findByRole("radio", { name: "All open" }),
-    ).toHaveAttribute("aria-checked", "true");
-    expect(
-      screen.getByText("Everyone you manage or whose department you run."),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "Open" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.queryByRole("combobox", { name: "Person" })).toBeNull();
   });
 });

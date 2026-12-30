@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
@@ -16,7 +22,7 @@ import { ToastProvider } from "@/components/ui";
 
 type Row = {
   id: string;
-  status: "AWAITING_MANAGER" | "COMPLETED";
+  status: "AWAITING_MANAGER" | "IN_PROGRESS" | "COMPLETED";
   statusLabel: string;
   kindLabel: string;
   lastWorkingDay: string;
@@ -45,6 +51,10 @@ let mine: {
   reload: () => void;
 };
 
+const push = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace: vi.fn(), prefetch: vi.fn() }),
+}));
 vi.mock("@/lib/permissions", () => ({
   useCan: (permission: string) => held.has(permission),
   Can: ({
@@ -167,48 +177,56 @@ describe("an employee, who holds nothing", () => {
     expect(
       screen.getByRole("button", { name: "Resignation request" }),
     ).toBeVisible();
-    expect(screen.getByText("Start a resignation request.")).toBeVisible();
-    expect(screen.queryByText(/Nothing is sent until you fill in/)).toBeNull();
+    expect(
+      screen.getByText("Your manager and HR are told when you send it."),
+    ).toBeVisible();
   });
 
   it("is not told nobody in the company is leaving", () => {
     render(<OffboardingScreen />);
 
     /* They can see their own exit and their reports'. A sentence about the
-       company is not theirs to make, and "0 leaving" tiles over an empty list
-       are the same claim in a smaller font. */
+       company is not theirs to make. */
     expect(screen.queryByText("Nobody is leaving")).not.toBeInTheDocument();
     expect(screen.getByText("No exits to show")).toBeInTheDocument();
-    expect(screen.queryByText("Waiting on a decision")).not.toBeInTheDocument();
   });
 
-  it("is not pointed at a Profile page they are not on, nor given HR's controls", () => {
+  it("is not given HR's controls", () => {
     render(<OffboardingScreen />);
 
-    expect(screen.queryByText(/Staff hand in their own notice/)).toBeNull();
     expect(
       screen.queryByRole("button", { name: /Start an exit/ }),
     ).not.toBeInTheDocument();
   });
 
-  it("sees the figures once there is something to count", () => {
+  it("sees each exit's last day and whose turn it is, and opens it", async () => {
     rows = [ONE_ROW];
     render(<OffboardingScreen />);
 
-    expect(screen.getByText("Emeka Anyanwu")).toBeInTheDocument();
-    expect(screen.getByText("Waiting on a decision")).toBeInTheDocument();
-    /* The tiles say what they count and nothing under it. */
-    expect(screen.queryByText("still open")).toBeNull();
-    expect(screen.queryByText("nobody has approved yet")).toBeNull();
+    const row = screen.getByRole("row", { name: /Emeka Anyanwu/ });
+    expect(row).toHaveTextContent("30 Nov");
+    expect(row).toHaveTextContent("Waiting for their manager");
+    expect(
+      within(row).getByRole("link", { name: "Emeka Anyanwu" }),
+    ).toHaveAttribute("href", "/people/offboarding/x1");
+    await userEvent.click(within(row).getByText("Resignation"));
+    expect(push).toHaveBeenCalledWith("/people/offboarding/x1");
   });
 
   it("is not shown 0 of 0 for an exit whose checklist is empty", () => {
-    rows = [{ ...ONE_ROW, progress: { done: 0, total: 0, percent: 0 } }];
+    rows = [
+      {
+        ...ONE_ROW,
+        status: "IN_PROGRESS",
+        statusLabel: "Checklist open",
+        progress: { done: 0, total: 0, percent: 0 },
+      },
+    ];
     render(<OffboardingScreen />);
 
     expect(screen.getByText("Emeka Anyanwu")).toBeInTheDocument();
-    expect(screen.queryByText(/0 of 0 done/)).toBeNull();
-    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByText(/0 of 0/)).toBeNull();
+    expect(screen.getByText("Checklist open")).toBeInTheDocument();
   });
 
   it("gets nothing at all for a sign-in with no staff record behind it", () => {
@@ -228,24 +246,27 @@ describe("HR, who holds EDIT_RECORDS", () => {
     held = new Set(["EDIT_RECORDS"]);
   });
 
-  it("still gets the register exactly as it was", () => {
+  it("may say nobody in the company is leaving, and start an exit", () => {
     render(<OffboardingScreen />);
 
     expect(screen.getByText("Nobody is leaving")).toBeInTheDocument();
-    /* Two zeroes over an empty register say it twice. */
-    expect(screen.queryByText("Waiting on a decision")).toBeNull();
     expect(
       screen.getAllByRole("button", { name: /Start an exit/ }).length,
     ).toBeGreaterThan(0);
-    expect(screen.getByText(/Staff hand in their own notice/)).toBeVisible();
   });
 
-  it("sees the figures once there is an exit to count", () => {
-    rows = [ONE_ROW];
+  it("sees how far through somebody's checklist is", () => {
+    rows = [
+      {
+        ...ONE_ROW,
+        status: "IN_PROGRESS",
+        statusLabel: "Checklist open",
+        progress: { done: 2, total: 5, percent: 40 },
+      },
+    ];
     render(<OffboardingScreen />);
 
-    expect(screen.getByText("Leaving")).toBeInTheDocument();
-    expect(screen.getByText("Waiting on a decision")).toBeInTheDocument();
+    expect(screen.getByText("2 of 5 done")).toBeInTheDocument();
   });
 
   it("is not handed the employee's door on top of the register", () => {

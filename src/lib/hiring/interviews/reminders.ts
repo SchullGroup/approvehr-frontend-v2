@@ -584,12 +584,12 @@ export function settingsFromDraft(
   else if (gotFirst.hours < bounds.nudgeFirstHours.min)
     problems.push({
       field: "nudge.first",
-      message: `The first nudge goes at least ${hoursWords(bounds.nudgeFirstHours.min)} after the interview ends.`,
+      message: `The first reminder goes at least ${hoursWords(bounds.nudgeFirstHours.min)} after the interview ends.`,
     });
   else if (gotFirst.hours > bounds.nudgeFirstHours.max)
     problems.push({
       field: "nudge.first",
-      message: `The first nudge goes at most ${hoursWords(bounds.nudgeFirstHours.max)} after the interview ends.`,
+      message: `The first reminder goes at most ${hoursWords(bounds.nudgeFirstHours.max)} after the interview ends.`,
     });
   else first = gotFirst.hours;
 
@@ -602,17 +602,17 @@ export function settingsFromDraft(
     else if (got.hours < bounds.nudgeSecondHours.min)
       problems.push({
         field: "nudge.second",
-        message: `The second nudge goes at least ${hoursWords(bounds.nudgeSecondHours.min)} after the interview ends.`,
+        message: `The second reminder goes at least ${hoursWords(bounds.nudgeSecondHours.min)} after the interview ends.`,
       });
     else if (got.hours > bounds.nudgeSecondHours.max)
       problems.push({
         field: "nudge.second",
-        message: `The second nudge goes at most ${hoursWords(bounds.nudgeSecondHours.max)} after the interview ends. Switch it off for no second nudge.`,
+        message: `The second reminder goes at most ${hoursWords(bounds.nudgeSecondHours.max)} after the interview ends. Switch it off for no second reminder.`,
       });
     else if (first !== null && got.hours <= first)
       problems.push({
         field: "nudge.second",
-        message: "The second nudge has to come after the first.",
+        message: "The second reminder has to come after the first.",
       });
     else second = got.hours;
   }

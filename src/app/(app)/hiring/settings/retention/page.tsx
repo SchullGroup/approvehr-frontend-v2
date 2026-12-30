@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { RetentionScreen } from "./retention-screen";
 
 export const metadata: Metadata = {
-  title: "Data retention",
-  description: "How long rejected and withdrawn candidates are kept.",
+  title: "How long candidates are kept",
+  description:
+    "When rejected and withdrawn candidates are deleted, and what is never deleted.",
 };
 
 export default function RetentionPage() {

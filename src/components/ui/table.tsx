@@ -12,15 +12,20 @@ import type { SortOrder } from "@/lib/use-list-query";
 export function TableWrap({
   className,
   caption,
+  boxed = false,
   children,
 }: {
   className?: string;
+  /** Keep the frame round it. On a page a table is otherwise hairlines alone. */
+  boxed?: boolean;
   /** Describes the table for screen readers. Visually hidden by default. */
   caption?: string;
   children: React.ReactNode;
 }) {
   return (
     <div
+      data-table=""
+      {...(boxed ? { "data-boxed": "" } : {})}
       className={cn(
         "scroll-x rounded-lg border border-line bg-surface",
         className,
@@ -252,10 +257,16 @@ export function TDPrimary({
   subtitle,
   mark,
   avatar,
+  personId,
+  avatarTone,
   className,
 }: {
-  /** A person's name: draws their coloured initials before the title. */
+  /** A person's name: draws their initials before the title. */
   avatar?: string;
+  /** Whose row it is, so their photo shows when they have one. */
+  personId?: string | null | undefined;
+  /** `accent` gives everybody the brand's tint, where the figures should lead. */
+  avatarTone?: "auto" | "accent";
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   /**
@@ -271,9 +282,18 @@ export function TDPrimary({
       className={cn("px-4 py-3 text-left align-middle font-normal", className)}
     >
       <span className="flex items-center gap-3">
-        {avatar && <Avatar name={avatar} size="sm" />}
+        {avatar && (
+          <Avatar
+            name={avatar}
+            employeeId={personId}
+            size="sm"
+            {...(avatarTone ? { tone: avatarTone } : {})}
+          />
+        )}
         <span className="min-w-0">
-          <span className="block text-body-sm font-medium text-ink">
+          {/* A name is ink even where it is a link: a column of blue names is the
+              loudest thing on a page, and the whole row opens anyway. */}
+          <span className="block text-body-sm font-medium text-ink [&_a]:text-ink">
             {title}
             {mark && <AttentionMark text={mark} className="ml-1.5" />}
           </span>

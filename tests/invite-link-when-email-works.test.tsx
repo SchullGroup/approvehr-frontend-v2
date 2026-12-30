@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui";
 
@@ -179,26 +180,14 @@ describe("somebody was invited and the email never arrived", () => {
  * The same way in, from the list of everybody who has not accepted.
  *
  * The person's record is where you go if you already know who you are looking
- * for. Settings → Roles → Invitations is where you go when somebody says "we
- * invited them last week and they still cannot get in" — it is precisely the
- * list of people in that state, and the only two actions on a row were Resend
- * (the same mail, to the same address that already swallowed one) and Revoke.
+ * for. Settings, Access, People is where you go when somebody says "we invited
+ * them last week and they still cannot get in": an invitation is a line there, and
+ * sending the same mail to the address that already swallowed one is not enough.
  */
-const { InvitationsCard } =
-  await import("@/app/(app)/settings/roles/roles-screen");
+const { PeopleTab, joinPeople } =
+  await import("@/app/(app)/settings/roles/people-tab");
 
-const invitesState = (rows: (typeof pendingRows)["current"]) => ({
-  invites: rows,
-  loading: false,
-  error: null,
-  connected: true,
-  reload: () => {},
-  send: () => Promise.reject(new Error("not part of this test")),
-  resend: () => Promise.reject(new Error("not part of this test")),
-  revoke: () => Promise.reject(new Error("not part of this test")),
-});
-
-describe("the invitations panel", () => {
+describe("an invitation on Access", () => {
   const row = {
     userId: "user-1",
     employeeId: "emp-1",
@@ -206,48 +195,59 @@ describe("the invitations panel", () => {
     name: "Grace Okafor",
     roles: ["Employee"],
     invitedAt: "2026-09-10T09:00:00.000Z",
+    expiresAt: null,
     expired: false,
   };
 
-  it("offers a link beside resend and revoke", () => {
-    const linked: string[] = [];
+  const people = (props: {
+    canInvite: boolean;
+    onLink?: (invite: { userId: string }) => void;
+  }) =>
     wrap(
-      <InvitationsCard
-        invites={
-          invitesState([row]) as unknown as Parameters<
-            typeof InvitationsCard
-          >[0]["invites"]
-        }
-        canInvite
-        onInvite={() => {}}
+      <PeopleTab
+        people={joinPeople([], [], [row], [])}
+        loading={false}
+        error={null}
+        onRetry={() => {}}
+        canManage
+        canInvite={props.canInvite}
+        onRoles={() => {}}
         onResend={() => {}}
+        onLink={props.onLink ?? (() => {})}
         onRevoke={() => {}}
-        onLink={(invite) => linked.push(invite.userId)}
+        onRecord={() => {}}
       />,
     );
+  const openMenu = () =>
+    userEvent.click(
+      screen.getByRole("button", { name: "More actions for Grace Okafor" }),
+    );
 
-    screen.getByRole("button", { name: /Copy link/ }).click();
+  it("offers a link beside sending it again and cancelling it", async () => {
+    const linked: string[] = [];
+    people({ canInvite: true, onLink: (invite) => linked.push(invite.userId) });
+    await openMenu();
+
+    expect(
+      screen.getByRole("menuitem", { name: "Send the invitation again" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Cancel the invitation" }),
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "Get a link to send them" }),
+    );
     expect(linked).toEqual(["user-1"]);
   });
 
-  /* The panel is `INVITE_STAFF`-gated as a whole, and the row actions follow
-     it. A reader who cannot invite must not be offered a way into an account. */
-  it("offers nothing to somebody who cannot invite", () => {
-    wrap(
-      <InvitationsCard
-        invites={
-          invitesState([row]) as unknown as Parameters<
-            typeof InvitationsCard
-          >[0]["invites"]
-        }
-        canInvite={false}
-        onInvite={() => {}}
-        onResend={() => {}}
-        onRevoke={() => {}}
-        onLink={() => {}}
-      />,
-    );
+  /* `INVITE_STAFF` is its own permission. A reader who cannot invite must not be
+     offered a way into an account, whatever else they can manage. */
+  it("offers none of the three to somebody who cannot invite", async () => {
+    people({ canInvite: false });
+    await openMenu();
 
-    expect(screen.queryByRole("button", { name: /Copy link/ })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Change roles" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /invitation/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /link/i })).toBeNull();
   });
 });

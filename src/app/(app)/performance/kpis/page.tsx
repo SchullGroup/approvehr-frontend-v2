@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { KpisScreen } from "./kpis-screen";
 
 export const metadata: Metadata = {
@@ -7,29 +8,15 @@ export const metadata: Metadata = {
     "What people are aiming at, and how far along it is, yours, your team's, or the company's.",
 };
 
-const one = (value: string | string[] | undefined): string | null =>
-  typeof value === "string" && value !== "" ? value : null;
-
 /**
- * Whose objectives and, for the whole company, which department are in the
- * address (`?scope=company&department=<id>`), so a department's list can be
- * linked and survives a refresh. The To agree tab is `?tab=agree`.
+ * Whose objectives, which department, the search and the order are all in the
+ * address (`?scope=team&department=<id>&q=…`), read by the screen itself so a
+ * change does not go back to the server. The To agree tab is `?tab=agree`.
  */
-export default async function PerformanceKpisPage({
-  searchParams,
-}: {
-  searchParams: Promise<{
-    scope?: string | string[];
-    department?: string | string[];
-    tab?: string | string[];
-  }>;
-}) {
-  const { scope, department, tab } = await searchParams;
+export default function PerformanceKpisPage() {
   return (
-    <KpisScreen
-      scope={one(scope)}
-      department={one(department)}
-      tab={one(tab)}
-    />
+    <Suspense>
+      <KpisScreen />
+    </Suspense>
   );
 }

@@ -16,6 +16,7 @@ import {
   type ScorecardRecommendation,
 } from "@/lib/api/recruitment";
 import type { ScorecardInput } from "@/lib/hiring/comms/model";
+import { cn } from "@/lib/cn";
 import { scoreOfRatings } from "@/lib/hiring/comms/score";
 import { sentenceOf } from "@/lib/hiring/pipeline/errors";
 
@@ -74,6 +75,12 @@ const weightProblem = (text: string): string | null => {
 
 let added = 0;
 
+/** What is rated, its score, and its weight once somebody asked for weights. */
+const columns = (weights: boolean): string =>
+  weights
+    ? "grid gap-3 grid-cols-[minmax(0,1fr)_7rem_5rem]"
+    : "grid gap-3 grid-cols-[minmax(0,1fr)_8rem]";
+
 export function ScorecardDialog({
   open,
   onClose,
@@ -96,6 +103,9 @@ export function ScorecardDialog({
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  /* Weights, and rating something that is not on the list, are for the few panels
+     that agreed on them. */
+  const [more, setMore] = useState(false);
   const [wasOpen, setWasOpen] = useState(false);
 
   /* Each time it opens it starts blank, so the last interview's ratings are never
@@ -109,6 +119,7 @@ export function ScorecardDialog({
       setBusy(false);
       setTried(false);
       setRefused(null);
+      setMore(false);
     }
   }
 
@@ -133,6 +144,7 @@ export function ScorecardDialog({
 
   async function submit() {
     setTried(true);
+    if (badWeight) setMore(true);
     setRefused(null);
     if (nothing || badWeight || unnamed) return;
     setBusy(true);
@@ -158,12 +170,12 @@ export function ScorecardDialog({
     <Modal
       open={open}
       onClose={onClose}
-      size="lg"
+      size="md"
       title={title}
       {...(description ? { description } : {})}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button variant="accent" loading={busy} onClick={() => void submit()}>
@@ -172,128 +184,8 @@ export function ScorecardDialog({
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        <p className="text-body-sm text-muted">
-          Score each thing from 1 to 5. The weight is how much it counts: leave
-          it at 1 unless the panel agreed otherwise.
-        </p>
-        <div
-          aria-hidden="true"
-          className="-mb-2 hidden gap-3 text-meta text-muted sm:grid sm:grid-cols-[minmax(0,1fr)_9rem_6rem]"
-        >
-          <span>What you are rating</span>
-          <span>Score</span>
-          <span>Weight</span>
-        </div>
-        <ul className="flex flex-col gap-3">
-          {rows.map((row) => {
-            const problem =
-              tried && row.score !== "" ? weightProblem(row.weight) : null;
-            return (
-              <li
-                key={row.id}
-                className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem_6rem] sm:items-end"
-              >
-                {row.custom ? (
-                  <Field label="Competency">
-                    <Input
-                      value={row.competency}
-                      maxLength={80}
-                      placeholder="What are you rating?"
-                      onChange={(event) =>
-                        patch(row.id, { competency: event.target.value })
-                      }
-                    />
-                  </Field>
-                ) : (
-                  <p className="text-body-sm font-medium text-ink sm:pb-2.5">
-                    {row.competency}
-                  </p>
-                )}
-                <div className="flex flex-col gap-1">
-                  {/* A heading row names these on a wide screen; on a phone each
-                      sits above its own box. The box's own name is the label. */}
-                  <span
-                    aria-hidden="true"
-                    className="text-meta text-muted sm:hidden"
-                  >
-                    Score
-                  </span>
-                  <Select
-                    aria-label={`Score for ${row.competency || "this competency"}`}
-                    value={row.score}
-                    placeholder="Not rated"
-                    onChange={(event) =>
-                      patch(row.id, { score: event.target.value })
-                    }
-                  >
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <option key={n} value={String(n)}>
-                        {n} / 5
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span
-                    aria-hidden="true"
-                    className="text-meta text-muted sm:hidden"
-                  >
-                    Weight
-                  </span>
-                  <Input
-                    inputMode="decimal"
-                    aria-label={`Weight for ${row.competency || "this competency"}`}
-                    aria-invalid={problem ? true : undefined}
-                    value={row.weight}
-                    onChange={(event) =>
-                      patch(row.id, { weight: event.target.value })
-                    }
-                  />
-                  {problem && (
-                    <p role="alert" className="text-meta text-danger-text">
-                      {problem}
-                    </p>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-
-        <div>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={rows.length >= MAX_ROWS}
-            onClick={() => {
-              added += 1;
-              setRows((list) => [
-                ...list,
-                {
-                  id: `c${String(added)}`,
-                  competency: "",
-                  custom: true,
-                  score: "",
-                  weight: "1",
-                },
-              ]);
-            }}
-          >
-            <Plus aria-hidden="true" className="size-3.5" />
-            Rate something else
-          </Button>
-        </div>
-
-        <p className="rounded-md bg-sunken px-3 py-2 text-body-sm text-body">
-          {soFar !== null
-            ? `Score so far: ${soFar.toFixed(2)} out of 5. Each rating counts in proportion to its weight, and what is not rated is left out.`
-            : badWeight
-              ? "Fix the weights to see the score."
-              : "Rate something to see the score it comes to."}
-        </p>
-
-        <Field label="Recommendation" optional>
+      <div className="flex flex-col gap-5">
+        <Field label="Recommendation">
           <Select
             value={recommendation}
             onChange={(event) =>
@@ -310,7 +202,82 @@ export function ScorecardDialog({
             ))}
           </Select>
         </Field>
-        <Field label="Notes" optional>
+
+        <div className="flex flex-col gap-2">
+          <div
+            aria-hidden="true"
+            className={cn("text-body-sm text-muted", columns(more))}
+          >
+            <span className="font-medium text-ink">Scores</span>
+            <span>Out of 5</span>
+            {more && <span>Weight</span>}
+          </div>
+          <ul className="flex flex-col gap-2">
+            {rows.map((row) => {
+              const problem =
+                tried && row.score !== "" ? weightProblem(row.weight) : null;
+              return (
+                <li key={row.id} className={cn("items-center", columns(more))}>
+                  {row.custom ? (
+                    <Field label="Competency" hideLabel>
+                      <Input
+                        value={row.competency}
+                        maxLength={80}
+                        placeholder="What are you rating?"
+                        onChange={(event) =>
+                          patch(row.id, { competency: event.target.value })
+                        }
+                      />
+                    </Field>
+                  ) : (
+                    <p className="text-body-sm text-ink">{row.competency}</p>
+                  )}
+                  <Select
+                    aria-label={`Score for ${row.competency || "this competency"}`}
+                    value={row.score}
+                    placeholder="Not rated"
+                    onChange={(event) =>
+                      patch(row.id, { score: event.target.value })
+                    }
+                  >
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={String(n)}>
+                        {n}
+                      </option>
+                    ))}
+                  </Select>
+                  {more && (
+                    <Input
+                      inputMode="decimal"
+                      aria-label={`Weight for ${row.competency || "this competency"}`}
+                      aria-invalid={problem ? true : undefined}
+                      value={row.weight}
+                      onChange={(event) =>
+                        patch(row.id, { weight: event.target.value })
+                      }
+                    />
+                  )}
+                  {problem && (
+                    <p
+                      role="alert"
+                      className="col-span-full text-meta text-danger-text"
+                    >
+                      {problem}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {soFar !== null && (
+            <p className="tabular text-body-sm text-muted">
+              Score so far: {soFar.toFixed(2)} out of 5. What is not rated is
+              left out.
+            </p>
+          )}
+        </div>
+
+        <Field label="Notes">
           <Textarea
             rows={3}
             value={notes}
@@ -318,21 +285,55 @@ export function ScorecardDialog({
           />
         </Field>
 
+        {more && (
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-body-sm text-muted">
+              The weight is how much a score counts. Leave it at 1 unless the
+              panel agreed otherwise.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={rows.length >= MAX_ROWS}
+              onClick={() => {
+                added += 1;
+                setRows((list) => [
+                  ...list,
+                  {
+                    id: `c${String(added)}`,
+                    competency: "",
+                    custom: true,
+                    score: "",
+                    weight: "1",
+                  },
+                ]);
+              }}
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              Rate something else
+            </Button>
+          </div>
+        )}
+        <button
+          type="button"
+          aria-expanded={more}
+          onClick={() => setMore((was) => !was)}
+          className="self-start text-body-sm font-medium text-accent-text underline-offset-2 hover:underline"
+        >
+          {more ? "Less" : "More"}
+        </button>
+
         {tried && nothing && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm font-medium text-ink">
             Rate at least one thing, or give a recommendation.
           </p>
         )}
         {tried && unnamed && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm font-medium text-ink">
             Name what you are rating, or clear its score.
           </p>
         )}
-        {refused && (
-          <Callout tone="danger" title="The scorecard was not accepted">
-            {refused}
-          </Callout>
-        )}
+        {refused && <Callout tone="danger">{refused}</Callout>}
       </div>
     </Modal>
   );

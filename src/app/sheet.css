@@ -1,0 +1,116 @@
+/* ==========================================================================
+   Cards, tables, figures and fold-outs on a page.
+
+   Every page is one white sheet (`LedgerPage`, which the shell puts round all of
+   them): sections separated by space and a hairline, never boxes on a page of
+   boxes. A `Card` placed on one is therefore drawn as a section of the page, a
+   `TableWrap` as hairlines alone and a `Stat` as a figure under its name.
+
+   `data-boxed` keeps the box, for the few things that really are objects to
+   pick from: a template in a gallery, a plan in a price list. Dialogs and side
+   panels are drawn outside the sheet and are not touched.
+   ========================================================================== */
+
+[data-sheet] [data-card]:not([data-boxed]) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-sheet] [data-card]:not([data-boxed]) > [data-card-header] {
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0 0.5rem;
+}
+
+[data-sheet] [data-card]:not([data-boxed]) > [data-card-body] {
+  padding: 1rem 0 0;
+}
+
+[data-sheet] [data-card]:not([data-boxed]) > [data-card-footer] {
+  padding: 0.875rem 0 0;
+  background: transparent;
+}
+
+/* A table straight on the card runs to the page's own edges. */
+[data-sheet] [data-card]:not([data-boxed]) :is(th, td):first-child {
+  padding-left: 0;
+}
+[data-sheet] [data-card]:not([data-boxed]) :is(th, td):last-child {
+  padding-right: 0;
+}
+
+/* A fold-out is a line of the page that opens, with its content under it. */
+[data-sheet] [data-disclosure] {
+  border-width: 1px 0;
+  border-radius: 0;
+}
+[data-sheet] [data-disclosure] + [data-disclosure] {
+  border-top-width: 0;
+}
+[data-sheet] [data-disclosure-button] {
+  align-items: center;
+  border-radius: 0;
+  padding: 0.875rem 0;
+}
+[data-sheet] [data-disclosure-button]:hover {
+  background: transparent;
+}
+[data-sheet] [data-disclosure-panel] {
+  border-top: 0;
+  padding: 0.25rem 0 1.25rem;
+}
+
+/* A table is its rows. The frame and the tinted heading go; the line under the
+   last row stays, so the table has an end. */
+[data-sheet] [data-table]:not([data-boxed]) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+[data-sheet] [data-table]:not([data-boxed]) thead {
+  background: transparent;
+}
+[data-sheet] [data-table]:not([data-boxed]) tbody {
+  border-bottom: 1px solid var(--color-line);
+}
+[data-sheet] [data-table]:not([data-boxed]) :is(th, td):first-child {
+  padding-left: 0;
+}
+[data-sheet] [data-table]:not([data-boxed]) :is(th, td):last-child {
+  padding-right: 0;
+}
+
+/* A row's own menu is part of the row until it is wanted. */
+[data-sheet]
+  :is(td, li)
+  button[aria-haspopup="menu"]:not(:hover, [aria-expanded="true"]) {
+  background: transparent;
+}
+
+/* Closer columns on a phone, so the last one is not pushed off the side. */
+@media (max-width: 639px) {
+  [data-sheet]
+    [data-table]:not([data-boxed])
+    :is(th, td):not(:first-child, :last-child) {
+    padding-inline: 0.5rem;
+  }
+  [data-sheet] [data-table]:not([data-boxed]) :is(th, td):first-child {
+    padding-right: 0.5rem;
+  }
+  /* Not the one cell of a group heading: it lines up with the rows under it. */
+  [data-sheet]
+    [data-table]:not([data-boxed])
+    :is(th, td):last-child:not(:first-child) {
+    padding-left: 0.5rem;
+  }
+}
+
+/* Figures stand on the page, side by side, with the line that ties them. */
+[data-sheet] [data-stat] {
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.875rem 0 0;
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AnswerText, settled } from "@/components/ai/answer-text";
 import { AssistantOrb } from "@/components/portal/assistant-orb";
 import type { Live, Step } from "@/lib/store/ai2-turn";
 
@@ -34,6 +35,11 @@ const RECORD_NAMES: Record<string, string> = {
   announcement: "announcements",
   onboarding: "onboarding",
   exit: "exits",
+  leave_balance: "leave balances",
+  my_payslips: "your payslips",
+  payroll_settings: "payroll settings",
+  company_rules: "company policies",
+  how_to: "how ApproveHR works",
 };
 
 const recordName = (entity: string | undefined): string =>
@@ -121,8 +127,8 @@ export function LiveTurn({ live }: { live: Live }) {
     <div className="flex flex-col gap-2">
       {working && <Working steps={live.steps} />}
       {live.text !== "" && (
-        <p className="max-w-[44rem] rounded-lg border border-line bg-canvas px-3 py-2 text-body-sm leading-relaxed whitespace-pre-wrap text-ink">
-          {live.text}
+        <p className="text-body-sm leading-relaxed whitespace-pre-wrap text-ink">
+          <AnswerText>{settled(live.text)}</AnswerText>
           <span
             aria-hidden="true"
             className="ml-0.5 inline-block h-4 w-px animate-pulse bg-muted align-text-bottom"

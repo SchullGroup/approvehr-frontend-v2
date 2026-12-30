@@ -165,7 +165,7 @@ describe("rejecting a person", () => {
       kindLabel: "Not taking them forward",
     });
     expect(emailsOf(out.book, app.id)[0]).toMatchObject({
-      because: "Rejected, with a decline email",
+      because: "Turned down, with a decline email",
       templateName: "Kind decline",
     });
   });
@@ -430,7 +430,8 @@ describe("retention", () => {
   it("takes whole months from 1 to 120, in the API's words", () => {
     expect(setRetention(book, 0)).toMatchObject({
       ok: false,
-      error: "At least a month, or clear it to keep rejected candidates.",
+      error:
+        "At least a month, or clear it to keep candidates who were turned down.",
     });
     expect(setRetention(book, 1.5)).toMatchObject({
       ok: false,

@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Scale } from "lucide-react";
-import { Card, EmptyState, LoadState, Select } from "@/components/ui";
+import { EmptyState, LoadState, Select } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { periodInPlay } from "@/lib/api/performance";
 import { useAppraisals } from "@/lib/store/performance";
@@ -37,10 +36,7 @@ export function FairnessHome() {
   if (appraisals.loading || appraisals.error || cycleId === null) {
     return (
       <>
-        <PageHeader
-          breadcrumb={[{ href: "/performance", label: "Performance" }]}
-          title="Fairness check"
-        />
+        <PageHeader title="Fairness check" />
         <PageBody>
           <LoadState
             loading={appraisals.loading}
@@ -49,13 +45,10 @@ export function FairnessHome() {
             onRetry={appraisals.reload}
             hasData={!appraisals.loading && appraisals.error === null}
           >
-            <Card>
-              <EmptyState
-                icon={<Scale aria-hidden="true" />}
-                title="No period to check yet"
-                description="The fairness check compares scores once an appraisal period has started."
-              />
-            </Card>
+            <EmptyState
+              title="No period to check yet"
+              description="Scores are compared once an appraisal period has started."
+            />
           </LoadState>
         </PageBody>
       </>
@@ -66,6 +59,7 @@ export function FairnessHome() {
     <FairnessScreen
       key={cycleId}
       cycleId={cycleId}
+      home
       picker={
         choices.length > 1 ? (
           <Select

@@ -175,19 +175,13 @@ async function fillAndAdd(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("the tick in the dialog", () => {
-  it("is unticked by default, and says in a line what it does", async () => {
+  it("is unticked by default", async () => {
     const user = userEvent.setup();
     renderInToasts(<Harness canNotify onAdd={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Open it" }));
 
     expect(tick()).toBeInTheDocument();
     expect(tick()).not.toBeChecked();
-    /* In words on the page, not behind an icon. */
-    expect(
-      screen.getByText(
-        "Sends them a notification that a document was added to their file. They can open it under Documents.",
-      ),
-    ).toBeVisible();
   });
 
   it("sends notifyEmployee: true only when it was ticked", async () => {

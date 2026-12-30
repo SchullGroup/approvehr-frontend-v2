@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { ArrowRight, Loader2, Search, X } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { ButtonLink, Field, IconButton, Input } from "@/components/ui";
+import {
+  ButtonLink,
+  Field,
+  IconButton,
+  Input,
+  TextLink,
+} from "@/components/ui";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { useKbSearch } from "@/lib/store/knowledge";
 
@@ -31,6 +37,7 @@ export function KbSearch({
   label = "Search help articles",
   placeholder = "Search help articles, e.g. “payslip”",
   limit = 6,
+  browse = false,
 }: {
   className?: string;
   /** Visible label. Keep it a question the reader would ask. */
@@ -38,6 +45,8 @@ export function KbSearch({
   placeholder?: string;
   /** How many hits to show. The API is paged; this is the first page. */
   limit?: number;
+  /** Offer the whole shelf beside the box, for a page that does not show it. */
+  browse?: boolean;
 } = {}) {
   const search = useKbSearch({ pageSize: limit });
 
@@ -68,6 +77,12 @@ export function KbSearch({
         </div>
       </Field>
 
+      {browse && search.query.length === 0 && (
+        <p className="text-body-sm">
+          <TextLink href="/help/kb">See all help articles</TextLink>
+        </p>
+      )}
+
       {/* One live region for every outcome, so a screen reader hears each
           answer once rather than the list rebuilt per keystroke. The spinner is
           a bare icon rather than `Spinner`, which carries its own `role=status`
@@ -87,24 +102,18 @@ export function KbSearch({
 
         {search.answered && search.hits.length > 0 && (
           <>
-            {search.total > search.hits.length && (
-              <p className="text-meta text-muted">
-                {`${search.total} articles, showing the top ${search.hits.length}`}
-              </p>
-            )}
-            <ul className="flex flex-col gap-1.5">
+            <ul className="divide-y divide-line border-y border-line">
               {search.hits.map((hit) => (
                 <li key={hit.id}>
                   <Link
                     href={`/help/kb/${hit.slug}`}
                     className={cn(
-                      "group flex items-start gap-3 rounded-md border border-line p-3",
-                      "transition-colors duration-100 hover:bg-canvas",
-                      "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-accent/25",
+                      "group flex items-start gap-3 py-3",
+                      "focus-visible:outline-2 focus-visible:outline-accent-text",
                     )}
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block text-body-sm font-medium text-ink">
+                      <span className="block font-medium text-ink underline-offset-4 group-hover:underline">
                         {hit.title}
                       </span>
                       <span className="mt-0.5 block text-body-sm leading-relaxed text-muted">
@@ -123,17 +132,19 @@ export function KbSearch({
         )}
 
         {search.answered && search.hits.length === 0 && !search.error && (
-          <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-canvas p-3.5">
-            <p className="min-w-0 flex-1 text-body-sm text-body">
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-body-sm text-body">
               No article answers{" "}
               <span className="font-medium text-ink">
                 &ldquo;{search.term}&rdquo;
               </span>{" "}
               yet.
             </p>
-            <ButtonLink href="/help" variant="accent" size="sm">
-              Ask the help desk
-            </ButtonLink>
+            {!browse && (
+              <ButtonLink href="/help" variant="outline" size="sm">
+                Ask the help desk
+              </ButtonLink>
+            )}
           </div>
         )}
       </div>

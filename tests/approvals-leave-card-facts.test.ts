@@ -74,7 +74,12 @@ describe("a leave card in the inbox", () => {
   });
 
   it("is drawn on the card", () => {
-    const inbox = readFileSync("src/app/(app)/approvals/inbox.tsx", "utf8");
-    expect(inbox).toContain("<LeaveFacts leave={item.leave} />");
+    const inbox = readFileSync(
+      "src/app/(app)/approvals/request-detail.tsx",
+      "utf8",
+    );
+    expect(inbox).toContain(
+      "<LeaveFacts leave={item.leave} href={item.href} />",
+    );
   });
 });

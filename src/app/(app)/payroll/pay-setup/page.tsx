@@ -5,20 +5,12 @@ import { paySetupTabFrom } from "./tabs";
 export const metadata: Metadata = {
   title: "Pay setup",
   description:
-    "Allowances, bonuses, deductions and payroll settings in one place, with what each one does to tax, pension and take-home pay.",
+    "What people are paid and what comes off it: salary, allowances, tax, pension, deductions and benefits.",
 };
 
 /**
- * The tab is read here, on the server, and handed down as a prop.
- *
- * `useSearchParams` in the screen would force the whole page into a Suspense
- * boundary and a client-side read for one string. A prop is simpler and cannot
- * be forgotten — the same call the reset-password page makes, for the same
- * reason.
- *
- * `paySetupTabFrom` comes from `./tabs`, not from the screen: the screen is a
- * client module, and calling a function exported from one inside a server
- * component throws at request time while passing `tsc` and `lint` cleanly.
+ * Which tab is open is read here, on the server, and handed down as a prop, so
+ * a link to one opens it.
  */
 export default async function PaySetupPage({
   searchParams,

@@ -539,7 +539,9 @@ export function setRetention(book: DemoBook, months: number | null): Op {
   if (months !== null) {
     if (!Number.isInteger(months)) return fail("Months are a whole number.");
     if (months < 1)
-      return fail("At least a month, or clear it to keep rejected candidates.");
+      return fail(
+        "At least a month, or clear it to keep candidates who were turned down.",
+      );
     if (months > 120)
       return fail(
         "Ten years is the longest this takes. Clear it to keep them.",

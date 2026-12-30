@@ -9,8 +9,8 @@ import type { ApiRound, ApiRoundDetail } from "@/lib/api/review-rounds";
  * The page where the person an appraisal is about reads HR's request and answers it.
  *
  * What is proved: they read HR's note and, only if HR chose, the manager's rating in the company's
- * words, and nothing else of HR's or the manager's; they can write a comment, with a counter and a
- * server's limit, and attach files; Send is shut until there is a comment or a file; sending asks first
+ * words, and nothing else of HR's or the manager's; they can write a comment within the
+ * server's limit and attach files; nothing is sent without a comment or a file; sending asks first
  * and says it cannot be changed; a refusal is the server's own sentence and what was typed is kept;
  * after it is sent the page shows what they sent, read only; and a request that was closed, or that is
  * read by somebody who is not the person, says so and offers nothing.
@@ -42,6 +42,10 @@ vi.mock("@/lib/store/performance", async (importOriginal) => ({
         { level: 2, label: "Below Expectations" },
       ],
     },
+    loading: false,
+  }),
+  useAppraisals: () => ({
+    mine: { toComplete: [{ id: "next-1", kind: "SELF", submitted: false }] },
     loading: false,
   }),
 }));
@@ -149,8 +153,8 @@ const mount = () =>
     </ToastProvider>,
   );
 
-const comment = () => screen.getByRole("textbox", { name: /Your comment/ });
-const send = () => screen.getByRole("button", { name: "Send your response" });
+const comment = () => screen.getByRole("textbox", { name: /Your response/ });
+const send = () => screen.getByRole("button", { name: "Send to HR" });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -172,22 +176,20 @@ describe("what the person reads", () => {
   it("is HR's note, the period and the reference, and nothing about the manager's rating", () => {
     mount();
     expect(
-      screen.getByRole("heading", { name: "A request about your appraisal" }),
+      screen.getByRole("heading", { name: "HR asked about your appraisal" }),
     ).toBeInTheDocument();
     expect(screen.getByText("H2 2026 Appraisal")).toBeInTheDocument();
     expect(
       screen.getByText("Please explain how this rating was reached for you."),
     ).toBeInTheDocument();
     expect(screen.getByText(/RR-4F2A91/)).toBeInTheDocument();
-    expect(screen.queryByText(/manager's rating/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/manager's rating/i)).not.toBeInTheDocument();
   });
 
   it("is the manager's rating, in the company's words, when HR chose to show it", () => {
     state.detail = detail({}, { rating: 2, ratingMax: 5 });
     mount();
-    expect(
-      screen.getByText(/HR showed you the manager's rating/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Your manager's rating")).toBeInTheDocument();
     expect(screen.getByText("Below Expectations")).toBeInTheDocument();
   });
 
@@ -204,56 +206,18 @@ describe("what the person reads", () => {
 describe("writing the response", () => {
   it("cannot be sent until there is a comment or a file", async () => {
     mount();
-    expect(send()).toBeDisabled();
-    await userEvent.type(comment(), "My side of it.");
-    expect(send()).toBeEnabled();
-  });
-
-  it("can be sent with a file alone", async () => {
-    state.detail = detail(
-      {},
-      {
-        files: [
-          {
-            id: "f1",
-            filename: "scan.pdf",
-            contentType: "application/pdf",
-            sizeBytes: 100,
-          },
-        ],
-      },
-    );
-    mount();
-    expect(send()).toBeEnabled();
-  });
-
-  it("counts the comment, and says a comment that is too long in the server's sentence, without cutting it", async () => {
-    mount();
-    await userEvent.click(comment());
-    await userEvent.paste("y".repeat(4001));
-    expect(screen.getByText("Keep it to 4000 characters.")).toBeInTheDocument();
-    expect(comment()).toHaveValue("y".repeat(4001));
-    expect(send()).toBeDisabled();
-    expect(screen.getByText("4,001 of 4,000 characters")).toBeInTheDocument();
-  });
-
-  it("says before the press that it cannot be changed, and asks first", async () => {
-    mount();
-    expect(
-      screen.getByText("Once you send it, it cannot be changed."),
-    ).toBeInTheDocument();
-    await userEvent.type(comment(), "  My side of it.  ");
     await userEvent.click(send());
     expect(
-      screen.getByRole("heading", { name: "Send your response?" }),
+      screen.getByText("Write a comment or attach a file."),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await userEvent.type(comment(), "My side of it.");
+    await userEvent.click(send());
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(state.respond).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Send it" }));
-    expect(state.respond).toHaveBeenCalledWith("round-1", "My side of it.");
-    await waitFor(() => expect(state.reload).toHaveBeenCalled());
   });
 
-  it("sends no comment at all when only files were attached", async () => {
+  it("can be sent with a file alone, and then sends no comment at all", async () => {
     state.detail = detail(
       {},
       {
@@ -271,6 +235,38 @@ describe("writing the response", () => {
     await userEvent.click(send());
     await userEvent.click(screen.getByRole("button", { name: "Send it" }));
     expect(state.respond).toHaveBeenCalledWith("round-1", undefined);
+  });
+
+  it("says a comment that is too long in the server's sentence, without cutting it", async () => {
+    mount();
+    await userEvent.click(comment());
+    await userEvent.paste("y".repeat(4001));
+    expect(screen.getByText("Keep it to 4000 characters.")).toBeInTheDocument();
+    expect(comment()).toHaveValue("y".repeat(4001));
+    await userEvent.click(send());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("asks first and says it cannot be changed, then ends on what was done with what is next", async () => {
+    mount();
+    await userEvent.type(comment(), "  My side of it.  ");
+    await userEvent.click(send());
+    expect(
+      screen.getByRole("heading", { name: "Send this to HR?" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("You cannot change it after you send it."),
+    ).toBeInTheDocument();
+    expect(state.respond).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Send it" }));
+    expect(state.respond).toHaveBeenCalledWith("round-1", "My side of it.");
+    await waitFor(() => expect(state.reload).toHaveBeenCalled());
+    expect(
+      await screen.findByRole("heading", { name: "Sent to HR" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Write your self-appraisal" }),
+    ).toHaveAttribute("href", "/performance/reviews/next-1/answer");
   });
 
   it("shows the server's own sentence when it refuses, and keeps what was typed", async () => {
@@ -296,7 +292,6 @@ describe("writing the response", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Attach a file" }),
     );
-    await userEvent.click(screen.getByRole("button", { name: "Attach it" }));
     expect(state.addFile).toHaveBeenCalledWith("round-1", {
       filename: "scan.pdf",
       contentBase64: "AAAA",
@@ -333,7 +328,7 @@ describe("writing the response", () => {
     ).toBeInTheDocument();
   });
 
-  it("says the files are all there is room for, rather than offering a picker that would refuse", () => {
+  it("offers no picker once the files are all there is room for", () => {
     state.detail = detail(
       {
         can: {
@@ -366,9 +361,8 @@ describe("writing the response", () => {
     expect(
       screen.queryByRole("button", { name: "Attach a file" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/You can attach 2 files, and that is all of them\./),
-    ).toBeInTheDocument();
+    expect(screen.getByText("a.pdf")).toBeInTheDocument();
+    expect(screen.getByText("b.pdf")).toBeInTheDocument();
   });
 });
 
@@ -405,13 +399,11 @@ describe("after it is sent", () => {
     );
     mount();
     expect(screen.getByText("My side of it.")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Sent on 3 Dec 2026\. It cannot be changed\./),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Sent 3 Dec 2026")).toBeInTheDocument();
     expect(screen.getByText("scan.pdf")).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Send your response" }),
+      screen.queryByRole("button", { name: "Send to HR" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("With HR")).toBeInTheDocument();
   });

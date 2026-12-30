@@ -259,7 +259,7 @@ describe("the same editor on the assistant's first page", () => {
       await user.click(await screen.findByRole("button", { name: label }));
     }
     await user.click(
-      await screen.findByRole("button", { name: /^Create H1 2027/ }),
+      await screen.findByRole("button", { name: /^Create period/ }),
     );
     await waitFor(() => expect(createCycle).toHaveBeenCalledTimes(1));
   };
@@ -272,7 +272,7 @@ describe("the same editor on the assistant's first page", () => {
     expect(screen.queryByLabelText("Weekly tasks")).toBeNull();
     expect(screen.queryByLabelText("Delivery against objectives")).toBeNull();
     /* Nothing to refuse, so the draft is not held up. */
-    expect(screen.getByRole("button", { name: /Draft it/ })).toBeEnabled();
+    await createIt(user);
   });
 
   it("says nothing about weights that did not load, when it is not drawing any", async () => {
@@ -331,9 +331,11 @@ describe("the same editor on the assistant's first page", () => {
     await describePeriod(user);
     await user.clear(screen.getByLabelText("Weekly tasks"));
     await user.type(screen.getByLabelText("Weekly tasks"), "10");
-    expect(screen.getByRole("button", { name: /Draft it/ })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: /Draft it/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/100/);
     origin = "edited";
     view.rerender(<DraftPeriodWizard />);
-    expect(screen.getByRole("button", { name: /Draft it/ })).toBeEnabled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await createIt(user);
   });
 });

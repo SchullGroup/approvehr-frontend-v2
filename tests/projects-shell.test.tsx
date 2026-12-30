@@ -137,7 +137,7 @@ describe("before there is a project", () => {
     render(<ProjectScreen id="pj-chk" />);
     expect(screen.getByText("This project is not here")).toBeInTheDocument();
     expect(
-      screen.getByText(/may not be part of your access/),
+      screen.getByText(/may have been deleted, or you may not have been added/),
     ).toBeInTheDocument();
   });
 
@@ -172,7 +172,7 @@ describe("before there is a project", () => {
 });
 
 describe("the project", () => {
-  it("shows the header, the six tabs and the board", () => {
+  it("shows the header, the five tabs and the board, with Settings in the menu", async () => {
     render(<ProjectScreen id="pj-chk" />);
     expect(
       screen.getByRole("heading", { level: 1, name: "Checkout Revamp" }),
@@ -189,11 +189,16 @@ describe("the project", () => {
       ["Timeline", "/projects/pj-chk?view=roadmap"],
       ["Progress", "/projects/pj-chk?view=reports"],
       ["List", "/projects/pj-chk?view=issues"],
-      ["Settings", "/projects/pj-chk?view=settings"],
     ]);
     expect(
       screen.getByRole("heading", { name: "Cycle 3" }),
     ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: /^More actions for / }),
+    );
+    expect(
+      screen.getAllByRole("menuitem").map((el) => el.textContent?.trim()),
+    ).toContain("Settings");
   });
 
   it("shows the backlog's sprint lists on ?view=backlog", () => {
@@ -239,7 +244,7 @@ describe("the project", () => {
     view = ready(sampleData(), true);
     render(<ProjectScreen id="pj-chk" />);
     expect(
-      screen.getByText("Only the first 5,000 tasks are shown"),
+      screen.getByText(/^Showing the first 5,000 tasks\./),
     ).toBeInTheDocument();
   });
 
@@ -252,17 +257,18 @@ describe("the project", () => {
 });
 
 describe("the header", () => {
-  it("names a board with cycles, with what that means", async () => {
+  it("says which kind of board it is under About, not in the header", async () => {
     render(<ProjectScreen id="pj-chk" />);
-    expect(screen.getByText("Board with cycles")).toBeInTheDocument();
+    expect(screen.queryByText("Board with cycles")).not.toBeInTheDocument();
     await userEvent.click(
-      screen.getByRole("button", { name: "About board with cycles" }),
+      screen.getByRole("button", { name: /^More actions for / }),
     );
-    expect(
-      await screen.findByText(
-        "New tasks wait in Later until you add them to a cycle",
-      ),
-    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: "About this project" }),
+    );
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "Board with cycles",
+    );
   });
 
   it("says nothing about the board type on a simple board", () => {
@@ -351,7 +357,7 @@ describe("?issue= and the drawer", () => {
     search = new URLSearchParams("task=CHK-10");
     render(<ProjectScreen id="pj-chk" />);
     await userEvent.click(
-      await screen.findByRole("button", { name: /CHK-1$/ }),
+      await screen.findByRole("button", { name: "Payments API v2" }),
     );
     expect(replace).toHaveBeenCalledWith("/projects/pj-chk?issue=CHK-1", {
       scroll: false,
@@ -382,7 +388,7 @@ describe("?issue= and the drawer", () => {
     search = new URLSearchParams("issue=CHK-10");
     render(<ProjectScreen id="pj-chk" />);
     await userEvent.click(
-      await screen.findByRole("button", { name: /CHK-1$/ }),
+      await screen.findByRole("button", { name: "Payments API v2" }),
     );
     expect(replace).toHaveBeenCalledWith("/projects/pj-chk?issue=CHK-1", {
       scroll: false,

@@ -30,7 +30,7 @@ const preview = (
     problems: [],
     appraisals: [
       { appraisal: "MANAGER", label: "Manager appraisal", sections: manager },
-      { appraisal: "SELF", label: "Self appraisal", sections: self },
+      { appraisal: "SELF", label: "Self-appraisal", sections: self },
     ],
   }) as unknown as ApiScoringPreview;
 

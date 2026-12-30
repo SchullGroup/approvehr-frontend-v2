@@ -20,6 +20,7 @@ import {
 import type { SectionRateBody } from "@/lib/api/section-rating";
 import { answerKindOf, choicesOf } from "@/lib/performance/answer-kind";
 import {
+  ALL_ON_FORM,
   nothingToRecordWords,
   recordablePicker,
   sectionIdOf,
@@ -44,6 +45,7 @@ import { useOpenSession } from "@/lib/use-open-session";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { useCan } from "@/lib/permissions";
 import { useSession } from "@/lib/store/session";
+import { actionMessage } from "@/lib/use-action";
 import { defaultPeriodId } from "./goal-facts";
 
 /** Whether a 409 is the server saying it is waiting on the person's self review. See `submit`. */
@@ -181,7 +183,18 @@ function RecordLevelForm({
       groupedBySection,
     ],
   );
-  const [competency, setCompetency] = useState("");
+  const [pickedCompetency, setCompetency] = useState("");
+  const offered = (
+    groupedBySection
+      ? picker.groups.flatMap((group) => group.options)
+      : picker.flat
+  ).filter((one) => !one.disabled);
+  /* Changing the period can take away what was picked for the last one. */
+  const competency =
+    recordable.competencies === null ||
+    offered.some((one) => one.value === pickedCompetency)
+      ? pickedCompetency
+      : "";
   const [level, setLevel] = useState("");
   const [target, setTarget] = useState("");
   /** `""` until somebody picks, then `"yes"` or `"no"`. */
@@ -198,8 +211,13 @@ function RecordLevelForm({
   /* Target, period and note, one plain link away. */
   const [more, setMore] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  /** A box that has just been filled in stops saying it is empty. */
+  const settle = (key: string) =>
+    setErrors((found) =>
+      Object.fromEntries(Object.entries(found).filter(([one]) => one !== key)),
+    );
   const [saving, setSaving] = useState(false);
-  /** The API's sentence while this person's self review is not in yet. */
+  /** The API's sentence while this person's self-appraisal is not in yet. */
   const [waiting, setWaiting] = useState<string | null>(null);
   /* The server's own sentence when it refuses this person on this competency, such as a
      managers-only one for somebody who leads nobody. Shown where the choice is made, as it
@@ -396,7 +414,10 @@ function RecordLevelForm({
       <Select
         value={reviewCycleId}
         {...(askPeriod ? { placeholder: "Pick a period" } : {})}
-        onChange={(event) => setReviewCycleId(event.target.value)}
+        onChange={(event) => {
+          setReviewCycleId(event.target.value);
+          settle("period");
+        }}
       >
         {openPeriods.map((period) => (
           <option key={period.id} value={period.id}>
@@ -429,20 +450,22 @@ function RecordLevelForm({
       <div className="flex flex-col gap-4">
         {waiting && (
           <NoticeLine tone="muted">
-            <span>Waiting for their self review. {waiting}</span>
+            <span role="status">{waiting}</span>
             {reviewCycleId && person && (
               <button
                 type="button"
                 disabled={nudged}
-                className="font-medium text-accent-text underline-offset-2 hover:underline disabled:opacity-60"
+                className="font-medium text-accent-text underline-offset-2 hover:underline disabled:no-underline disabled:opacity-60"
                 onClick={() => {
                   void performanceApi
                     .nudgePerson(reviewCycleId, person)
                     .then(() => setNudged(true))
-                    .catch(() => setNudged(true));
+                    .catch((error: unknown) =>
+                      setWaiting(actionMessage(error)),
+                    );
                 }}
               >
-                {nudged ? "Reminded" : "Nudge"}
+                {nudged ? "Reminded" : "Remind them"}
               </button>
             )}
           </NoticeLine>
@@ -457,6 +480,7 @@ function RecordLevelForm({
             placeholder="Pick a person"
             onChange={(event) => {
               setPerson(event.target.value);
+              settle("person");
               setRefused(null);
               setTypedChoice(null);
               setTypedWords(null);
@@ -480,6 +504,10 @@ function RecordLevelForm({
           </Select>
         </Field>
 
+        {/* Asked in the open only when it cannot be guessed, and first: which
+            competencies can be recorded depends on it. */}
+        {askPeriod && periodField}
+
         <Field
           label="Competency"
           required
@@ -493,6 +521,7 @@ function RecordLevelForm({
                  level typed against a five-point scale means nothing against a
                  yes or no, and a pick is one of *that* competency's choices. */
               setCompetency(event.target.value);
+              settle("competency");
               setRefused(null);
               setLevel("");
               setTarget("");
@@ -529,7 +558,7 @@ function RecordLevelForm({
         {refused && (
           <p
             role={refused.alert ? "alert" : "status"}
-            className="-mt-2 text-body-sm text-danger-text"
+            className="-mt-2 text-body-sm text-ink"
           >
             {refused.text}
           </p>
@@ -546,6 +575,11 @@ function RecordLevelForm({
             <p className="-mt-2 text-meta text-muted">
               {nothingToRecordWords(canEditFramework)}
             </p>
+          )}
+        {recordable.competencies !== null &&
+          !picker.empty &&
+          offered.length === 0 && (
+            <p className="-mt-2 text-meta text-muted">{ALL_ON_FORM}</p>
           )}
 
         {kind === "RATING" && (
@@ -565,7 +599,10 @@ function RecordLevelForm({
                     : `${String(step)} of ${String(scaleMax)}`,
               }))}
               value={level ? Number(level) : null}
-              onChange={(next) => setLevel(String(next))}
+              onChange={(next) => {
+                setLevel(String(next));
+                settle("level");
+              }}
             />
           </Field>
         )}
@@ -579,7 +616,10 @@ function RecordLevelForm({
             <Select
               value={boolValue}
               placeholder="Pick yes or no"
-              onChange={(event) => setBoolValue(event.target.value)}
+              onChange={(event) => {
+                setBoolValue(event.target.value);
+                settle("answer");
+              }}
             >
               <option value="yes">Yes</option>
               <option value="no">No</option>
@@ -596,7 +636,10 @@ function RecordLevelForm({
             <Select
               value={choiceOptionId}
               placeholder="Pick a choice"
-              onChange={(event) => setTypedChoice(event.target.value)}
+              onChange={(event) => {
+                setTypedChoice(event.target.value);
+                settle("answer");
+              }}
             >
               {choices.map((choice) => (
                 <option key={choice.id} value={choice.id}>
@@ -617,7 +660,6 @@ function RecordLevelForm({
               <Textarea
                 rows={5}
                 value={words}
-                placeholder="Write the answer"
                 onChange={(event) => setTypedWords(event.target.value)}
               />
             </Field>
@@ -650,9 +692,6 @@ function RecordLevelForm({
             </span>
           </NoticeLine>
         )}
-
-        {/* Asked in the open only when it cannot be guessed. */}
-        {askPeriod && periodField}
 
         {more && (
           <>

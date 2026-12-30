@@ -1,80 +1,49 @@
 "use client";
 
-import {
-  AttentionMark,
-  Button,
-  Disclosure,
-  ProgressMeter,
-} from "@/components/ui";
+import { Disclosure, ProgressMeter } from "@/components/ui";
+import { LedgerSection, StatusLine } from "@/components/ui/ledger";
 import type { ApiApplication, ApiInstalment, ApiLoan } from "@/lib/api/lending";
 import {
   dateText,
+  instalmentTone,
   instalmentWord,
   monthText,
   monthsText,
   nairaText,
 } from "@/lib/lending/words";
-import { cn } from "@/lib/cn";
-
-/**
- * A loan being repaid: how much has come off, what is next, and every instalment as a short
- * vertical timeline. Only an instalment that was missed or part taken gets a mark, and it is
- * ochre, never red. Used for a repaying loan, a loan that is behind, and inside the history drawer.
- */
-
-const MARKS: Partial<Record<ApiInstalment["status"], string>> = {
-  MISSED: "This instalment was not taken from your payslip.",
-  PARTIAL: "Only part of this instalment was taken from your payslip.",
-};
-
-function dot(status: ApiInstalment["status"]): string {
-  if (status === "MISSED" || status === "PARTIAL") return "bg-warning";
-  if (status === "SCHEDULED") return "bg-line-strong";
-  return "bg-accent";
-}
 
 export function InstalmentTimeline({
   loan,
-  className,
+  wide = false,
 }: {
   loan: ApiLoan;
-  className?: string;
+  /** Across a page the three sit on one line; in a side panel they stack. */
+  wide?: boolean;
 }) {
   return (
-    <ol className={cn("flex flex-col", className)} aria-label="Instalments">
-      {loan.instalments.map((instalment, index) => (
+    <ol
+      data-wide={wide}
+      className="divide-y divide-line border-y border-line"
+      aria-label="Instalments"
+    >
+      {loan.instalments.map((instalment) => (
         <li
           key={instalment.sequence}
-          className="relative flex gap-3 pb-4 last:pb-0"
+          className="grid grid-cols-[1fr_auto] items-baseline gap-x-6 gap-y-1 py-3 sm:in-data-[wide=true]:grid-cols-[6rem_1fr_auto]"
         >
-          {index < loan.instalments.length - 1 && (
-            <span
-              aria-hidden="true"
-              className="absolute bottom-0 left-[5px] top-4 w-px bg-line"
-            />
-          )}
-          <span
-            aria-hidden="true"
-            className={cn(
-              "relative z-10 mt-1.5 size-[11px] shrink-0 rounded-full",
-              dot(instalment.status),
-            )}
-          />
-          <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
-            <p className="text-body-sm text-ink">
-              {monthText(instalment.dueDate)}
-              <span className="tabular ml-2 text-muted">
-                {nairaText(instalment.amountKobo)}
-              </span>
-            </p>
-            <p className="inline-flex items-center gap-1 text-meta text-muted">
-              {instalmentWord(instalment.status, loan.lender)}
-              {instalment.deductedAt
-                ? `, ${dateText(instalment.deductedAt)}`
-                : ""}
-              <AttentionMark text={MARKS[instalment.status]} />
-            </p>
-          </div>
+          <span className="text-ink">{monthText(instalment.dueDate)}</span>
+          <StatusLine
+            tone={instalmentTone(instalment.status)}
+            className="order-last col-span-2 sm:in-data-[wide=true]:order-none sm:in-data-[wide=true]:col-span-1"
+          >
+            {instalmentWord(instalment.status, loan.lender)}
+            {instalment.deductedAt
+              ? `, ${dateText(instalment.deductedAt)}`
+              : ""}
+          </StatusLine>
+          <span className="tabular font-medium text-ink">
+            {nairaText(instalment.amountKobo)}
+          </span>
         </li>
       ))}
     </ol>
@@ -133,7 +102,7 @@ export function LoanFacts({
           key={row.term}
           className="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0"
         >
-          <dt className="text-meta text-muted">{row.term}</dt>
+          <dt className="text-body-sm text-muted">{row.term}</dt>
           <dd className="tabular text-right text-body-sm text-ink">
             {row.value}
           </dd>
@@ -143,57 +112,25 @@ export function LoanFacts({
   );
 }
 
+/** Below the figure: how far along it is, every month, and the terms. */
 export function RepaymentView({
   loan,
   application,
-  onAskEarly,
 }: {
   loan: ApiLoan;
   application: ApiApplication | null;
-  /** Opens the ask-to-repay-early confirmation. Left out, the action is not offered. */
-  onAskEarly?: () => void;
 }) {
-  const next = nextInstalment(loan);
-  const asked = loan.earlyRepayRequest;
-  /* `null` is "has not asked"; `undefined` is an API that predates the request, so nothing is
-     offered that it could not take. */
-  const canAsk = onAskEarly !== undefined && asked === null;
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <ProgressMeter
-          value={loan.paidKobo}
-          max={Math.max(loan.totalRepayableKobo, 1)}
-          label={`${nairaText(loan.paidKobo)} of ${nairaText(loan.totalRepayableKobo)} repaid`}
-          showValue={false}
-        />
-        <div className="flex flex-wrap items-center justify-between gap-x-3">
-          {next ? (
-            <p className="text-body-sm text-muted">
-              Next: {monthText(next.dueDate)}, {nairaText(next.amountKobo)}
-            </p>
-          ) : (
-            <span />
-          )}
-          {asked?.status === "OPEN" ? (
-            <p className="text-body-sm text-muted">
-              Early repayment asked on {dateText(asked.askedAt)}
-            </p>
-          ) : canAsk ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={onAskEarly}
-            >
-              Ask to repay early
-            </Button>
-          ) : null}
-        </div>
-      </div>
-
-      <InstalmentTimeline loan={loan} />
-
+    <div className="flex flex-col gap-8">
+      <ProgressMeter
+        value={loan.paidKobo}
+        max={Math.max(loan.totalRepayableKobo, 1)}
+        label={`${nairaText(loan.paidKobo)} of ${nairaText(loan.totalRepayableKobo)} repaid`}
+        showValue={false}
+      />
+      <LedgerSection title="Month by month">
+        <InstalmentTimeline loan={loan} wide />
+      </LedgerSection>
       <Disclosure title="Loan details" level={3} dense>
         <LoanFacts loan={loan} application={application} />
       </Disclosure>

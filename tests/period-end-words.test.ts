@@ -6,8 +6,6 @@ import {
   canEndEarly,
   endEarlyBody,
   endEarlyTitle,
-  endedWords,
-  restoredToast,
 } from "@/lib/performance/period-end";
 
 /**
@@ -107,39 +105,19 @@ describe("the question before a period is ended", () => {
 
   it("says who is told, and what an unscored person finishes with", () => {
     const text = endEarlyBody(1).join(" ");
-    expect(text).toMatch(/whose manager has sent a review is told/);
+    expect(text).toMatch(/whose appraisal has been sent is told/);
     expect(text).toMatch(/Anybody with no score finishes with none/);
   });
 });
 
-describe("what is said afterwards", () => {
-  it("names the people who finish with no score", () => {
-    const words = endedWords("H2 2026", ["Ada Eze", "Bola Ade"]);
-    expect(words.title).toBe("H2 2026 ended and published");
-    expect(words.detail).toBe(
-      "2 people finish with no score: Ada Eze, Bola Ade.",
-    );
-  });
-
-  it("uses the singular for one", () => {
-    expect(endedWords("H2", ["Ada Eze"]).detail).toBe(
-      "1 person finishes with no score: Ada Eze.",
-    );
-  });
-
-  it("says people can read their reviews when nobody is left without a score", () => {
-    expect(endedWords("H2", []).detail).toMatch(/People can now read/);
-  });
-});
-
 describe("archiving says what it does and does not do", () => {
-  it("keeps the forms and scores, keeps the link working and says where to restore it", () => {
+  it("keeps the forms and scores, keeps the link working and says it can be restored", () => {
     expect(ARCHIVE_BODY).toMatch(
       /leaves the list of periods and nothing else changes/,
     );
     expect(ARCHIVE_BODY).toMatch(/forms and scores are kept/);
     expect(ARCHIVE_BODY).toMatch(/a link to it still opens it/);
-    expect(ARCHIVE_BODY).toMatch(/Archived on the Periods tab/);
+    expect(ARCHIVE_BODY).toMatch(/you can restore it/);
   });
 
   it("does not claim a deletion", () => {
@@ -147,11 +125,10 @@ describe("archiving says what it does and does not do", () => {
     expect(archivedToast("H2").detail).not.toMatch(/delet/i);
   });
 
-  it("says where it went, and that it is back", () => {
+  it("says where it went", () => {
     expect(archivedToast("H2 2026").title).toBe("H2 2026 archived");
     expect(archivedToast("H2 2026").detail).toMatch(
-      /Archived on the Periods tab/,
+      /Archived on the Performance page/,
     );
-    expect(restoredToast("H2 2026")).toBe("H2 2026 is back in the list");
   });
 });

@@ -19,7 +19,8 @@ import {
   markPageWords,
   needsOverallMark,
   startingMark,
-  toAnswerLine,
+  answersLeft,
+  answersLeftLine,
 } from "@/app/(focus)/performance/reviews/[id]/answer/focus-logic";
 
 /**
@@ -459,13 +460,15 @@ describe("the overall rating page in the answer flow", () => {
     ).toBe("It counts for 30% of the score in this period.");
   });
 
-  it("says what is left to answer in two words and a number, the questions and the score together", () => {
-    expect(toAnswerLine(0, false)).toBeNull();
-    expect(toAnswerLine(0, true)).toBe("1 to answer");
-    expect(toAnswerLine(1, false)).toBe("1 to answer");
-    expect(toAnswerLine(3, false)).toBe("3 to answer");
-    expect(toAnswerLine(2, true)).toBe("3 to answer");
+  it("counts what is left to answer, the questions, the score and the reason together", () => {
+    expect(answersLeft(0, false)).toBe(0);
+    expect(answersLeft(0, true)).toBe(1);
+    expect(answersLeft(3, false)).toBe(3);
+    expect(answersLeft(2, true, true)).toBe(4);
+    expect(answersLeftLine(1)).toBe("1 answer is still needed.");
+    expect(answersLeftLine(3)).toBe("3 answers are still needed.");
   });
+
   it("opens on no score where the form does not ask for one, whatever is remembered or held", () => {
     expect(startingMark({ asks: false, local: "4", held: 3 })).toBe("");
     expect(startingMark({ asks: false, local: "", held: 3 })).toBe("");

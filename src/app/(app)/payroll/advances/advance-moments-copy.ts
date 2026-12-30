@@ -1,86 +1,77 @@
+import type { StatusTone } from "@/components/ui";
 import { formatMoney } from "@/components/ui/money-format";
+import type { ApiAdvance, ApiAdvanceStatus } from "@/lib/api/advances";
 
 /**
- * What is said when pay is asked for early, approved, declined, or the policy
- * is saved.
+ * What is said about pay drawn early, kept apart from the screens so it can be
+ * tested without drawing anything.
  *
- * Kept apart from the components so every sentence can be tested without
- * rendering anything. The thing it is most careful about is the one the API is
- * most careful about: **approved is not paid.** Approving signs an advance off
- * against the company's wallet; the money moves when somebody sends it and then
- * presses "The money has gone". Payroll takes it back off a payslip only after
- * that, and only what has been paid out. So:
- *
- * - the employee is never told a deduction is coming until it has been paid;
- * - the approver is told the money has not been sent, and where to say it has.
- *
- * Nobody is said to have been told anything. The API's answer to a request or
- * an approval says nothing about messaging anybody, so these lines do not.
+ * The thing it is most careful about is the one the API is most careful about:
+ * **approved is not paid.** Approving signs a request off; the money moves when
+ * somebody sends it, and payroll takes it back only once it has been marked as
+ * paid. So nobody is told a deduction is coming before then, and an approval
+ * always says the money has not been sent.
  */
 
 /** Naira, in full, from the API's kobo. */
-const money = (amountKobo: number): string =>
+export const money = (amountKobo: number): string =>
   formatMoney(Math.round(amountKobo) / 100, "NGN", { decimals: true });
 
-export type MomentCopy = {
-  title: string;
-  lead: string;
-  details: string[];
-};
+/** What comes off a payslip: what was drawn, and the fee if there is one. */
+const offPayslip = (advance: { amountKobo: number; feeKobo: number }) =>
+  `${money(advance.amountKobo + advance.feeKobo)} comes off your next payslip${
+    advance.feeKobo > 0 ? `, with the ${money(advance.feeKobo)} fee` : ""
+  }`;
+
+/** While somebody is typing an amount, before they send it. */
+export const askLine = (amountKobo: number, feeKobo: number): string =>
+  offPayslip({ amountKobo, feeKobo });
 
 /** A request that has just been sent, as the person sending it sees it. */
-export function advanceRequestedCopy(advance: {
+export function advanceSentCopy(advance: {
   amountKobo: number;
   feeKobo: number;
-}): MomentCopy {
-  const { amountKobo, feeKobo } = advance;
+}): { title: string; line: string } {
   return {
-    title: "Your pay-early request is sent for a decision",
-    lead:
-      feeKobo > 0
-        ? `${money(amountKobo)} asked for, plus a ${money(feeKobo)} fee.`
-        : `${money(amountKobo)} asked for.`,
-    details: [
-      "Somebody has to approve it, and then it has to be paid.",
-      `Once it is paid, ${money(amountKobo + feeKobo)} comes off your next payslip${feeKobo > 0 ? ", fee included" : ""}.`,
-    ],
+    title: "Your request is sent for approval",
+    line: `Once it is paid, ${offPayslip(advance)}`,
   };
 }
 
-/** A request an approver has just approved. */
-export function advanceApprovedCopy(advance: {
+/** Signed off, which is not the same as sent. */
+export const advanceApprovedTitle = (advance: {
   employeeName: string;
-  amountKobo: number;
-  feeKobo: number;
-}): MomentCopy {
-  const { amountKobo, feeKobo } = advance;
-  return {
-    title: `${advance.employeeName}'s pay-early request is approved`,
-    lead:
-      feeKobo > 0
-        ? `${money(amountKobo)}, with a ${money(feeKobo)} fee.`
-        : `${money(amountKobo)}.`,
-    details: [
-      "The money has not been sent yet. Press “The money has gone” under Advances once it has.",
-      `${money(amountKobo + feeKobo)} comes off their payslip once it is paid.`,
-    ],
-  };
-}
+}): string => `${advance.employeeName}'s request is approved, not sent yet`;
+
+/** One word or two beside the dot. */
+export const ADVANCE_STATUS: Record<ApiAdvanceStatus, [StatusTone, string]> = {
+  REQUESTED: ["waiting", "Waiting"],
+  APPROVED: ["moving", "Approved, not sent yet"],
+  PAID: ["good", "Paid"],
+  DECLINED: ["quiet", "Declined"],
+  CANCELLED: ["quiet", "Withdrawn"],
+  RECOVERED: ["good", "Taken back"],
+};
 
 /**
- * The toast for a decline.
- *
- * A toast and not a moment: a decline commits nothing and the decider has
- * nothing left to do. The detail is the dialog's own wording.
+ * What comes off a payslip, and when. The API gives an outstanding figure for a
+ * request nobody has approved too, which is not owed by anybody, and one that is
+ * approved but not sent is not owed yet either.
  */
-export function advanceDeclinedToast(advance: { employeeName: string }): {
-  title: string;
-  detail: string;
-} {
-  return {
-    title: `Declined ${advance.employeeName}'s request`,
-    detail: "They see your reason.",
-  };
+export function owedLine(
+  advance: Pick<ApiAdvance, "status" | "outstandingKobo">,
+): { term: string; kobo: number } | null {
+  if (advance.outstandingKobo <= 0) return null;
+  if (advance.status === "APPROVED") {
+    return {
+      term: "Comes off payslip once paid",
+      kobo: advance.outstandingKobo,
+    };
+  }
+  if (advance.status === "PAID") {
+    return { term: "Still to come off payslip", kobo: advance.outstandingKobo };
+  }
+  return null;
 }
 
 /** "50", "12.5": a percentage without a trailing `.0`. */
@@ -89,11 +80,8 @@ function percent(value: number): string {
 }
 
 /**
- * The toast for saving how drawing early works here.
- *
- * Says what the saved policy now is, so somebody who changed one field can see
- * all of it, and a fee is never saved silently: when there is one it is in the
- * sentence.
+ * Said when the settings are saved: what they now are, so somebody who changed
+ * one can see all of them, and a fee is never saved silently.
  */
 export function policySavedToast(policy: {
   enabled: boolean;
@@ -101,19 +89,14 @@ export function policySavedToast(policy: {
   maxPercent: number;
   minNaira: number;
   feeNaira: number;
-}): { title: string; detail: string } {
-  if (!policy.enabled) {
-    return {
-      title: "Pay-early settings saved",
-      detail: "Pay early is off for staff.",
-    };
-  }
-  const fee =
-    policy.feeNaira > 0
-      ? ` The fee is ${formatMoney(policy.feeNaira, "NGN", { decimals: true })} an advance.`
-      : "";
+}): { title: string; detail?: string } {
+  if (!policy.enabled) return { title: "Pay early is off for staff" };
+  const naira = (amount: number) =>
+    formatMoney(amount, "NGN", { decimals: true });
   return {
-    title: "Pay-early settings saved",
-    detail: `Staff can draw up to ${percent(policy.maxPercent)}% of what they have earned, from ${formatMoney(policy.minNaira, "NGN", { decimals: true })}.${fee}`,
+    title: "Pay early is on for staff",
+    detail: `Up to ${percent(policy.maxPercent)}% of what they have earned, from ${naira(policy.minNaira)}${
+      policy.feeNaira > 0 ? `, with a ${naira(policy.feeNaira)} fee` : ""
+    }.`,
   };
 }

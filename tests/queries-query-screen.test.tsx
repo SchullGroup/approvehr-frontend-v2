@@ -33,13 +33,22 @@ vi.mock("@/lib/permissions", () => ({
 vi.mock("@/components/portal/shell", () => ({
   PageHeader: ({
     title,
+    subline,
+    action,
     breadcrumb,
+    tabs,
   }: {
     title: string;
+    subline?: React.ReactNode;
+    action?: React.ReactNode;
     breadcrumb?: { href: string; label: string }[];
+    tabs?: React.ReactNode;
   }) => (
     <>
       <h1>{title}</h1>
+      {subline}
+      {tabs}
+      {action}
       {breadcrumb?.map((crumb) => (
         <a key={crumb.href} href={crumb.href} data-crumb>
           {crumb.label}
@@ -142,8 +151,9 @@ describe("the person the letter is addressed to", () => {
     ).toBeInTheDocument();
   });
 
-  it("has one box for the reply, and says before the button that it cannot be changed", () => {
+  it("has one box for the reply, and says before the button that it cannot be changed", async () => {
     mount(detail({ can: can({ reply: true }) }));
+    await userEvent.click(screen.getByRole("tab", { name: "Reply" }));
     expect(screen.getAllByRole("textbox").length).toBe(1);
     const sentence = screen.getByText(
       "Once sent, a reply cannot be changed. Read it through first.",
@@ -173,6 +183,7 @@ describe("the person the letter is addressed to", () => {
     actions.sendReply.mockResolvedValue(next);
     mount(detail({ can: can({ reply: true }) }));
 
+    await user.click(screen.getByRole("tab", { name: "Reply" }));
     await user.type(screen.getByRole("textbox"), "I was ill.");
     await user.click(screen.getByRole("button", { name: "Send your reply" }));
     const dialog = screen.getByRole("dialog");
@@ -257,7 +268,8 @@ describe("the person the letter is addressed to", () => {
         },
       }),
     );
-    expect(screen.getByText("A warning")).toBeInTheDocument();
+    /* On the page, and on the last of the steps beside it. */
+    expect(screen.getAllByText("A warning")).toHaveLength(2);
     expect(
       screen.getByText("Given the facts, a warning is recorded."),
     ).toBeInTheDocument();
@@ -282,7 +294,7 @@ describe("silence is not a finding", () => {
     expect(
       screen.getAllByText("No reply by 14 Nov 2026, 5:00 pm.").length,
     ).toBeGreaterThan(0);
-    expect(screen.getByText("No reply in time")).toBeInTheDocument();
+    expect(screen.getAllByText("No reply in time").length).toBeGreaterThan(0);
     const text = (document.body.textContent ?? "").toLowerCase();
     for (const word of [
       "refused to reply",
@@ -301,11 +313,10 @@ describe("somebody who works queries", () => {
     held = new Set(["ISSUE_QUERIES", "DECIDE_QUERIES"]);
   });
 
-  it("keeps the way back to the register, through the directory", () => {
+  it("keeps the way back to the register", () => {
     mount(detail({ issuedById: "u-other", can: can({ extend: true }) }));
     const crumbs = [...document.querySelectorAll("a[data-crumb]")];
     expect(crumbs.map((a) => a.getAttribute("href"))).toEqual([
-      "/people",
       "/people/queries",
     ]);
   });
@@ -318,11 +329,9 @@ describe("somebody who works queries", () => {
       }),
     );
     expect(
-      screen.getByRole("heading", { name: "Q-2026-014" }),
+      screen.getByRole("heading", { name: "Query to Chidi Nwosu" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Chidi Nwosu" }),
-    ).toBeInTheDocument();
+    expect(screen.getAllByText("Q-2026-014").length).toBeGreaterThan(0);
     /* Print, extend and withdraw are in one menu, not four buttons on the page. */
     expect(
       screen.queryByRole("button", { name: /print the letter/i }),
@@ -336,8 +345,11 @@ describe("somebody who works queries", () => {
     expect(
       screen.getByRole("menuitem", { name: "Extend the reply-by time" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Open their record" }),
+    ).toHaveAttribute("href", "/people/e-1");
     expect(document.querySelector("article")).not.toBeNull();
-    expect(screen.getByText("No reply has been sent yet.")).toBeInTheDocument();
+    expect(screen.queryByText("Their reply")).not.toBeInTheDocument();
   });
 
   it("bounds the new reply-by date to 2000 to 2100, the same as the server", async () => {
@@ -416,18 +428,26 @@ describe("somebody who works queries", () => {
         can: can({ decide: true }),
       }),
     );
-    /* The page's one primary, in the next-step card. Pressed before the form is ready it opens
-       nothing: it takes the person to the form. */
-    const record = screen.getByRole("button", { name: "Record the outcome" });
-    await user.click(record);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("radio", { name: /No further action/ }));
+    await user.click(
+      screen.getByRole("button", { name: "Record the outcome" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(
+      within(dialog).getByRole("button", { name: "Continue" }),
+    ).toBeDisabled();
+    await user.click(
+      within(dialog).getByRole("radio", { name: /No further action/ }),
+    );
     await user.type(
-      screen.getByRole("textbox", { name: /Reasons/ }),
+      within(dialog).getByRole("textbox", { name: /Reasons/ }),
       "Explained, and accepted.",
     );
-    await user.click(record);
-    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Continue" }));
+    /* Read back before it is kept, and nothing sent yet. */
+    expect(actions.outcome).not.toHaveBeenCalled();
+    expect(
+      within(dialog).getByText("Explained, and accepted."),
+    ).toBeInTheDocument();
     expect(
       within(dialog).getByText(/This closes the query/),
     ).toBeInTheDocument();
@@ -453,23 +473,54 @@ describe("somebody who works queries", () => {
         can: can({ decide: true }),
       }),
     );
-    await user.click(screen.getByRole("radio", { name: /No further action/ }));
-    await user.type(screen.getByRole("textbox", { name: /Reasons/ }), "Fine.");
     await user.click(
       screen.getByRole("button", { name: "Record the outcome" }),
     );
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: /No further action/ }));
+    await user.type(screen.getByRole("textbox", { name: /Reasons/ }), "Fine.");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(
+      screen.getByText("Say a little more: at least 10 characters."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Record it" }),
+    ).not.toBeInTheDocument();
     expect(actions.outcome).not.toHaveBeenCalled();
   });
 
-  it("enters a reply from paper only where the server says so", () => {
-    mount(
+  it("enters a reply from paper only where the server says so, and reads it back against the copy first", async () => {
+    const user = userEvent.setup();
+    actions.replyFromPaper.mockResolvedValue(detail({ status: "REPLIED" }));
+    const { unmount } = mount(
       detail({ issuedById: "u-other", can: can({ enterPaperReply: true }) }),
     );
-    expect(screen.getByText("Enter a reply from paper")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enter their reply" }));
+    await user.type(
+      screen.getByRole("textbox", { name: /What the signed copy says/ }),
+      "I was ill.",
+    );
+    await user.type(
+      screen.getByLabelText(/Signed copy received on/),
+      "2026-11-19",
+    );
+    await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(
       screen.getByText(/Once entered, the reply cannot be changed/),
     ).toBeInTheDocument();
+    expect(actions.replyFromPaper).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Enter it" }));
+    await waitFor(() =>
+      expect(actions.replyFromPaper).toHaveBeenCalledWith("q-1", {
+        body: "I was ill.",
+        receivedOn: "2026-11-19",
+        files: [],
+      }),
+    );
+    unmount();
+    mount(detail({ issuedById: "u-other", can: can({ extend: true }) }));
+    expect(
+      screen.queryByRole("button", { name: "Enter their reply" }),
+    ).not.toBeInTheDocument();
   });
 
   it("says nobody was told in ApproveHR for a letter served in person", () => {
@@ -510,10 +561,11 @@ describe("somebody who works queries", () => {
 
   it("does not draw a reply that is only a draft of the person's, because the server never sends one", () => {
     mount(detail({ issuedById: "u-other", reply: null }));
-    expect(
-      screen.queryByText("Their reply", { selector: "p, h2, h3" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("No reply has been sent yet.")).toBeInTheDocument();
+    expect(screen.queryByText("Their reply")).not.toBeInTheDocument();
+    /* What there is to know is on the steps beside the letter: it is waiting. */
+    expect(screen.getAllByText("Waiting for a reply").length).toBeGreaterThan(
+      0,
+    );
   });
 });
 
@@ -533,7 +585,7 @@ describe("a draft", () => {
       }),
     );
     expect(
-      screen.getByRole("heading", { name: "Draft query" }),
+      screen.getByRole("heading", { name: "Query to Chidi Nwosu" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /Subject line/ })).toHaveValue(
       SUBJECT_LINE,

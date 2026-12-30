@@ -1,20 +1,20 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { FolderTree, Plus } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Archive, FolderTree, Pencil, Plus } from "lucide-react";
 import {
-  AttentionMark,
-  Badge,
   Button,
+  ConfirmDialog,
   EmptyState,
   LinkTabs,
   LoadState,
+  RowActions,
   Skeleton,
 } from "@/components/ui";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ProjectsOff } from "@/components/projects/module-off";
-import { ProgramDot, programNote } from "@/components/projects/program-parts";
+import { programNote } from "@/components/projects/program-parts";
 import {
   ProgramProvider,
   type ProgramContextValue,
@@ -31,8 +31,6 @@ import {
   useProgram,
   useProgramActions,
   useProgramProjects,
-  useProgramRollup,
-  useWorkRollup,
 } from "@/lib/store/programs";
 import {
   usePeople,
@@ -41,6 +39,7 @@ import {
 } from "@/lib/store/project-session";
 import { useSession } from "@/lib/store/session";
 import { NewProjectDialog } from "../../new-project-dialog";
+import { ProgramDialog } from "../program-dialog";
 import { DEFAULT_PROGRAM_VIEW, viewById, viewsFor } from "./program-views";
 
 /**
@@ -72,13 +71,12 @@ function ScreenSkeleton() {
           aria-busy="true"
           aria-label="Loading the program"
         >
-          <Skeleton className="h-8 w-1/3" />
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <Skeleton className="h-8 w-40" />
+          <div className="space-y-2">
             {[0, 1, 2, 3].map((n) => (
-              <Skeleton key={n} className="h-24" />
+              <Skeleton key={n} className="h-11" />
             ))}
           </div>
-          <Skeleton className="h-56 w-full" />
         </div>
       </PageBody>
     </>
@@ -122,7 +120,7 @@ function RealProgram({ id }: { id: string }) {
             plain
             icon={<FolderTree />}
             title="This program is not here"
-            description={`It may have been deleted, or it is not part of your access. You see the ${PROGRAM.many} you have been given, and the ones that hold a project you are on.`}
+            description="It may have been deleted, or you may not have access to it."
           />
         </PageBody>
       </>
@@ -148,7 +146,7 @@ function UnassignedScreen() {
     () => ({
       id: UNASSIGNED_ID,
       name: UNASSIGNED,
-      description: `Projects that are not in a ${PROGRAM.one} yet.`,
+      description: "",
       color: "#6B7280",
       departmentId: null,
       departmentName: null,
@@ -189,32 +187,41 @@ function Shell({
   reach?: "mine" | "all";
 }) {
   const params = useSearchParams();
+  const router = useRouter();
   const actions = useProgramActions();
   const people = usePeople();
   const { actingId } = useSession();
   const [creating, setCreating] = useState(false);
-  const view = viewById(
-    params.get("view") ?? DEFAULT_PROGRAM_VIEW,
-    program,
-    unassigned,
-  );
+  const [editing, setEditing] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const asked = params.get("view") ?? DEFAULT_PROGRAM_VIEW;
+  const view = viewById(asked, program, unassigned);
   const base = `/projects/programs/${program.id}`;
   const hrefFor = (viewId: string) =>
     viewId === DEFAULT_PROGRAM_VIEW ? base : `${base}?view=${viewId}`;
   const View = view.Component;
   const note = unassigned ? null : programNote(program);
+  const canManage = program.canManage && !unassigned;
+  /* `?view=settings` was a tab. For whoever could open it, it opens the same
+     form where it lives now; closing it leaves the plain address. */
+  const settingsLink = asked === "settings" && canManage;
+  function closeEdit() {
+    setEditing(false);
+    if (settingsLink) router.replace(base, { scroll: false });
+  }
   const projects = useProgramProjects(
     unassigned ? { unassigned: true } : { programId: program.id },
     reach === "all",
   );
 
-  /* The same slots the Overview reads, so this is no extra request. */
-  const programRollup = useProgramRollup(program.id, !unassigned);
-  const workRollup = useWorkRollup(unassigned);
-  const overdue =
-    (unassigned
-      ? workRollup.data?.unassigned.overdue
-      : programRollup.data?.totals.overdue) ?? 0;
+  /* Nothing is said when it works: the page says "Archived", or stops saying it. */
+  async function setArchived(archived: boolean) {
+    setArchiveBusy(true);
+    await actions.archiveProgram(program, archived);
+    setArchiveBusy(false);
+    setArchiving(false);
+  }
 
   const value: ProgramContextValue = useMemo(
     () => ({
@@ -234,35 +241,48 @@ function Shell({
       <PageHeader
         title={program.name}
         breadcrumb={CRUMBS}
-        meta={
-          <>
-            {!unassigned && (
-              <ProgramDot color={program.color} className="size-3" />
-            )}
-            {program.archived && (
-              <Badge tone="neutral" size="sm">
-                Archived
-              </Badge>
-            )}
-            {program.departmentName && (
-              <Badge tone="neutral" size="sm">
-                {program.departmentName}
-              </Badge>
-            )}
-            <AttentionMark text={overdue > 0 ? `${overdue} overdue` : null} />
-          </>
+        subline={
+          unassigned ? undefined : (
+            <>
+              {program.archived && <span className="text-ink">Archived</span>}
+              {program.leadId && (
+                <span>
+                  {program.leadName ?? people.nameOf(program.leadId)} leads
+                </span>
+              )}
+              {program.departmentName && <span>{program.departmentName}</span>}
+            </>
+          )
         }
         {...(program.description ? { description: program.description } : {})}
-        {...(program.canCreateProject
-          ? {
-              action: (
-                <Button variant="primary" onClick={() => setCreating(true)}>
-                  <Plus aria-hidden="true" className="size-4" />
-                  {NEW_PROJECT}
-                </Button>
-              ),
-            }
-          : {})}
+        action={
+          <>
+            {program.canCreateProject && !program.archived && (
+              <Button variant="accent" onClick={() => setCreating(true)}>
+                <Plus aria-hidden="true" className="size-4" />
+                {NEW_PROJECT}
+              </Button>
+            )}
+            {canManage && (
+              <RowActions
+                label={`More actions for ${program.name}`}
+                items={[
+                  {
+                    label: `Edit ${PROGRAM.one}`,
+                    icon: <Pencil aria-hidden="true" />,
+                    onSelect: () => setEditing(true),
+                  },
+                  {
+                    label: `Archive ${PROGRAM.one}`,
+                    icon: <Archive aria-hidden="true" />,
+                    onSelect: () => setArchiving(true),
+                    available: !program.archived,
+                  },
+                ]}
+              />
+            )}
+          </>
+        }
         tabs={
           <LinkTabs
             label={`${program.name} sections`}
@@ -271,7 +291,8 @@ function Shell({
               label: v.label,
             }))}
             activeHref={hrefFor(view.id)}
-            className="-mb-5 border-b-0"
+            look="plain"
+            className="-mb-5"
           />
         }
       />
@@ -281,10 +302,17 @@ function Shell({
             {note}
           </p>
         )}
-        {program.archived && (
-          <p className="text-body-sm text-muted" role="note">
-            This {PROGRAM.one} is archived. It keeps its people and projects,
-            and takes no new ones until it is restored.
+        {program.archived && canManage && (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm text-muted">
+            Restore it to add projects and people.
+            <Button
+              variant="outline"
+              size="sm"
+              loading={archiveBusy}
+              onClick={() => void setArchived(false)}
+            >
+              Restore {PROGRAM.one}
+            </Button>
           </p>
         )}
         <View />
@@ -296,6 +324,25 @@ function Shell({
         takenKeys={(projects.data ?? []).map((p) => p.key)}
         defaultProgramId={unassigned ? null : program.id}
       />
+      {canManage && (
+        <>
+          <ProgramDialog
+            open={editing || settingsLink}
+            onClose={closeEdit}
+            program={program}
+          />
+          <ConfirmDialog
+            open={archiving}
+            onClose={() => setArchiving(false)}
+            onConfirm={() => void setArchived(true)}
+            title={`Archive ${program.name}?`}
+            body="It leaves the lists and takes no new projects or people. Everybody keeps the access they have, and you can restore it."
+            confirmLabel={`Archive ${PROGRAM.one}`}
+            tone="primary"
+            loading={archiveBusy}
+          />
+        </>
+      )}
     </ProgramProvider>
   );
 }

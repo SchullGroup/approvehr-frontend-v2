@@ -51,10 +51,12 @@ afterEach(() => cleanup());
 function Harness({
   canNext = true,
   whyNot,
+  onNext = () => undefined,
   onClose = () => undefined,
 }: {
   canNext?: boolean;
   whyNot?: string | null;
+  onNext?: () => void;
   onClose?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -73,7 +75,7 @@ function Harness({
         step={0}
         total={3}
         title="Which period?"
-        onNext={() => undefined}
+        onNext={onNext}
         canNext={canNext}
         whyNot={whyNot}
       >
@@ -153,38 +155,45 @@ describe("the wizard keeps the keyboard on itself", () => {
   });
 });
 
-describe("a disabled Continue says why", () => {
-  it("shows the reason beside it and ties it to the button", async () => {
+describe("Continue, pressed too early, says what is missing", () => {
+  it("is there to press, moves nowhere, and ties the reason to itself", async () => {
     const user = userEvent.setup();
-    render(<Harness canNext={false} whyNot="Choose a quarter to continue." />);
-    await user.click(
-      screen.getByRole("button", { name: "New appraisal period" }),
+    const onNext = vi.fn();
+    render(
+      <Harness
+        canNext={false}
+        whyNot="Choose a quarter to continue."
+        onNext={onNext}
+      />,
     );
-    const why = screen.getByText("Choose a quarter to continue.");
-    const button = screen.getByRole("button", { name: "Continue" });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute("aria-describedby", why.id);
-  });
-
-  it("says nothing once Continue is on, even if a reason is still passed", async () => {
-    const user = userEvent.setup();
-    render(<Harness canNext whyNot="Choose a quarter to continue." />);
     await user.click(
       screen.getByRole("button", { name: "New appraisal period" }),
     );
     expect(screen.queryByText("Choose a quarter to continue.")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Continue" }),
-    ).not.toHaveAttribute("aria-describedby");
+    const button = screen.getByRole("button", { name: "Continue" });
+    expect(button).toBeEnabled();
+    await user.click(button);
+    expect(onNext).not.toHaveBeenCalled();
+    const why = screen.getByRole("alert");
+    expect(why).toHaveTextContent("Choose a quarter to continue.");
+    expect(button).toHaveAttribute("aria-describedby", why.id);
   });
 
-  it("says nothing when no reason was given", async () => {
+  it("says nothing and goes on once the page has what it needs", async () => {
     const user = userEvent.setup();
-    render(<Harness canNext={false} />);
+    const onNext = vi.fn();
+    render(
+      <Harness
+        canNext
+        whyNot="Choose a quarter to continue."
+        onNext={onNext}
+      />,
+    );
     await user.click(
       screen.getByRole("button", { name: "New appraisal period" }),
     );
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    expect(document.querySelector("#wizard-why-not")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Choose a quarter to continue.")).toBeNull();
   });
 });
