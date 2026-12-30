@@ -505,7 +505,7 @@ export const FEATURE_COPY: Record<
   },
   aiAppraisals: {
     label: "Appraisal help",
-    line: "Explains scores that do not match the evidence and suggests development areas. Sends appraisal comments with names hidden.",
+    line: "Sums up appraisal results, explains scores that do not match the evidence and suggests development areas. Sends appraisal comments with names hidden.",
   },
 };
 

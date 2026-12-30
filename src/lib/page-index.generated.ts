@@ -354,7 +354,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/performance/results",
     "title": "Results",
-    "description": "How the company came out in an appraisal period: the average score, the average of each part and the average of each department."
+    "description": "How an appraisal period came out for the company, each department and each person, and every answer as a spreadsheet."
   },
   {
     "href": "/performance/skills",

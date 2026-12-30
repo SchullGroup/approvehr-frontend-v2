@@ -16,13 +16,14 @@ import {
   TextLink,
 } from "@/components/ui";
 import {
-  LedgerHead,
   LedgerSection,
   StatusLine,
   type StatusTone,
 } from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { RatingParts } from "@/components/performance/rating-parts";
+import { OverviewCard } from "@/components/performance/results/overview-card";
+import { SnapshotCard } from "@/components/performance/results/snapshot-card";
 import type { ApiError } from "@/lib/api/client";
 import {
   ratingWordsFrom,
@@ -39,9 +40,13 @@ import {
   stageName,
   type ReviewLine,
 } from "@/lib/performance/person-period";
+import type { ApiSnapshot } from "@/lib/api/performance-insights";
+import { selfGapWords, sinceWords } from "@/lib/performance/insights";
 import { scoreHeadline } from "@/lib/performance/score-wording";
 import { useRatingScale, useEmployeeScore } from "@/lib/store/performance";
+import { usePersonInsights } from "@/lib/store/performance-insights";
 import { usePersonReviews } from "@/lib/store/person-reviews";
+import { useSession } from "@/lib/store/session";
 
 /**
  * One person's appraisal in one period.
@@ -50,7 +55,8 @@ import { usePersonReviews } from "@/lib/store/person-reviews";
  *
  * | Block | What it answers | Where it comes from |
  * |---|---|---|
- * | the score | what did it come to, and where does it stand | the person's score (`GET /cycles/:id/scores/:employeeId`) |
+ * | the score | what did it come to, how did it move, what stands out | the person's score and its snapshot (`GET /cycles/:id/insights/:employeeId`) |
+ * | Summary | what was written, in a few lines | written by AI where the company switched it on, never on their own page |
  * | How the score is made up | what is that figure made of | the same read, through the shared breakdown |
  * | Appraisals | who wrote what, and has it been sent | the forms listed for this person in this period |
  * | What was written | the words, not only the marks | the same list: closing notes and the person's reply |
@@ -85,6 +91,10 @@ export function PersonPeriodScreen({
   const detail = useEmployeeScore(cycleId, employeeId, true);
   const forms = usePersonReviews(cycleId, employeeId, true);
   const score = detail.score;
+  const { insights } = usePersonInsights(cycleId, employeeId, score !== null);
+  /* Their own page has their score and their figures. The written summary is for the
+     people about to talk to them. */
+  const own = useSession().user?.employeeId === employeeId;
 
   return (
     <>
@@ -131,7 +141,18 @@ export function PersonPeriodScreen({
           >
             {score && (
               <div className="flex flex-col gap-10">
-                <Lead score={score} />
+                <div className="flex flex-col gap-4 empty:hidden">
+                  <Lead score={score} snapshot={insights?.snapshot ?? null} />
+                  {!own && score.scoreBp !== null && (
+                    <OverviewCard
+                      cycleId={cycleId}
+                      what={{ of: "PERSON", employeeId }}
+                      settled={
+                        score.stage === "PUBLISHED" || score.signOff.finalised
+                      }
+                    />
+                  )}
+                </div>
                 <Appraisals
                   loading={forms.loading}
                   error={forms.error}
@@ -174,8 +195,14 @@ function Standing({ score }: { score: ApiEmployeeScore }) {
   );
 }
 
-/** The score, their objectives, and what was moved and why. */
-function Lead({ score }: { score: ApiEmployeeScore }) {
+/** The score, how it moved, what stands out, and what was changed and why. */
+function Lead({
+  score,
+  snapshot,
+}: {
+  score: ApiEmployeeScore;
+  snapshot: ApiSnapshot | null;
+}) {
   const words = scoreWords(score);
   const objectives = objectivesLine(score.objectives);
   const agreed = score.objectives.agreed > 0;
@@ -184,7 +211,7 @@ function Lead({ score }: { score: ApiEmployeeScore }) {
     return null;
   }
   return (
-    <LedgerHead
+    <SnapshotCard
       title="Score"
       figure={
         <p
@@ -197,23 +224,20 @@ function Lead({ score }: { score: ApiEmployeeScore }) {
           {words === null ? "Not recorded" : scoreHeadline(words)}
         </p>
       }
-      subline={
-        <>
-          {(agreed || objectives.hint) && (
-            <span>
-              {[
-                agreed
-                  ? `${objectives.value.replace(" agreed", "")} agreed ${score.objectives.agreed === 1 ? "objective" : "objectives"}`
-                  : null,
-                objectives.hint,
-              ]
-                .filter(Boolean)
-                .join(", ")}
-            </span>
-          )}
-          {moved && <span className="basis-full">{moved}</span>}
-        </>
-      }
+      lines={[
+        snapshot && sinceWords(snapshot.before, 1),
+        [
+          agreed
+            ? `${objectives.value.replace(" agreed", "")} agreed ${score.objectives.agreed === 1 ? "objective" : "objectives"}`
+            : null,
+          objectives.hint,
+        ]
+          .filter(Boolean)
+          .join(", "),
+        snapshot && selfGapWords(snapshot.selfAndManager, "person"),
+        moved,
+      ]}
+      snapshot={snapshot}
     />
   );
 }

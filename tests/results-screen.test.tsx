@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -155,8 +155,15 @@ const lead = () =>
   screen.getByRole("heading", { name: "Company average" })
     .parentElement as HTMLElement;
 
-const partsTable = () =>
-  screen.getByRole("table", { name: "Average of each part of the score" });
+/* The parts sit on their own tab, beside the departments. */
+const openRated = () =>
+  fireEvent.click(screen.getByRole("tab", { name: "What was rated" }));
+const partsTable = () => {
+  openRated();
+  return screen.getByRole("table", {
+    name: "Average of each part of the score",
+  });
+};
 const departmentsTable = () =>
   screen.getByRole("table", { name: "Average score of each department" });
 const rowOf = (table: HTMLElement, label: string) =>
@@ -231,7 +238,7 @@ describe("the headline", () => {
     search = "period=p3";
     report = makeReport({ stage: "SELF", published: false });
     const running = render(<ResultsHome />);
-    expect(screen.getByText("These can still change")).toBeInTheDocument();
+    expect(screen.getByText(/These can still change/)).toBeInTheDocument();
     running.unmount();
 
     search = "";
@@ -251,6 +258,7 @@ describe("by part", () => {
 
   it("names a part that counted for nobody, and never draws it as a bar at 0", () => {
     render(<ResultsHome />);
+    openRated();
     expect(
       screen.getByText("Counted for nobody: Self assessment"),
     ).toBeInTheDocument();
@@ -281,6 +289,7 @@ describe("by part", () => {
       ],
     } as unknown as Partial<ApiCycleReport>);
     render(<ResultsHome />);
+    openRated();
     expect(screen.queryByText(/Tasks done/)).not.toBeInTheDocument();
   });
 });
@@ -288,10 +297,10 @@ describe("by part", () => {
 describe("the bars", () => {
   it("are drawn against the whole scale, not against the largest bar: a 3.7 is not a full bar", () => {
     render(<ResultsHome />);
-    /* Delivery's average is 6667 of 10000. A scale that followed the largest bar would fill it. */
-    expect(widths(partsTable())[0]).toBeCloseTo(66.67, 1);
     /* Engineering 5000, Finance 7000. */
     expect(widths(departmentsTable())).toEqual([50, 70]);
+    /* Delivery's average is 6667 of 10000. A scale that followed the largest bar would fill it. */
+    expect(widths(partsTable())[0]).toBeCloseTo(66.67, 1);
   });
 
   it("stay short when every result is low: the largest bar is not stretched to fill the track", () => {
@@ -313,8 +322,8 @@ describe("the bars", () => {
       row("Dayo", "Engineering", 1000, 1000),
     ]);
     render(<ResultsHome />);
-    expect(widths(partsTable())).toEqual([30]);
     expect(widths(departmentsTable())).toEqual([10, 25]);
+    expect(widths(partsTable())).toEqual([30]);
   });
 
   it("are not drawn at all where there is nothing recorded", () => {
@@ -379,6 +388,7 @@ describe("by department", () => {
       row("Dayo", "Engineering", 5000, null),
     ]);
     render(<ResultsHome />);
+    openRated();
     const button = screen.getByRole("button", {
       name: /Each part, by department/,
     });

@@ -2,7 +2,7 @@
 
 _Repo:_ `approvehr-frontend-v2` · _Framework:_ Next.js 16, App Router · _Generated from_ `src/app/**/page.tsx`
 
-_Snapshot:_ commit `675884cf` (2026-12-24) · regenerate with `npm run docs`, never by hand
+_Snapshot:_ commit `b92718ef` (2026-12-25) · regenerate with `npm run docs`, never by hand
 
 **185 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
 code and **do not appear in the URL**. A segment in square brackets is a parameter.
@@ -229,7 +229,7 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 | `/performance/periods/[id]/questions`           | Add questions        | Check the questions a new appraisal period asks, one group at a time, add your own, then finish.                                                                                                                 | `src/app/(app)/performance/periods/[id]/questions/page.tsx`           |
 | `/performance/periods/[id]/report`              | Report               | How the period went and who is still to follow up.                                                                                                                                                               | `src/app/(app)/performance/periods/[id]/report/page.tsx`              |
 | `/performance/periods/new`                      | New appraisal period | Describe an appraisal period in a sentence or two and edit the objectives and questions that come back. Nothing is created until the last screen.                                                                | `src/app/(app)/performance/periods/new/page.tsx`                      |
-| `/performance/results`                          | Results              | How the company came out in an appraisal period: the average score, the average of each part and the average of each department.                                                                                 | `src/app/(app)/performance/results/page.tsx`                          |
+| `/performance/results`                          | Results              | How an appraisal period came out for the company, each department and each person, and every answer as a spreadsheet.                                                                                            | `src/app/(app)/performance/results/page.tsx`                          |
 | `/performance/review-rounds/[id]`               | Appraisal request    | A request from HR about your appraisal: read what HR asked, write your response and attach files.                                                                                                                | `src/app/(app)/performance/review-rounds/[id]/page.tsx`               |
 | `/performance/reviews/[id]`                     | Appraisal            | One appraisal: the score, what it is made of, who gave it, and the employee's reply.                                                                                                                             | `src/app/(app)/performance/reviews/[id]/page.tsx`                     |
 | `/performance/skills`                           | Competency ratings   | Where people stand against the levels the company set.                                                                                                                                                           | `src/app/(app)/performance/skills/page.tsx`                           |

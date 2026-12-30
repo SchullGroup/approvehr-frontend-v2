@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   SortableTH,
   TableWrap,
@@ -10,6 +11,8 @@ import {
   TH,
   THead,
   TR,
+  TextLink,
+  rowClick,
 } from "@/components/ui";
 import { LedgerSection } from "@/components/ui/ledger";
 import {
@@ -52,11 +55,15 @@ export function AverageBar({ bp }: { bp: number }) {
 export function DepartmentTable({
   departments,
   note,
+  hrefOf,
 }: {
   departments: readonly DepartmentResult[];
   /** The server's sentence about departments on weights of their own. */
   note?: string | null;
+  /** Where a department's own page is, or null for none. */
+  hrefOf?: (name: string) => string | null;
 }) {
+  const router = useRouter();
   const [sort, setSort] = useState<{
     column: "name" | "average";
     order: "asc" | "desc";
@@ -108,24 +115,41 @@ export function DepartmentTable({
           </SortableTH>
         </THead>
         <TBody>
-          {shown.map((one) => (
-            <TR key={one.name}>
-              <TDPrimary
-                title={one.name}
-                subtitle={
-                  <span className="sm:hidden">
-                    {one.scored} of {one.people} with a score
-                  </span>
-                }
-              />
-              <TD align="right" className="tabular hidden sm:table-cell">
-                {one.scored} of {one.people}
-              </TD>
-              <TD align="right">
-                <AverageBar bp={one.meanBp ?? 0} />
-              </TD>
-            </TR>
-          ))}
+          {shown.map((one) => {
+            const href = hrefOf?.(one.name) ?? null;
+            return (
+              <TR
+                key={one.name}
+                {...(href
+                  ? {
+                      interactive: true,
+                      onClick: rowClick(() => router.push(href)),
+                    }
+                  : {})}
+              >
+                <TDPrimary
+                  title={
+                    href ? (
+                      <TextLink href={href}>{one.name}</TextLink>
+                    ) : (
+                      one.name
+                    )
+                  }
+                  subtitle={
+                    <span className="sm:hidden">
+                      {one.scored} of {one.people} with a score
+                    </span>
+                  }
+                />
+                <TD align="right" className="tabular hidden sm:table-cell">
+                  {one.scored} of {one.people}
+                </TD>
+                <TD align="right">
+                  <AverageBar bp={one.meanBp ?? 0} />
+                </TD>
+              </TR>
+            );
+          })}
         </TBody>
       </TableWrap>
       {without.length > 0 && (

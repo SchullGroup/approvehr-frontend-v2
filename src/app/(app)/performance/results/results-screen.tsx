@@ -8,7 +8,10 @@ import {
   Disclosure,
   EmptyState,
   LoadState,
+  SegmentedControl,
   Select,
+  Skeleton,
+  Tabs,
   TableWrap,
   TBody,
   TD,
@@ -17,20 +20,34 @@ import {
   THead,
   TR,
 } from "@/components/ui";
-import { LedgerHead, LedgerSection, StatusLine } from "@/components/ui/ledger";
+import { LedgerSection, StatusLine } from "@/components/ui/ledger";
+import { AreasTable } from "@/components/performance/results/areas-table";
+import {
+  departmentHref,
+  DepartmentResultCards,
+} from "@/components/performance/results/department-results";
+import { DownloadAnswers } from "@/components/performance/results/download-answers";
+import { OverviewCard } from "@/components/performance/results/overview-card";
+import { PeopleResults } from "@/components/performance/results/people-results";
+import {
+  AverageFigure,
+  SnapshotCard,
+} from "@/components/performance/results/snapshot-card";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { sentenceOf } from "@/lib/api/department-weights";
 import type { ApiCycle, ApiCycleReport } from "@/lib/api/performance";
+import type { ApiCycleInsights } from "@/lib/api/performance-insights";
 import { useCan } from "@/lib/permissions";
 import {
   averageWords,
-  companyAverage,
   departmentResults,
   headlineWords,
   listedParts,
+  NO_DEPARTMENT,
   type DepartmentResult,
   type ListedPart,
 } from "@/lib/performance/results";
+import { selfGapWords, sinceWords } from "@/lib/performance/insights";
 import {
   NO_RESULTS_PERIOD,
   RESULTS_RESTRICTED,
@@ -43,11 +60,13 @@ import {
   useCycleReport,
   useCycleScores,
 } from "@/lib/store/performance";
+import { useCycleInsights } from "@/lib/store/performance-insights";
+import { ScoringSettingsBody } from "../overview/how-scores";
 import { AverageBar, DepartmentTable } from "./average-tables";
 
 /**
  * How the whole company came out in one appraisal period, on one screen: the
- * company's average, then each department's, then each part of the score.
+ * company summed up, then each department, what was rated, and everybody.
  *
  * It opens on the latest period whose results have been shared, or on the one in
  * play when none has. Every figure is an average of a score the server already
@@ -108,6 +127,10 @@ function ResultsScreen({
   const canSeeCompany = useCan("EDIT_RECORDS");
   const detail = useCycleReport(cycleId, canSeeCompany);
   const scores = useCycleScores(cycleId, canSeeCompany);
+  const { insights, loading: summing } = useCycleInsights(
+    cycleId,
+    canSeeCompany,
+  );
   const report = detail.report;
   const cycle = detail.cycle ?? choices.find((one) => one.id === cycleId);
 
@@ -131,12 +154,15 @@ function ResultsScreen({
               </Select>
             )}
             {canSeeCompany && (
-              <ButtonLink
-                href={`/performance/periods/${cycleId}/report`}
-                variant="outline"
-              >
-                Full report
-              </ButtonLink>
+              <>
+                <ButtonLink
+                  href={`/performance/periods/${cycleId}/report`}
+                  variant="outline"
+                >
+                  Full report
+                </ButtonLink>
+                <DownloadAnswers cycleId={cycleId} />
+              </>
             )}
           </>
         }
@@ -168,13 +194,27 @@ function ResultsScreen({
               <EmptyState title="Nobody is in this period" />
             )}
             {report && report.marks.people > 0 && (
-              <div className="flex flex-col gap-10">
-                <Headline
-                  report={report}
-                  stage={cycle?.stageLabel ?? report.stage}
-                />
+              <div className="flex flex-col gap-4">
+                {summing ? (
+                  <Skeleton className="h-56 w-full rounded-2xl" />
+                ) : (
+                  <Headline
+                    report={report}
+                    stage={cycle?.stageLabel ?? report.stage}
+                    insights={insights}
+                  />
+                )}
+                {report.marks.scored > 0 && insights && (
+                  <OverviewCard
+                    cycleId={cycleId}
+                    what={{ of: "COMPANY" }}
+                    settled={report.stage === "PUBLISHED"}
+                  />
+                )}
                 {report.marks.scored > 0 && (
                   <Breakdown
+                    cycle={cycle}
+                    insights={insights}
                     report={report}
                     register={scores.register}
                     loading={scores.loading}
@@ -191,64 +231,65 @@ function ResultsScreen({
   );
 }
 
-/** The company's average, how many people it rests on, and whether it can still move. */
+/** The company summed up: its average, whether it can still move, and what stands out. */
 function Headline({
   report,
   stage,
+  insights,
 }: {
   report: ApiCycleReport;
   stage: string;
+  insights: ApiCycleInsights | null;
 }) {
-  const average = companyAverage(report);
   const { scored, people } = report.marks;
   const published = report.stage === "PUBLISHED";
+  const company = insights?.company ?? null;
   return (
-    <LedgerHead
+    <SnapshotCard
       title="Company average"
-      figure={
-        average === null ? (
-          <p className="text-h3 text-ink">No scores yet</p>
-        ) : (
-          <p className="tabular text-h1 font-semibold text-ink">
-            {average}
-            {/* An average of many ratings has no one word to read back in, so the
-                scale is named beside it. */}
-            <span className="ml-2 text-body-md font-normal tracking-normal text-muted">
-              {/* rating-scale-prose */}
-              out of 5
-            </span>
-          </p>
-        )
-      }
-      subline={
-        <>
-          <StatusLine tone={published ? "good" : "moving"}>
-            {headlineWords(stageWords(stage))}
-          </StatusLine>
-          <span>
-            {scored} of {people} people have a score
-          </span>
-          {!published && scored > 0 && <span>These can still change</span>}
-        </>
-      }
+      figure={<AverageFigure bp={report.distribution.meanBp} />}
+      lines={[
+        <StatusLine key="stage" tone={published ? "good" : "moving"}>
+          {headlineWords(stageWords(stage))}
+          {!published && scored > 0 && ". These can still change"}
+        </StatusLine>,
+        `${String(scored)} of ${String(people)} people have a score`,
+        company && sinceWords(company.before, company.scored),
+        company && selfGapWords(company.selfAndManager, "group"),
+      ]}
+      snapshot={company}
+      spread
     />
   );
 }
 
-/** By department, then by part of the score, then the two together on request. */
+const TABS = [
+  { id: "departments", label: "Departments" },
+  { id: "rated", label: "What was rated" },
+  { id: "people", label: "People" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+/** The same results three ways: by department, by what was rated, and person by person. */
 function Breakdown({
+  cycle,
+  insights,
   report,
   register,
   loading,
   error,
   onRetry,
 }: {
+  cycle: ApiCycle | undefined;
+  insights: ApiCycleInsights | null;
   report: ApiCycleReport;
   register: ReturnType<typeof useCycleScores>["register"];
   loading: boolean;
   error: ReturnType<typeof useCycleScores>["error"];
   onRetry: () => void;
 }) {
+  const [tab, setTab] = useState<Tab>("departments");
+  const [layout, setLayout] = useState<"cards" | "table">("cards");
   const parts = listedParts(report);
   const departments = register ? departmentResults(register, parts) : [];
   /* The server's own sentence, where some department is scored on weights of its own: it says the
@@ -258,24 +299,92 @@ function Breakdown({
   );
   const counted = parts.filter((part) => part.meanBp !== null);
   const scored = departments.filter((one) => one.meanBp !== null);
+  const cards = insights !== null && layout === "cards";
 
   return (
-    <>
-      <LoadState
-        loading={loading}
-        error={error}
-        subject="the departments' scores"
-        onRetry={onRetry}
-        hasData={register !== null}
-        skeleton="list"
-      >
-        <DepartmentTable departments={departments} note={comparison} />
-      </LoadState>
-      <PartsAverages parts={parts} people={report.marks.people} />
-      {counted.length > 0 && scored.length > 0 && (
-        <PartsByDepartment parts={counted} departments={scored} />
-      )}
-    </>
+    <Tabs
+      className="mt-6"
+      items={[...TABS]}
+      value={tab}
+      onChange={(id) => setTab(id as Tab)}
+      aside={
+        tab === "departments" &&
+        insights && (
+          <SegmentedControl<"cards" | "table">
+            label="How to show the departments"
+            value={layout}
+            onChange={setLayout}
+            options={[
+              { value: "cards", label: "Cards" },
+              { value: "table", label: "Table" },
+            ]}
+          />
+        )
+      }
+    >
+      <div className="flex flex-col gap-10 pt-4">
+        {tab === "rated" ? (
+          <>
+            <PartsAverages parts={parts} people={report.marks.people} />
+            {insights && <AreasTable areas={insights.company.areas} />}
+            <div>
+              {counted.length > 0 && scored.length > 0 && (
+                <PartsByDepartment parts={counted} departments={scored} />
+              )}
+              <Disclosure title="How scores are worked out" dense>
+                <ScoringSettingsBody period={cycle} />
+              </Disclosure>
+            </div>
+          </>
+        ) : tab === "departments" && cards ? (
+          <div className="flex flex-col gap-3">
+            {comparison && (
+              <p className="text-body-sm text-muted">{comparison}</p>
+            )}
+            <DepartmentResultCards
+              cycleId={report.cycleId}
+              departments={insights.departments}
+              companyBp={insights.company.averageBp}
+            />
+          </div>
+        ) : (
+          <LoadState
+            loading={loading}
+            error={error}
+            subject={
+              tab === "people"
+                ? "everybody's scores"
+                : "the departments' scores"
+            }
+            onRetry={onRetry}
+            hasData={register !== null}
+            skeleton="list"
+          >
+            {tab === "people" ? (
+              <PeopleResults
+                cycleId={report.cycleId}
+                rows={register?.rows ?? []}
+                before={insights?.before ?? null}
+                showDepartment
+              />
+            ) : (
+              <DepartmentTable
+                departments={departments}
+                note={comparison}
+                hrefOf={(name) => {
+                  const one = insights?.departments.find(
+                    (found) => (found.departmentName ?? NO_DEPARTMENT) === name,
+                  );
+                  return one
+                    ? departmentHref(one.departmentId, report.cycleId)
+                    : null;
+                }}
+              />
+            )}
+          </LoadState>
+        )}
+      </div>
+    </Tabs>
   );
 }
 
