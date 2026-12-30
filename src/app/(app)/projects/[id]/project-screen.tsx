@@ -2,18 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { FolderKanban, Info, Plus, Settings, Trash2 } from "lucide-react";
 import {
-  ArchiveRestore,
-  FolderKanban,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
-import {
-  AttentionMark,
-  Badge,
   Button,
-  Callout,
   EmptyState,
   LinkTabs,
   RowActions,
@@ -21,11 +12,11 @@ import {
   useToast,
   LoadState,
 } from "@/components/ui";
-import { InfoTooltip } from "@/components/ui/field";
+import { StatusLine } from "@/components/ui/ledger";
 import { PageBody, PageHeader } from "@/components/portal/shell";
+import { AboutProjectDialog } from "@/components/projects/about-project-dialog";
 import { CreateIssueDialog } from "@/components/projects/create-issue-dialog";
-import { ProjectKeyChip } from "@/components/projects/glyphs";
-import { FILTER_INPUT_ID } from "@/components/projects/issue-filter-bar";
+import { focusTaskSearch } from "@/components/projects/issue-filter-bar";
 import { IssueDrawer } from "@/components/projects/issue-drawer";
 import { ProjectsOff } from "@/components/projects/module-off";
 import {
@@ -40,17 +31,12 @@ import {
   statusFromParam,
   type IssueFilter,
 } from "@/lib/projects/filters";
+import type { Issue, NewIssueInput, ProjectData } from "@/lib/projects/types";
 import {
-  PROJECT_TYPE_LABEL,
-  type Issue,
-  type NewIssueInput,
-  type ProjectData,
-} from "@/lib/projects/types";
-import {
-  BOARD_WITH_CYCLES_TIP,
   NEW_TASK,
   readOnlyProject,
   TASK,
+  count as countNoun,
   UNASSIGNED,
   UNASSIGNED_ID,
 } from "@/lib/projects/terms";
@@ -66,7 +52,7 @@ import { useOrgTimezone, useSession } from "@/lib/store/session";
 import { isPastDue, nowHHMMIn } from "@/lib/projects/due";
 import { isDone } from "@/lib/projects/workflow";
 import { dayIn, todayIn } from "@/lib/time";
-import { DeleteProjectDialog } from "./settings-view";
+import { DeleteProjectDialog } from "./archive-delete-dialogs";
 import { DEFAULT_VIEW, viewById, viewsFor } from "./views";
 
 /**
@@ -122,7 +108,7 @@ export function ProjectScreen({ id }: { id: string }) {
             plain
             icon={<FolderKanban />}
             title="This project is not here"
-            description="It may have been deleted, or it may not be part of your access. You see the projects you are on, and the ones in programs you have been given."
+            description="It may have been deleted, or you may not have been added to it."
           />
         </PageBody>
       </>
@@ -155,18 +141,19 @@ function ScreenSkeleton() {
   );
 }
 
-/** Open tasks past their date, from the tasks already loaded. */
-function countOverdue(
+/** What is left to do, and how much of it is late. Initiatives are groups, not work. */
+function tallyOpen(
   statuses: ProjectData["project"]["statuses"],
   issues: readonly Issue[],
   today: string,
   timeZone: string,
-): number {
+): { left: number; late: number } {
   const now = nowHHMMIn(timeZone);
-  return issues.filter(
-    (i) =>
-      i.type !== "EPIC" && !isDone(statuses, i) && isPastDue(i, today, now),
-  ).length;
+  const open = issues.filter((i) => i.type !== "EPIC" && !isDone(statuses, i));
+  return {
+    left: open.length,
+    late: open.filter((i) => isPastDue(i, today, now)).length,
+  };
 }
 
 function ProjectShell({
@@ -228,17 +215,17 @@ function ProjectShell({
   const canAdd = canWork && !archived;
   const [restoring, setRestoring] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [about, setAbout] = useState(false);
+  /* Nothing is said when it works: the line that offered it goes, and New task
+     comes back. */
   async function restore() {
     setRestoring(true);
-    const result = await actions.archiveProject(false);
+    await actions.archiveProject(false);
     setRestoring(false);
-    if (result.ok) {
-      toast.push({ tone: "success", title: `${project.name} restored` });
-    }
   }
   const meId = actor.employeeId;
-  const overdue = useMemo(
-    () => countOverdue(project.statuses, issues, today, timeZone),
+  const tally = useMemo(
+    () => tallyOpen(project.statuses, issues, today, timeZone),
     [project.statuses, issues, today, timeZone],
   );
 
@@ -411,12 +398,8 @@ function ProjectShell({
       if (event.key === "c" && canAdd) {
         event.preventDefault();
         setCreate({ open: true, defaults: headerDefaults });
-      } else if (event.key === "/") {
-        const field = document.getElementById(FILTER_INPUT_ID);
-        if (field) {
-          event.preventDefault();
-          field.focus();
-        }
+      } else if (event.key === "/" && focusTaskSearch()) {
+        event.preventDefault();
       }
     };
     document.addEventListener("keydown", onKey);
@@ -499,112 +482,89 @@ function ProjectShell({
                 ]
               : []),
         ]}
-        meta={
+        subline={
           <>
-            <ProjectKeyChip project={project} />
-            {/* A simple board is the plain case and says nothing. Cycles change
-                where a new task goes, so that one is named, with why. */}
-            {project.type === "SCRUM" && (
-              <span className="inline-flex items-center gap-1">
-                <Badge tone="neutral" size="sm">
-                  {PROJECT_TYPE_LABEL.SCRUM}
-                </Badge>
-                <InfoTooltip
-                  text={BOARD_WITH_CYCLES_TIP}
-                  label={`About ${PROJECT_TYPE_LABEL.SCRUM.toLowerCase()}`}
-                />
-              </span>
+            {archived && <span className="text-ink">Archived</span>}
+            {project.leadId && !people.loading && (
+              <span>{people.nameOf(project.leadId)} leads</span>
             )}
-            {archived && (
-              <Badge tone="neutral" size="sm">
-                Archived
-              </Badge>
+            {project.memberIds.length > 1 && (
+              <span>{project.memberIds.length} people</span>
             )}
-            {project.departmentName && (
-              <Badge tone="neutral" size="sm">
-                {project.departmentName}
-              </Badge>
+            {tally.left > 0 && (
+              <span>{countNoun(tally.left, "task")} left</span>
             )}
-            <AttentionMark text={overdue > 0 ? `${overdue} overdue` : null} />
+            {tally.late > 0 && (
+              <StatusLine tone="waiting" className="text-meta">
+                {tally.late} late
+              </StatusLine>
+            )}
           </>
         }
-        {...(project.description ? { description: project.description } : {})}
-        {...(canAdd || canManage
-          ? {
-              action: (
-                <div className="flex items-center gap-2">
-                  {/* Edit and delete were only on the Settings tab, which
-                      nobody found from the board. The menu is beside the one
-                      button people come for, and only for those who manage it. */}
-                  {canManage && (
-                    <RowActions
-                      label={`More actions for ${project.name}`}
-                      items={[
-                        {
-                          label: "Edit project",
-                          icon: (
-                            <Pencil aria-hidden="true" className="size-4" />
-                          ),
-                          href: hrefFor("settings"),
-                        },
-                        {
-                          label: "Delete project",
-                          icon: (
-                            <Trash2 aria-hidden="true" className="size-4" />
-                          ),
-                          tone: "danger",
-                          onSelect: () => setDeleting(true),
-                        },
-                      ]}
-                    />
-                  )}
-                  {canAdd && (
-                    <Button
-                      variant="primary"
-                      onClick={() => openCreate(headerDefaults)}
-                    >
-                      <Plus aria-hidden="true" className="size-4" />
-                      {NEW_TASK}
-                    </Button>
-                  )}
-                </div>
-              ),
-            }
-          : {})}
+        action={
+          <>
+            {canAdd && (
+              <Button
+                variant="accent"
+                onClick={() => openCreate(headerDefaults)}
+              >
+                <Plus aria-hidden="true" className="size-4" />
+                {NEW_TASK}
+              </Button>
+            )}
+            <RowActions
+              label={`More actions for ${project.name}`}
+              items={[
+                {
+                  label: "About this project",
+                  icon: <Info aria-hidden="true" />,
+                  onSelect: () => setAbout(true),
+                },
+                {
+                  label: "Settings",
+                  icon: <Settings aria-hidden="true" />,
+                  href: hrefFor("settings"),
+                  available: canManage,
+                },
+                "separator",
+                {
+                  label: "Delete project",
+                  icon: <Trash2 aria-hidden="true" />,
+                  tone: "danger",
+                  onSelect: () => setDeleting(true),
+                  available: canManage,
+                },
+              ]}
+            />
+          </>
+        }
         tabs={
           <LinkTabs
             label={`${project.name} sections`}
-            items={offered.map((v) => ({
-              href: hrefFor(v.id),
-              label: v.label,
-            }))}
+            /* Settings is in the menu beside the name: it is not a way of
+               looking at the work. */
+            items={offered
+              .filter((v) => v.id !== "settings")
+              .map((v) => ({ href: hrefFor(v.id), label: v.label }))}
             activeHref={hrefFor(view.id)}
-            className="-mb-5 border-b-0"
+            look="plain"
+            className="-mb-5"
           />
         }
       />
       <PageBody className="space-y-5">
-        {archived && (
-          <div
-            role="note"
-            className="flex flex-wrap items-center gap-x-3 gap-y-2"
-          >
-            <p className="text-body-sm text-muted">
-              Archived. It takes no new {TASK.many} until it is restored.
-            </p>
-            {canManage && (
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={restoring}
-                onClick={() => void restore()}
-                className="shrink-0"
-              >
-                <ArchiveRestore aria-hidden="true" className="size-4" />
-                Restore project
-              </Button>
-            )}
-          </div>
+        {archived && canManage && (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm text-muted">
+            Restore it to add {TASK.many}.
+            <Button
+              variant="outline"
+              size="sm"
+              loading={restoring}
+              onClick={() => void restore()}
+            >
+              Restore project
+            </Button>
+          </p>
         )}
         {access === "READ" && (
           <p className="text-body-sm text-muted" role="note">
@@ -612,18 +572,19 @@ function ProjectShell({
           </p>
         )}
         {capped && (
-          <Callout
-            tone="warning"
-            title={`Only the first 5,000 ${TASK.many} are shown`}
-          >
-            This project has more than that. Filters and counts here work on
-            what is shown.
-          </Callout>
+          <p className="text-body-sm text-muted" role="note">
+            Showing the first 5,000 {TASK.many}. Search and counts cover those.
+          </p>
         )}
         <View />
       </PageBody>
 
       <IssueDrawer issue={open} onClose={closeIssue} />
+      <AboutProjectDialog
+        open={about}
+        onClose={() => setAbout(false)}
+        programName={programName}
+      />
       {canManage && (
         <DeleteProjectDialog
           open={deleting}

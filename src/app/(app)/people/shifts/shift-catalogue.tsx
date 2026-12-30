@@ -1,20 +1,23 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Clock, Plus, Repeat, Trash2 } from "lucide-react";
 import {
-  Badge,
   Button,
-  Card,
-  CardBody,
-  CardHeader,
   ConfirmDialog,
-  EmptyState,
   Field,
+  FieldRow,
   Input,
+  LEDGER_TABLE,
+  LedgerSection,
   Modal,
   Select,
-  useToast,
+  TableWrap,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -25,14 +28,17 @@ import {
   type ApiShift,
 } from "@/lib/api/shifts";
 import { useShiftMutations } from "@/lib/store/shifts";
-import { CycleStrip } from "./assign-pattern";
-import { shiftColours } from "./palette";
+import { cn } from "@/lib/cn";
+import { RowMenu } from "../attendance/page-menu";
+import { useOpened } from "../attendance/use-opened";
+import { CycleStrip } from "./cycle-strip";
+import { colourFor, shiftColours, type ShiftColour } from "./palette";
 
 /**
  * The shifts a company has, and the cycles built out of them.
  *
- * Two lists rather than two routes: a pattern is a sequence of shift ids and
- * cannot be written without them in front of you. One route per concept.
+ * Two lists rather than two routes: a cycle is a sequence of shifts and cannot
+ * be written without them in front of you.
  *
  * ## Three refusals that are features
  *
@@ -41,11 +47,11 @@ import { shiftColours } from "./palette";
  *   derived from a half-updated pair, so the API refuses it and this form always
  *   sends both.
  * - **Archiving is refused while the shift is on a future rota or inside a
- *   pattern**, and the message names which. Rotas already worked still point at
+ *   cycle**, and the message names which. Rotas already worked still point at
  *   it, so nothing is ever deleted.
- * - **Editing a cycle does not rewrite anybody's existing rota.** A pattern is a
- *   template; the rota is the record. The response says how many people are on
- *   the pattern, and putting them on the new cycle is a deliberate second act.
+ * - **Editing a cycle does not rewrite anybody's existing rota.** A cycle is a
+ *   template; the rota is the record. Putting people on the new one is a
+ *   deliberate second act, and the form says how many are on the old.
  */
 export function ShiftCatalogue({
   shifts,
@@ -56,47 +62,34 @@ export function ShiftCatalogue({
   shifts: ApiShift[];
   patterns: ApiPattern[];
   /**
-   * `MANAGE_SHIFTS`, not the rota grant. This tab defines what a shift *is*
-   * and which sequence makes a rotation — company setup, where changing a
-   * shift's hours moves every rota already built on it. A supervisor who
-   * rosters people every week needs `MANAGE_ROTA` and should not be able to
-   * redefine the night shift under everybody at the same time.
+   * `MANAGE_SHIFTS`, not the rota grant. This tab defines what a shift *is*,
+   * and changing a shift's hours moves every rota already built on it. A
+   * supervisor who rosters people every week needs `MANAGE_ROTA` and should not
+   * be able to redefine the night shift under everybody at the same time.
    *
    * Controls the reader cannot use are simply absent.
    */
   editable: boolean;
   onChanged: () => void;
 }) {
-  const toast = useToast();
   const { archiveShift } = useShiftMutations();
   const colours = useMemo(() => shiftColours(shifts), [shifts]);
 
-  const [shiftForm, setShiftForm] = useState<
-    { mode: "new" } | { mode: "edit"; shift: ApiShift } | null
-  >(null);
-  const [patternForm, setPatternForm] = useState<
-    { mode: "new" } | { mode: "edit"; pattern: ApiPattern } | null
-  >(null);
-  const [archiving, setArchiving] = useState<ApiShift | null>(null);
+  const shiftForm = useOpened<ApiShift | "new">();
+  const patternForm = useOpened<ApiPattern | "new">();
+  const archiving = useOpened<ApiShift>();
   const [busy, setBusy] = useState(false);
-  /**
-   * A refused archive is shown **in the dialog**, not as a toast.
-   *
-   * The message names the blocker — "Nights is on the rota 94 times from 19 Aug"
-   * — and that is the thing to act on. A toast carrying it disappears while the
-   * dialog it belongs to is still open with the same button armed, so the next
-   * press produces the same refusal and the reader has already lost the text.
-   */
+  /* A refused archive is said in the dialog: it names the blocker ("Nights is
+     on the rota 94 times from 19 Aug"), and that is the thing to act on. */
   const [blocked, setBlocked] = useState<string | null>(null);
 
   const archive = async () => {
-    if (!archiving) return;
+    if (!archiving.value) return;
     setBusy(true);
     setBlocked(null);
     try {
-      await archiveShift(archiving.id);
-      toast.push({ title: `${archiving.name} archived`, tone: "success" });
-      setArchiving(null);
+      await archiveShift(archiving.value.id);
+      archiving.hide();
       onChanged();
     } catch (caught) {
       setBlocked(
@@ -110,258 +103,273 @@ export function ShiftCatalogue({
   };
 
   return (
-    <>
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Card>
-          <CardHeader
-            title="Shifts"
-            level={3}
-            action={
-              editable ? (
-                <Button
-                  variant="accent"
-                  size="sm"
-                  onClick={() => setShiftForm({ mode: "new" })}
-                >
-                  <Plus aria-hidden="true" className="size-4" />
-                  Add a shift
-                </Button>
-              ) : undefined
-            }
-          />
-          {shifts.length === 0 ? (
-            <EmptyState
-              compact
-              icon={<Clock aria-hidden="true" />}
-              title="No shifts yet"
-              description="Add an early, a late and a night, then build a cycle out of them."
-              action={
-                editable ? (
-                  <Button
-                    variant="accent"
-                    onClick={() => setShiftForm({ mode: "new" })}
-                  >
-                    Add a shift
-                  </Button>
-                ) : undefined
-              }
-            />
-          ) : (
-            <CardBody className="flex flex-col divide-y divide-line">
+    <div className="flex flex-col gap-12">
+      <LedgerSection
+        title="Shifts"
+        action={
+          editable ? (
+            <Button
+              variant="accent"
+              size="sm"
+              onClick={() => shiftForm.show("new")}
+            >
+              Add a shift
+            </Button>
+          ) : undefined
+        }
+      >
+        {shifts.length === 0 ? (
+          <Nothing>No shifts yet.</Nothing>
+        ) : (
+          <>
+            <div className="max-sm:hidden">
+              <TableWrap className={LEDGER_TABLE} caption="Shifts">
+                <THead>
+                  <TH>Shift</TH>
+                  <TH>Hours</TH>
+                  <TH align="right">Paid</TH>
+                  <TH align="right">Unpaid break</TH>
+                  <TH align="right">Days on the rota</TH>
+                  <TH align="right">
+                    <span className="sr-only">Actions</span>
+                  </TH>
+                </THead>
+                <TBody>
+                  {shifts.map((shift) => (
+                    <TR key={shift.id}>
+                      <TDPrimary
+                        title={<ShiftName shift={shift} colours={colours} />}
+                      />
+                      <TD className="tabular">{timesLabel(shift)}</TD>
+                      <TD align="right" className="tabular text-ink">
+                        {hoursLabel(shift.paidMinutes)}
+                      </TD>
+                      <TD align="right" className="tabular">
+                        {shift.unpaidBreakMinutes > 0
+                          ? hoursLabel(shift.unpaidBreakMinutes)
+                          : ""}
+                      </TD>
+                      <TD align="right" className="tabular">
+                        {shift.timesRostered > 0 ? shift.timesRostered : ""}
+                      </TD>
+                      <TD align="right" className="w-16 py-1">
+                        {menuFor(shift)}
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </TableWrap>
+            </div>
+            <ul className="divide-y divide-line border-y border-line sm:hidden">
               {shifts.map((shift) => (
-                <div
+                <li
                   key={shift.id}
-                  className="flex flex-wrap items-center gap-3 py-2.5 first:pt-0 last:pb-0"
+                  className="flex items-center justify-between gap-3 py-2.5"
                 >
-                  <span
-                    aria-hidden="true"
-                    className={`size-2.5 shrink-0 rounded-sm ${colours.get(shift.id)?.swatch ?? "bg-muted"}`}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-body-sm font-medium text-ink">
-                      <span className="font-semibold">{shift.shortName}</span>{" "}
-                      {shift.name}
-                    </span>
-                    <span className="tabular block text-meta text-muted">
-                      {timesLabel(shift)} · {hoursLabel(shift.paidMinutes)} paid
-                      {shift.unpaidBreakMinutes > 0
-                        ? ` · ${shift.unpaidBreakMinutes}m break`
-                        : ""}
-                    </span>
-                  </span>
-                  {shift.archived && (
-                    <Badge tone="neutral" size="sm">
-                      Archived
-                    </Badge>
-                  )}
-                  {!shift.active && !shift.archived && (
-                    <Badge tone="warning" size="sm">
-                      Switched off
-                    </Badge>
-                  )}
-                  <Badge tone="neutral" size="sm">
-                    {shift.timesRostered} rostered
-                  </Badge>
-                  {editable && !shift.archived && (
-                    <span className="flex shrink-0 items-center gap-1.5">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setShiftForm({ mode: "edit", shift })}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setArchiving(shift)}
-                      >
-                        <Trash2 aria-hidden="true" className="size-4" />
-                        <span className="sr-only">Archive {shift.name}</span>
-                      </Button>
-                    </span>
-                  )}
-                </div>
-              ))}
-            </CardBody>
-          )}
-        </Card>
-
-        <Card>
-          <CardHeader
-            title="Cycles"
-            level={3}
-            action={
-              editable && shifts.length > 0 ? (
-                <Button
-                  variant="accent"
-                  size="sm"
-                  onClick={() => setPatternForm({ mode: "new" })}
-                >
-                  <Plus aria-hidden="true" className="size-4" />
-                  Add a cycle
-                </Button>
-              ) : undefined
-            }
-          />
-          {patterns.length === 0 ? (
-            <EmptyState
-              compact
-              icon={<Repeat aria-hidden="true" />}
-              title="No cycles yet"
-              description={
-                shifts.length === 0
-                  ? "Add a shift first."
-                  : "Build one out of the shifts you have."
-              }
-              action={
-                editable && shifts.length > 0 ? (
-                  <Button
-                    variant="accent"
-                    onClick={() => setPatternForm({ mode: "new" })}
-                  >
-                    Add a cycle
-                  </Button>
-                ) : undefined
-              }
-            />
-          ) : (
-            <CardBody className="flex flex-col gap-3">
-              {patterns.map((pattern) => (
-                <div
-                  key={pattern.id}
-                  className="flex flex-col gap-2 rounded-md border border-line bg-surface px-3.5 py-3"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="min-w-0 flex-1 text-body-sm font-medium text-ink">
-                      {pattern.name}
-                    </span>
-                    <Badge tone="neutral" size="sm">
-                      {pattern.cycleDays}-day cycle
-                    </Badge>
-                    <Badge tone="neutral" size="sm">
-                      {pattern.peopleOn} on it
-                    </Badge>
-                    {pattern.archived && (
-                      <Badge tone="neutral" size="sm">
-                        Archived
-                      </Badge>
-                    )}
-                    {editable && !pattern.archived && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          setPatternForm({ mode: "edit", pattern })
-                        }
-                      >
-                        Edit
-                      </Button>
-                    )}
+                  <div className="min-w-0">
+                    <p className="text-body-sm font-medium text-ink">
+                      <ShiftName shift={shift} colours={colours} />
+                    </p>
+                    <p className="tabular mt-0.5 text-meta text-muted">
+                      {`${timesLabel(shift)}, ${hoursLabel(shift.paidMinutes)} paid`}
+                    </p>
                   </div>
-                  <CycleStrip pattern={pattern} colours={colours} />
-                </div>
+                  {menuFor(shift)}
+                </li>
               ))}
-            </CardBody>
+            </ul>
+          </>
+        )}
+      </LedgerSection>
+
+      {(patterns.length > 0 || (editable && shifts.length > 0)) && (
+        <LedgerSection
+          title="Cycles"
+          action={
+            editable && shifts.length > 0 ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => patternForm.show("new")}
+              >
+                Add a cycle
+              </Button>
+            ) : undefined
+          }
+        >
+          {patterns.length === 0 ? (
+            <Nothing>
+              For a rotation that does not fit a week, like four on, four off.
+            </Nothing>
+          ) : (
+            <ul className="divide-y divide-line border-y border-line">
+              {patterns.map((pattern) => (
+                <li
+                  key={pattern.id}
+                  className="flex items-center justify-between gap-4 py-3"
+                >
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-8 gap-y-2">
+                    <div className="min-w-0 sm:w-56">
+                      <p className="text-body-sm font-medium text-ink">
+                        {pattern.name}
+                      </p>
+                      <p className="tabular mt-0.5 text-meta text-muted">
+                        {[
+                          `${String(pattern.shiftDaysPerCycle)} on, ${String(pattern.cycleDays - pattern.shiftDaysPerCycle)} off`,
+                          pattern.peopleOn > 0 &&
+                            `${String(pattern.peopleOn)} ${pattern.peopleOn === 1 ? "person" : "people"}`,
+                          pattern.archived && "archived",
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}
+                      </p>
+                    </div>
+                    <CycleStrip pattern={pattern} colours={colours} />
+                  </div>
+                  <RowMenu
+                    label={`Actions for ${pattern.name}`}
+                    items={[
+                      {
+                        label: "Edit",
+                        available: editable && !pattern.archived,
+                        onSelect: () => patternForm.show(pattern),
+                      },
+                    ]}
+                  />
+                </li>
+              ))}
+            </ul>
           )}
-        </Card>
-      </div>
+        </LedgerSection>
+      )}
 
-      {/* Neither form early-returns on its own state any more — `Modal`
-          inside each decides visibility from its own `open` prop, so both
-          stay mounted and keep receiving the real boolean. */}
-      <ShiftForm
-        open={shiftForm !== null}
-        state={shiftForm}
-        onClose={() => setShiftForm(null)}
-        onDone={onChanged}
-      />
-
-      <PatternForm
-        open={patternForm !== null}
-        state={patternForm}
-        shifts={shifts.filter((row) => !row.archived)}
-        onClose={() => setPatternForm(null)}
-        onDone={onChanged}
-      />
-
+      {shiftForm.value && (
+        <ShiftForm
+          key={`shift-${String(shiftForm.key)}`}
+          open={shiftForm.open}
+          existing={shiftForm.value === "new" ? null : shiftForm.value}
+          onClose={shiftForm.hide}
+          onDone={onChanged}
+        />
+      )}
+      {patternForm.value && (
+        <PatternForm
+          key={`cycle-${String(patternForm.key)}`}
+          open={patternForm.open}
+          existing={patternForm.value === "new" ? null : patternForm.value}
+          shifts={shifts.filter((row) => !row.archived)}
+          colours={colours}
+          onClose={patternForm.hide}
+          onDone={onChanged}
+        />
+      )}
       <ConfirmDialog
-        open={archiving !== null}
+        open={archiving.open}
         onClose={() => {
-          setArchiving(null);
+          archiving.hide();
           setBlocked(null);
         }}
         onConfirm={() => void archive()}
-        title={`Archive ${archiving?.name ?? "this shift"}?`}
+        title={`Archive ${archiving.value?.name ?? "this shift"}?`}
         confirmLabel="Archive"
+        tone="primary"
         loading={busy}
-        body={
-          blocked ? (
-            <span className="text-ink">{blocked}</span>
-          ) : (
-            <>
-              It comes off the pickers. Days already worked keep pointing at it,
-              so nothing on an old rota or payslip changes.
-            </>
-          )
-        }
+        {...(blocked ? { notice: blocked } : {})}
+        body="It comes off the lists you pick from. Days already worked keep pointing at it, so no old rota or payslip changes."
       />
-    </>
+    </div>
+  );
+
+  function menuFor(shift: ApiShift) {
+    return (
+      <RowMenu
+        label={`Actions for ${shift.name}`}
+        items={[
+          {
+            label: "Edit",
+            available: editable && !shift.archived,
+            onSelect: () => shiftForm.show(shift),
+          },
+          {
+            label: "Archive",
+            available: editable && !shift.archived,
+            onSelect: () => archiving.show(shift),
+          },
+        ]}
+      />
+    );
+  }
+}
+
+function Nothing({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="border-t border-line py-5 text-body-sm text-muted">
+      {children}
+    </p>
+  );
+}
+
+function ShiftName({
+  shift,
+  colours,
+}: {
+  shift: ApiShift;
+  colours: Map<string, ShiftColour>;
+}) {
+  return (
+    <span className="inline-flex items-center gap-2.5">
+      <span
+        aria-hidden="true"
+        className={cn(
+          "size-3 shrink-0 rounded-sm",
+          colourFor(colours, shift.id).swatch,
+        )}
+      />
+      {shift.name}
+      {(shift.archived || !shift.active) && (
+        <span className="font-normal text-muted">
+          {shift.archived ? "archived" : "switched off"}
+        </span>
+      )}
+    </span>
   );
 }
 
 /* ---------------------------------------------------------------- shift form */
 
+/** What fits in a square when nobody has said: the first letter. */
+const shortFor = (name: string) => name.trim().slice(0, 1).toUpperCase();
+
 function ShiftForm({
   open,
-  state,
+  existing,
   onClose,
   onDone,
 }: {
   open: boolean;
-  state: { mode: "new" } | { mode: "edit"; shift: ApiShift } | null;
+  existing: ApiShift | null;
   onClose: () => void;
   onDone: () => void;
 }) {
-  const toast = useToast();
   const { createShift, updateShift } = useShiftMutations();
-  const existing = state?.mode === "edit" ? state.shift : null;
 
   const [name, setName] = useState(existing?.name ?? "");
-  const [shortName, setShortName] = useState(existing?.shortName ?? "");
+  /* Follows the name until somebody types one of their own. */
+  const [ownShort, setOwnShort] = useState(existing?.shortName ?? null);
+  const shortName = ownShort ?? shortFor(name);
   const [startTime, setStartTime] = useState(existing?.startTime ?? "06:00");
   const [endTime, setEndTime] = useState(existing?.endTime ?? "14:00");
   const [breakMinutes, setBreakMinutes] = useState(
     String(existing?.unpaidBreakMinutes ?? 30),
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const crosses = crossesMidnight(startTime, endTime);
 
   const submit = async () => {
     setBusy(true);
-    setError(null);
+    setRefused(null);
     try {
       const body = {
         name: name.trim(),
@@ -373,14 +381,10 @@ function ShiftForm({
       };
       if (existing) await updateShift(existing.id, body);
       else await createShift(body);
-      toast.push({
-        title: existing ? `${body.name} saved` : `${body.name} added`,
-        tone: "success",
-      });
       onDone();
       onClose();
     } catch (caught) {
-      setError(
+      setRefused(
         caught instanceof ApiError
           ? caught.message
           : "That did not save. Try again.",
@@ -398,12 +402,12 @@ function ShiftForm({
       size="md"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button
             variant="accent"
-            onClick={submit}
+            onClick={() => void submit()}
             loading={busy}
             disabled={name.trim().length < 2 || shortName.trim().length < 1}
           >
@@ -412,8 +416,7 @@ function ShiftForm({
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        {error && <p className="text-body-sm text-danger-text">{error}</p>}
+      <div className="flex flex-col gap-5">
         <Field label="Name" required>
           <Input
             value={name}
@@ -422,20 +425,7 @@ function ShiftForm({
             maxLength={60}
           />
         </Field>
-        <Field
-          label="Short label"
-          help="What fits in a rota square. N, E, L."
-          required
-        >
-          <Input
-            value={shortName}
-            onChange={(event) => setShortName(event.target.value)}
-            placeholder="N"
-            maxLength={4}
-            className="w-24"
-          />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <FieldRow phone="pair">
           <Field label="Starts" required>
             <Input
               type="time"
@@ -454,17 +444,36 @@ function ShiftForm({
               onChange={(event) => setEndTime(event.target.value)}
             />
           </Field>
-        </div>
-        <Field label="Unpaid break, in minutes">
-          <Input
-            type="number"
-            min={0}
-            max={480}
-            value={breakMinutes}
-            onChange={(event) => setBreakMinutes(event.target.value)}
-            className="w-28"
-          />
-        </Field>
+        </FieldRow>
+        <FieldRow phone="pair">
+          <Field label="Unpaid break, minutes">
+            <Input
+              type="number"
+              min={0}
+              max={480}
+              value={breakMinutes}
+              onChange={(event) => setBreakMinutes(event.target.value)}
+            />
+          </Field>
+          <Field label="Short name, for the rota" required>
+            <Input
+              value={shortName}
+              onChange={(event) => setOwnShort(event.target.value)}
+              placeholder="N"
+              maxLength={4}
+            />
+          </Field>
+        </FieldRow>
+        {existing && existing.timesRostered > 0 && (
+          <p className="text-body-sm text-muted">
+            New hours apply to every day already on the rota.
+          </p>
+        )}
+        {refused && (
+          <p role="alert" className="text-body-sm text-ink">
+            {refused}
+          </p>
+        )}
       </div>
     </Modal>
   );
@@ -477,27 +486,26 @@ const REST = "";
 /**
  * Building a cycle.
  *
- * One select per day, and the number of days **is** the cycle length — there is
- * no separate "how long is the cycle" field to contradict it. That is the same
- * decision the API's `sequence` makes: four on four off is eight entries, so
- * nothing can disagree about how long the cycle runs.
+ * One choice per day, and the number of days **is** the cycle length: there is no
+ * separate field for it to contradict. Four on, four off is eight entries, the
+ * same way the API holds it.
  */
 function PatternForm({
   open,
-  state,
+  existing,
   shifts,
+  colours,
   onClose,
   onDone,
 }: {
   open: boolean;
-  state: { mode: "new" } | { mode: "edit"; pattern: ApiPattern } | null;
+  existing: ApiPattern | null;
   shifts: ApiShift[];
+  colours: Map<string, ShiftColour>;
   onClose: () => void;
   onDone: () => void;
 }) {
-  const toast = useToast();
   const { createPattern, updatePattern } = useShiftMutations();
-  const existing = state?.mode === "edit" ? state.pattern : null;
 
   const [name, setName] = useState(existing?.name ?? "");
   const [days, setDays] = useState<string[]>(
@@ -506,7 +514,7 @@ function PatternForm({
       : [shifts[0]?.id ?? REST, shifts[0]?.id ?? REST, REST, REST],
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const working = days.filter((entry) => entry !== REST).length;
 
@@ -517,30 +525,18 @@ function PatternForm({
 
   const submit = async () => {
     setBusy(true);
-    setError(null);
+    setRefused(null);
     try {
       const sequence = days.map((entry) => (entry === REST ? null : entry));
       if (existing) {
-        const result = await updatePattern(existing.id, {
-          name: name.trim(),
-          sequence,
-        });
-        toast.push({
-          title: `${result.name} saved`,
-          tone: "success",
-          detail:
-            result.peopleOn > 0
-              ? `${result.peopleOn} ${result.peopleOn === 1 ? "person is" : "people are"} on the old cycle. Put them on this one from the rota.`
-              : undefined,
-        });
+        await updatePattern(existing.id, { name: name.trim(), sequence });
       } else {
         await createPattern({ name: name.trim(), sequence });
-        toast.push({ title: `${name.trim()} added`, tone: "success" });
       }
       onDone();
       onClose();
     } catch (caught) {
-      setError(
+      setRefused(
         caught instanceof ApiError
           ? caught.message
           : "That did not save. Try again.",
@@ -558,12 +554,12 @@ function PatternForm({
       size="lg"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button
             variant="accent"
-            onClick={submit}
+            onClick={() => void submit()}
             loading={busy}
             disabled={name.trim().length < 2 || working === 0}
           >
@@ -572,9 +568,7 @@ function PatternForm({
         </>
       }
     >
-      <div className="flex flex-col gap-4">
-        {error && <p className="text-body-sm text-danger-text">{error}</p>}
-
+      <div className="flex flex-col gap-5">
         <Field label="Name" required>
           <Input
             value={name}
@@ -586,32 +580,44 @@ function PatternForm({
 
         <div>
           <p className="text-body-sm font-medium text-ink">
-            The cycle · {days.length} days, {working} on
+            {`${String(days.length)} days, ${String(working)} on`}
           </p>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <FieldRow phone="pair" className="mt-2 gap-y-2 sm:grid-cols-4">
             {days.map((entry, index) => (
-              <Field key={index} label={`Day ${index + 1}`}>
+              <div key={index} className="flex min-w-0 items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "tabular flex size-7 shrink-0 items-center justify-center rounded-sm border text-meta font-medium",
+                    entry === REST
+                      ? "border-transparent bg-canvas text-muted"
+                      : colourFor(colours, entry).block,
+                  )}
+                >
+                  {index + 1}
+                </span>
                 <Select
+                  aria-label={`Day ${String(index + 1)}`}
                   value={entry}
                   onChange={(event) => setDay(index, event.target.value)}
                 >
-                  <option value={REST}>Rest day</option>
+                  <option value={REST}>Off</option>
                   {shifts.map((shift) => (
                     <option key={shift.id} value={shift.id}>
-                      {shift.shortName} · {shift.name}
+                      {shift.name}
                     </option>
                   ))}
                 </Select>
-              </Field>
+              </div>
             ))}
-          </div>
+          </FieldRow>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
               size="sm"
+              variant="outline"
               onClick={() => setDays((current) => [...current, REST])}
               disabled={days.length >= 42}
             >
-              <Plus aria-hidden="true" className="size-4" />
               Add a day
             </Button>
             <Button
@@ -626,10 +632,13 @@ function PatternForm({
         </div>
 
         {existing && existing.peopleOn > 0 && (
-          <p className="text-body-sm text-body">
-            {existing.peopleOn}{" "}
-            {existing.peopleOn === 1 ? "person is" : "people are"} on this
-            cycle. Saving does not move their rota.
+          <p className="text-body-sm text-muted">
+            {`${String(existing.peopleOn)} ${existing.peopleOn === 1 ? "person is" : "people are"} on this cycle. Saving does not move their rota.`}
+          </p>
+        )}
+        {refused && (
+          <p role="alert" className="text-body-sm text-ink">
+            {refused}
           </p>
         )}
       </div>

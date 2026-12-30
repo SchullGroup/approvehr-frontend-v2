@@ -140,11 +140,16 @@ describe("whoever makes the rating final", () => {
 
     expect(
       dialog.getByText(
-        /Chidi will be told their rating, "Meets Expectations · 3\.1"\./,
+        /Chidi will be told their score, "Meets Expectations · 3\.1", as it stands now\./,
       ),
     ).toBeInTheDocument();
-    /* Not the appraiser's own mark, which is one person's. */
-    expect(dialog.queryByText(/Exceeds Expectations/)).toBeNull();
+    /* The appraiser's own mark is said as one person's, never as the score. */
+    expect(
+      dialog.getByText(/own overall rating, "Exceeds Expectations"/),
+    ).toBeInTheDocument();
+    expect(
+      dialog.queryByText(/told their (score|rating), "Exceeds/),
+    ).toBeNull();
   });
 
   it("is told no figure where the score cannot be read here", async () => {
@@ -156,9 +161,9 @@ describe("whoever makes the rating final", () => {
     const dialog = within(screen.getByRole("dialog"));
 
     expect(
-      dialog.getByText(/Chidi will be told their rating\./),
+      dialog.getByText(/Chidi will read the score for the period\./),
     ).toBeInTheDocument();
     expect(dialog.queryByText(/3\.1/)).toBeNull();
-    expect(dialog.queryByText(/Exceeds Expectations/)).toBeNull();
+    expect(dialog.queryByText(/told their/)).toBeNull();
   });
 });

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * The help desk queue, as somebody who triages tickets sees it.
  *
- * The five views ("Everything open", "Not answered in time", "On my desk",
+ * The five views ("Everything open", "Overdue", "On my desk",
  * "I raised", "Sorted") used to sit as a strip of tabs above the list. They now
  * sit behind the filter icon beside the search box, like every other list, and
  * a view other than the default shows as a chip so a narrowed queue never looks
@@ -116,7 +116,7 @@ describe("the help desk queue filters", () => {
 
     expect(labels).toEqual([
       "Everything open",
-      "Not answered in time",
+      "Overdue",
       "On my desk",
       "I raised",
       "Sorted",

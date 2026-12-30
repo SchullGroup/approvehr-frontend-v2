@@ -1,8 +1,13 @@
 "use client";
 
-import { Landmark } from "lucide-react";
-import { HeroBackdrop, LoadState, Money } from "@/components/ui";
-import { HERO_FROM } from "@/components/ui/hero-backdrop";
+import {
+  FactStrip,
+  LedgerSection,
+  LoadState,
+  Money,
+  Skeleton,
+  Tag,
+} from "@/components/ui";
 import { naira } from "@/lib/api/payments";
 import { CopyButton } from "@/app/(app)/settings/webhooks";
 
@@ -18,162 +23,123 @@ export type FundingAccount = {
 };
 
 /**
- * The wallet as one blue card: what it holds, and the account to pay into.
+ * What the wallet holds.
  *
- * The same gradient as the clock card on the home page and the mobile app's home card (`HeroBackdrop`), with the
- * balance large on the left and the account on the right, so the two things somebody comes here for are in one
- * glance. On a phone they stack: balance, then account.
- *
- * ## Two figures from two reads, and neither waits for the other
- *
- * - **`balanceKobo`** comes from the wallet statement, the stored balance with a row lock behind it. Null while it
- *   is loading, failed or offline, and then it is a dash, never `₦0.00`: a confident zero against an unanswered
- *   request is a false claim about a company's money (ADR-0003).
- * - **The account** comes from the wallet read. It sits inside `LoadState`, so loading is a quiet frosted
- *   placeholder and a failure is the shared failure card, said once, here, rather than also above the balance.
- *
- * "Paying from", the company's own bank account, is deliberately not on this card. It is a settings fact, it is on
- * the batch where a payment is checked, and putting it beside the account to pay *into* only invites money going
- * to the wrong one of the two.
+ * From the wallet statement: the stored balance, with a row lock behind it.
+ * Null while it is loading, failed or offline, and then it is a dash, never
+ * `₦0.00`: a confident zero against an unanswered request is a false claim
+ * about a company's money (ADR-0003).
  */
-export function WalletCard({
-  balanceKobo,
+export function WalletBalance({ balanceKobo }: { balanceKobo: number | null }) {
+  return balanceKobo === null ? (
+    <span className="text-h2 text-muted" title="Not loaded yet">
+      &mdash;
+    </span>
+  ) : (
+    <Money amount={naira(balanceKobo)} decimals quietKobo size="figure" />
+  );
+}
+
+/**
+ * The account to pay into, which is what a short balance sends somebody to find.
+ *
+ * It comes from its own read, so a failure here says so once and leaves the
+ * balance alone. The company's own bank account is not here: beside this one it
+ * only invites money going to the wrong one of the two.
+ */
+export function PayInto({
   accounts,
   loading,
   error,
   onRetry,
 }: {
-  balanceKobo: number | null;
-  /** Null when the wallet read has not answered. An empty list is an answer: no account opened yet. */
+  /** Null when the wallet read has not answered. An empty list is an answer. */
   accounts: FundingAccount[] | null;
   loading: boolean;
   error: unknown;
   onRetry: () => void;
 }) {
   return (
-    <section
-      aria-label="Wallet"
-      className="relative overflow-hidden rounded-xl text-white shadow-sm"
-      style={{ backgroundColor: HERO_FROM }}
+    <LoadState
+      loading={loading}
+      error={error}
+      subject="the wallet"
+      onRetry={onRetry}
+      hasData={accounts !== null}
+      skeleton={<Skeleton className="h-20 w-full" />}
     >
-      <HeroBackdrop />
-      <div className="relative flex flex-col gap-6 p-6 sm:flex-row sm:items-stretch sm:justify-between sm:gap-10 sm:p-8">
-        <div className="flex min-w-0 flex-col justify-between gap-4">
-          <p className="text-body-sm font-medium text-white/90">
-            Wallet balance
-          </p>
-          {balanceKobo === null ? (
-            <span
-              className="text-h2 text-white/80 sm:text-[2.5rem] sm:leading-none"
-              title="Not loaded yet"
-            >
-              &mdash;
-            </span>
-          ) : (
-            <Money onDark size="hero" decimals amount={naira(balanceKobo)} />
-          )}
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-3 border-t border-white/20 pt-6 sm:w-[22rem] sm:shrink-0 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-10">
-          <LoadState
-            loading={loading}
-            error={error}
-            subject="the wallet"
-            onRetry={onRetry}
-            hasData={accounts !== null}
-            skeleton={<AccountSkeleton />}
-          >
-            {accounts === null ? (
-              <p className="text-body-sm text-white/90">
-                The account to pay into is not available offline.
-              </p>
-            ) : (
-              <Accounts accounts={accounts} />
-            )}
-          </LoadState>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Accounts({ accounts }: { accounts: FundingAccount[] }) {
-  if (accounts.length === 0) {
-    return (
-      <>
-        <p className="text-body-sm font-medium text-white">
-          No funding account yet
+      {accounts === null ? (
+        <p className="text-body-sm text-muted">
+          The account to pay into is not available offline.
         </p>
-        <p className="text-body-sm text-white/90">
+      ) : accounts.length === 0 ? (
+        <p className="text-body-sm text-body">
+          <span className="font-medium text-ink">No funding account yet.</span>{" "}
           Ask your ApproveHR contact to open a collection account.
         </p>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <p className="text-body-sm font-medium text-white/90">
-        {accounts.length === 1
-          ? "Pay into this account"
-          : "Pay into any of these"}
-      </p>
-      <ul className="flex flex-col gap-4">
-        {accounts.map((account) => (
-          <li
-            key={`${account.provider}-${account.accountNumber}`}
-            className="flex flex-col gap-2"
-          >
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="tabular text-h3 text-white">
-                {account.accountNumber}
-              </span>
-              {/* A transposed digit sends a payroll's worth of money to a
-                  stranger, so the number is copied, not retyped. The shared
-                  button reports a clipboard failure (plain http has no
-                  clipboard) instead of doing nothing. */}
-              <CopyButton
-                onDark
-                value={account.accountNumber}
-                label="Copy number"
-              />
-            </div>
-            <p className="flex flex-wrap items-center gap-x-2 text-body-sm text-white/90">
-              <Landmark aria-hidden="true" className="size-4 shrink-0" />
-              <span>{account.bankName}</span>
-              {/* Null rather than blank where the provider gave none. */}
-              {account.bankCode && (
-                <span className="text-white/80">
-                  &middot; code{" "}
-                  <span className="tabular">{account.bankCode}</span>
-                </span>
-              )}
-            </p>
-            <p className="flex flex-wrap items-center gap-2 text-meta text-white/80">
-              {account.accountName}
-              {/* Only worth saying where there is a choice to make; on a lone
-                  account it would imply the others are lesser, and every
-                  account here credits the wallet. */}
-              {accounts.length > 1 && account.isDefault && (
-                <span className="rounded-full bg-white/20 px-2 py-0.5 text-meta font-medium text-white">
-                  Suggested
-                </span>
-              )}
-            </p>
-          </li>
-        ))}
-      </ul>
-    </>
+      ) : accounts.length === 1 ? (
+        <FactStrip
+          facts={[
+            {
+              label: "Pay into this account",
+              value: <Copied account={accounts[0]!} />,
+            },
+            {
+              label: "Bank",
+              value: <BankName account={accounts[0]!} />,
+            },
+            { label: "Account name", value: accounts[0]!.accountName },
+          ]}
+        />
+      ) : (
+        <LedgerSection title="Pay into any of these">
+          <ul className="border-t border-line">
+            {accounts.map((account) => (
+              <li
+                key={`${account.provider}-${account.accountNumber}`}
+                className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line py-3.5"
+              >
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
+                    <BankName account={account} />
+                    {account.isDefault && <Tag>Suggested</Tag>}
+                  </p>
+                  <p className="text-meta text-muted">{account.accountName}</p>
+                </div>
+                <Copied account={account} />
+              </li>
+            ))}
+          </ul>
+        </LedgerSection>
+      )}
+    </LoadState>
   );
 }
 
-/** Frosted bars where the account will be, so the card does not jump when it arrives. */
-function AccountSkeleton() {
+/**
+ * A transposed digit sends a payroll's worth of money to a stranger, so the
+ * number is copied, not retyped.
+ */
+function Copied({ account }: { account: FundingAccount }) {
   return (
-    <div aria-hidden="true" className="flex flex-col gap-3">
-      <div className="h-4 w-32 rounded bg-white/20" />
-      <div className="h-8 w-52 rounded bg-white/20" />
-      <div className="h-4 w-40 rounded bg-white/20" />
-    </div>
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <span className="tabular text-body-lg font-semibold text-ink">
+        {account.accountNumber}
+      </span>
+      <CopyButton value={account.accountNumber} label="Copy number" />
+    </span>
+  );
+}
+
+function BankName({ account }: { account: FundingAccount }) {
+  return (
+    <span>
+      {account.bankName}
+      {account.bankCode && (
+        <span className="block text-meta font-normal text-muted">
+          Code <span className="tabular">{account.bankCode}</span>
+        </span>
+      )}
+    </span>
   );
 }

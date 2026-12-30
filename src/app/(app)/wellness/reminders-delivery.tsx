@@ -1,9 +1,10 @@
 "use client";
 
-import { BellRing } from "lucide-react";
-import { Button, Card, CardBody, CardHeader } from "@/components/ui";
-import { SceneImage } from "@/components/wellness";
+import { Button, Fact, Facts, LedgerSection } from "@/components/ui";
+import { InfoTooltip } from "@/components/ui/field";
+import type { ApiReminderBreak } from "@/lib/api/wellness";
 import { usePush } from "@/lib/store/push";
+import { breakText } from "@/lib/wellness/reminders";
 
 /**
  * How a reminder reaches you, and what it does not do.
@@ -21,6 +22,8 @@ import { usePush } from "@/lib/store/push";
  * own settings first, and nobody at the company can see whether you got one. Each
  * is a thing a person asks about the first time a reminder does not appear, or
  * does, at an odd moment.
+ * Each is a few words here with the rest behind its icon, except who can see it:
+ * that one is a promise, so it is written out.
  *
  * ## The one live control is turning notifications on in this browser
  *
@@ -32,66 +35,87 @@ import { usePush } from "@/lib/store/push";
  * it, rather than being offered a button that silently does nothing.
  */
 
-export function ReminderDelivery() {
+export function ReminderDelivery({
+  breaks = [],
+}: {
+  /** The named breaks in force, if there are any. */
+  breaks?: readonly ApiReminderBreak[];
+}) {
   return (
-    <Card>
-      <CardHeader
-        level={2}
-        title="How reminders reach you"
-        action={
-          <SceneImage
-            name="meditating"
-            size={72}
-            className="hidden sm:inline-flex"
-          />
-        }
-      />
-      <CardBody>
-        <ul className="flex flex-col divide-y divide-line">
-          <Line>
-            <p>
-              Sent as notifications to your phone and browser, where you have
-              allowed them.
-            </p>
-            <BrowserStatus />
-          </Line>
-          <Line>
-            <p>
-              Only while you are at work: inside your company&rsquo;s working
-              hours and, if your company records attendance, only while you are
-              clocked in. Not on rest days, public holidays or approved leave.
-            </p>
-          </Line>
-          <Line>
-            <p>
-              Your own settings win. Switching reminders off for yourself stops
-              yours, even if your company has them on.
-            </p>
-          </Line>
-          <Line>
-            <p>
-              Each one comes once, at the minute marks of the clock. A 15-minute
-              reminder arrives at :00, :15, :30 and :45, and a named break
-              arrives when it starts. A missed one is not sent again.
-            </p>
-          </Line>
-          <Line>
-            <p>
-              Nobody at your company can see whether you received or opened a
-              reminder, and a reminder never says anything about your health.
-            </p>
-          </Line>
-        </ul>
-      </CardBody>
-    </Card>
+    <LedgerSection title="How reminders reach you">
+      <Facts>
+        {breaks.length > 0 && (
+          <Fact label="Named breaks">
+            {breaks.map((entry) => (
+              <span key={entry.name} className="block">
+                {breakText(entry)}
+              </span>
+            ))}
+          </Fact>
+        )}
+        <Fact label="Sent to">
+          <With
+            id="wellness-reminder-where"
+            label="Where reminders are sent"
+            text="Sent as notifications to your phone and browser, where you have allowed them."
+          >
+            Your phone and browser
+          </With>
+        </Fact>
+        <BrowserStatus />
+        <Fact label="Sent">
+          <With
+            id="wellness-reminder-when"
+            label="When reminders are sent"
+            text="Inside your company's working hours and, if your company records attendance, only while you are clocked in. Not on rest days, public holidays or approved leave."
+          >
+            Only while you are at work
+          </With>
+        </Fact>
+        <Fact label="Timing">
+          <With
+            id="wellness-reminder-once"
+            label="About the timing"
+            text="Each one comes once, at the minute marks of the clock. A 15-minute reminder arrives at :00, :15, :30 and :45, and a named break arrives when it starts. A missed one is not sent again."
+          >
+            Once each, on the clock
+          </With>
+        </Fact>
+        <Fact label="If your company has them on">
+          <With
+            id="wellness-reminder-yours"
+            label="About your company's reminders"
+            text="Switching reminders off for yourself stops yours, even if your company has them on."
+          >
+            Your own settings win
+          </With>
+        </Fact>
+      </Facts>
+      <p className="mt-4 max-w-prose text-body-sm text-body">
+        Nobody at your company can see whether you received or opened a
+        reminder, and a reminder never says anything about your health.
+      </p>
+    </LedgerSection>
   );
 }
 
-function Line({ children }: { children: React.ReactNode }) {
+/** An answer, and the rest of it behind the icon. */
+function With({
+  id,
+  label,
+  text,
+  children,
+}: {
+  id: string;
+  label: string;
+  text: string;
+  children: React.ReactNode;
+}) {
   return (
-    <li className="flex flex-col gap-2 py-3 text-body-sm leading-relaxed text-body first:pt-0 last:pb-0">
+    <span className="inline-flex items-center gap-2">
       {children}
-    </li>
+      <InfoTooltip id={id} label={label} text={text} />
+    </span>
   );
 }
 
@@ -106,45 +130,49 @@ function BrowserStatus() {
   switch (push.state) {
     case "off":
       return (
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-muted">
-            This browser is not set up for them yet.
-          </span>
+        <Fact label="This browser">
           <Button
             size="sm"
-            variant="secondary"
+            variant="outline"
             loading={push.busy}
             onClick={() => void push.enable()}
           >
-            <BellRing aria-hidden="true" className="size-4" />
             Turn on in this browser
           </Button>
           {push.error && (
-            <span role="alert" className="text-danger-text">
+            <span role="alert" className="mt-2 block font-normal">
               {push.error}
             </span>
           )}
-        </div>
+        </Fact>
       );
     case "on":
-      return <p className="text-muted">This browser is set up for them.</p>;
+      return <Fact label="This browser">Set up</Fact>;
     case "blocked":
       return (
-        <p className="text-muted">
-          This browser has blocked notifications for this site. Only the
-          browser&rsquo;s own site settings can change that.
-        </p>
+        <Fact label="This browser">
+          <With
+            id="wellness-reminder-blocked"
+            label="About blocked notifications"
+            text="This browser has blocked notifications for this site. Only the browser's own site settings can change that."
+          >
+            Blocked
+          </With>
+        </Fact>
       );
     case "unsupported":
-      return (
-        <p className="text-muted">This browser cannot show notifications.</p>
-      );
+      return <Fact label="This browser">Cannot show notifications</Fact>;
     case "unconfigured":
       return (
-        <p className="text-muted">
-          Browser notifications are not set up on this server yet. Ask your
-          administrator.
-        </p>
+        <Fact label="This browser">
+          <With
+            id="wellness-reminder-server"
+            label="About browser notifications"
+            text="Browser notifications are not set up on this server yet. Ask your administrator."
+          >
+            Not available yet
+          </With>
+        </Fact>
       );
     default:
       /* Still working it out: say nothing rather than guess. */

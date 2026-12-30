@@ -202,9 +202,7 @@ describe.each([
     render(<Screen />);
     edit(await screen.findByLabelText("Summary"), "First title");
     await waitFor(() => expect(api.updateIssue).toHaveBeenCalledTimes(1));
-    const description = screen.getByPlaceholderText(
-      "Add context, acceptance criteria, links",
-    );
+    const description = screen.getByLabelText("Description");
     edit(description, "Ask about Thursday.");
     await waitFor(() => expect(api.updateIssue).toHaveBeenCalledTimes(2));
     await new Promise((resolve) => setTimeout(resolve, 50));

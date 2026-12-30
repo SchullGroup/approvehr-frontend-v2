@@ -13,7 +13,7 @@ import { summary, SUBJECT_LINE } from "./queries-fixtures";
  * so in words but only once the read has worked, and a read that failed or is still going never
  * says it; a switched-off company is sent home and a demo is told it needs the server; the same
  * list is drawn above the register or the drafts only when there is a letter and says nothing
- * otherwise; and the title row has a way back to the directory only for the people who can open it.
+ * otherwise; and the title row says what the page is only to the person reading their own letters.
  */
 
 const replaceRoute = vi.fn();
@@ -107,14 +107,13 @@ beforeEach(() => {
 describe("the person a letter was issued to", () => {
   it("sees their letters, one line each, with the way in", () => {
     render(<MyLetters />);
-    expect(screen.getByText("Letters addressed to you")).toBeInTheDocument();
     expect(screen.getByText("Letter Q-2026-014")).toBeInTheDocument();
     expect(screen.getByText(/Reply by/)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Letter Q-2026-014/ }),
     ).toHaveAttribute("href", "/people/queries/q-1");
     expect(
-      screen.getByText("One is waiting for your reply."),
+      screen.getByRole("region", { name: "Needs your reply" }),
     ).toBeInTheDocument();
   });
 
@@ -293,7 +292,9 @@ describe("alongside the register or the drafts", () => {
 describe("what the Queries page gives each reader", () => {
   it("gives an employee their letters and no register", () => {
     render(<QueriesScreen />);
-    expect(screen.getByText("Letters addressed to you")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Letter Q-2026-014/ }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
   });
@@ -301,7 +302,9 @@ describe("what the Queries page gives each reader", () => {
   it("gives a manager who holds nothing about queries the same page", () => {
     held = new Set(["APPROVE_LEAVE", "EDIT_RECORDS_DEPARTMENT"]);
     render(<QueriesScreen />);
-    expect(screen.getByText("Letters addressed to you")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Letter Q-2026-014/ }),
+    ).toBeInTheDocument();
   });
 
   it("gives a person with nothing sent to them the plain empty state, not a refusal", () => {
@@ -330,13 +333,9 @@ describe("the title row", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps the way back to the directory for the people who work queries", () => {
+  it("does not call the register letters to the people who work queries", () => {
     held = new Set(["ISSUE_QUERIES"]);
     render(<QueriesHeader />);
-    expect(screen.getByRole("link", { name: /Employees/ })).toHaveAttribute(
-      "href",
-      "/people",
-    );
     expect(
       screen.queryByText(/ask you to explain something/),
     ).not.toBeInTheDocument();

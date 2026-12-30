@@ -1,16 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  agreedCopy,
   describeObjective,
   kpisAssignedSaid,
-  markedDoneSaid,
-  measureAddedSaid,
   measuresPhrase,
   namesPhrase,
   periodOf,
   possessive,
-  reopenedSaid,
-  sentBackSaid,
   sentToAgreeCopy,
   sharedSaid,
   type GoalFacts,
@@ -152,81 +147,7 @@ describe("KPIs given to people", () => {
   });
 });
 
-describe("a target was added", () => {
-  const measure = {
-    label: "Customers",
-    unit: "customers",
-    startValue: "1000",
-    targetValue: "5000.50",
-    lowerIsBetter: false,
-  };
-
-  it("carries the figures it was added with", () => {
-    expect(measureAddedSaid(measure, "Grow recurring revenue")).toEqual({
-      title: '"Customers" added to "Grow recurring revenue"',
-      detail: "1,000 customers to 5,000.5 customers.",
-    });
-  });
-
-  it("says when it counts down, and only then", () => {
-    expect(
-      measureAddedSaid(
-        {
-          ...measure,
-          unit: "%",
-          lowerIsBetter: true,
-          startValue: "12",
-          targetValue: "8",
-        },
-        null,
-      ),
-    ).toEqual({
-      title: '"Customers" added',
-      detail: "12% to 8%, counting down.",
-    });
-  });
-});
-
-describe("an objective was marked done", () => {
-  it("says so when targets are short, and that the numbers stay", () => {
-    expect(
-      markedDoneSaid({ title: "X", measures: 3, shortOfTarget: 2 }),
-    ).toEqual({
-      title: '"X" is marked done',
-      detail: "2 of its 3 targets are not met. The numbers stay as they are.",
-    });
-    expect(
-      markedDoneSaid({ title: "X", measures: 3, shortOfTarget: 1 }).detail,
-    ).toBe("1 of its 3 targets is not met. The numbers stay as they are.");
-    expect(
-      markedDoneSaid({ title: "X", measures: 2, shortOfTarget: 2 }).detail,
-    ).toBe("All 2 of its targets are not met. The numbers stay as they are.");
-    expect(
-      markedDoneSaid({ title: "X", measures: 1, shortOfTarget: 1 }).detail,
-    ).toBe("Its target is not met. The numbers stay as they are.");
-  });
-
-  it("says it is at target when it is", () => {
-    expect(
-      markedDoneSaid({ title: "X", measures: 2, shortOfTarget: 0 }).detail,
-    ).toBe(
-      "Every target is met. Progress is 100%, and it has left the tracked list.",
-    );
-    expect(
-      markedDoneSaid({ title: "X", measures: 1, shortOfTarget: 0 }).detail,
-    ).toBe(
-      "Its target is met. Progress is 100%, and it has left the tracked list.",
-    );
-  });
-
-  it("has nothing to say about targets when it has none", () => {
-    expect(
-      markedDoneSaid({ title: "X", measures: 0, shortOfTarget: 0 }).detail,
-    ).toBe("Progress is 100%, and it has left the tracked list.");
-  });
-});
-
-describe("shared, reopened, sent back", () => {
+describe("shared", () => {
   it("quotes how many people were told, because the API counts them", () => {
     expect(sharedSaid("X", 0).detail).toBe("No one was told.");
     expect(sharedSaid("X", 1).detail).toBe("1 person was told.");
@@ -235,25 +156,6 @@ describe("shared, reopened, sent back", () => {
 
   it("says nothing about people told when the API sent no count", () => {
     expect(sharedSaid("X", undefined)).toEqual({ title: '"X" shared' });
-  });
-
-  it("says a reopened target has to be agreed again", () => {
-    expect(reopenedSaid("X")).toEqual({
-      title: '"X" reopened',
-      detail: "It has to be agreed again. Your reason is on the record.",
-    });
-  });
-
-  it("says what sending back keeps and what the owner can do, without saying they were told", () => {
-    const said = sentBackSaid({ title: "X", ownerName: "Chidi Nwosu" });
-    expect(said.title).toBe('"X" sent back');
-    expect(said.detail).toBe(
-      "Your reason is kept with it. Chidi Nwosu can change it and send it again.",
-    );
-    expect(said.detail).not.toMatch(/told/i);
-    expect(sentBackSaid({ title: "X", ownerName: null }).detail).toBe(
-      "Your reason is kept with it. It can be changed and sent again.",
-    );
   });
 });
 
@@ -307,41 +209,13 @@ describe("sending an objective to be agreed", () => {
   });
 });
 
-describe("agreeing an objective", () => {
-  it("says what was agreed and what is now fixed", () => {
-    expect(agreedCopy(personal)).toEqual({
-      title: '"Ship the billing flow" is agreed',
-      lead: "Chidi Nwosu's objective for H1 2026, with 2 targets.",
-      details: ["It is fixed. Progress still moves."],
-    });
-  });
-
-  it("does not say the owner was told, because the API does not report it", () => {
-    expect(JSON.stringify(agreedCopy(personal))).not.toMatch(/told/i);
-  });
-});
-
 describe("the voice", () => {
   it("has no exclamation scores anywhere", () => {
     const everything = JSON.stringify([
       kpisAssignedSaid({ owners: ["A"], alreadyHad: ["B"], parentTitle: "P" }),
-      measureAddedSaid(
-        {
-          label: "L",
-          unit: null,
-          startValue: "1",
-          targetValue: "2",
-          lowerIsBetter: false,
-        },
-        "G",
-      ),
-      markedDoneSaid({ title: "X", measures: 2, shortOfTarget: 1 }),
       sharedSaid("X", 2),
-      reopenedSaid("X"),
-      sentBackSaid({ title: "X", ownerName: "A" }),
       sentToAgreeCopy({ goal: personal, sentTo: ["a"] }),
       sentToAgreeCopy({ goal: personal, sentTo: [] }),
-      agreedCopy(personal),
     ]);
     expect(everything).not.toMatch(/!/);
     expect(everything).not.toMatch(/congratulations|success/i);

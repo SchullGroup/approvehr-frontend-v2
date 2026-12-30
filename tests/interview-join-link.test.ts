@@ -3,7 +3,6 @@ import {
   JOIN_LINK_HINT,
   cleanJoinLink,
   joinLinkProblem,
-  joinLinkProvider,
 } from "@/lib/hiring/interviews/join-link";
 
 /**
@@ -69,18 +68,6 @@ describe("a join link", () => {
       expect(joinLinkProblem(link), link).toBe(
         "A join link has to be a full https:// address to a website, like https://meet.example.com/abc.",
       );
-  });
-
-  it("names the call it looks like, and says nothing about one it does not know", () => {
-    expect(joinLinkProvider("https://meet.google.com/abc-defg-hij")).toBe(
-      "Google Meet",
-    );
-    expect(joinLinkProvider("https://us02web.zoom.us/j/1")).toBe("Zoom");
-    expect(joinLinkProvider("https://teams.microsoft.com/l/x")).toBe(
-      "Microsoft Teams",
-    );
-    expect(joinLinkProvider("https://example.com/room")).toBeNull();
-    expect(joinLinkProvider("http://meet.google.com/x")).toBeNull();
   });
 
   it("carries the hint the dialog shows before anything is typed", () => {

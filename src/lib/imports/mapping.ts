@@ -107,6 +107,70 @@ export const isMappingReady = (
   );
 };
 
+/** What `rows to fix` puts in front of the person's own columns. Read by nobody but them. */
+export const OWN_COLUMNS = ["problem_row", "what_to_fix"] as const;
+
+export type ColumnGroups = {
+  /** Matched by a name that means the same thing, so worth a look: "Surname" to Last name. */
+  guessed: string[];
+  /** Matched nothing, and has something in it. Left out unless somebody says otherwise. */
+  unmatched: string[];
+  /** Our own headings, or a column with nothing in it. */
+  settled: string[];
+};
+
+/** Which of the file's columns a person has to look at. */
+export function groupColumns(
+  dictionary: Dictionary<string>,
+  headers: readonly string[],
+  sampleOf: (heading: string) => string,
+): ColumnGroups {
+  const guess = guessMapping(dictionary, headers);
+  const groups: ColumnGroups = { guessed: [], unmatched: [], settled: [] };
+  for (const heading of headers) {
+    const field = guess[heading];
+    if (!field) {
+      const ours = (OWN_COLUMNS as readonly string[]).includes(heading);
+      groups[ours || sampleOf(heading) === "" ? "settled" : "unmatched"].push(
+        heading,
+      );
+    } else if (
+      normalizeKey(heading) === normalizeKey(dictionary.heading[field] ?? "")
+    )
+      groups.settled.push(heading);
+    else groups.guessed.push(heading);
+  }
+  return groups;
+}
+
+/** The first value that is filled in: the first row of a real file has empty cells like any other. */
+export function sampleFrom(rows: readonly CsvRow[], heading: string): string {
+  for (const row of rows.slice(0, 8)) {
+    const value = (row[heading] ?? "").trim();
+    if (value !== "") return value;
+  }
+  return "";
+}
+
+/**
+ * Whether the columns need anybody's eye.
+ *
+ * A file made from our template does not, and goes straight to the check. Anything we had to guess at, or
+ * could not place, or are missing, does.
+ */
+export function columnsNeedAnEye(
+  dictionary: Dictionary<string>,
+  headers: readonly string[],
+  rows: readonly CsvRow[],
+): boolean {
+  if (!isMappingReady(dictionary, guessMapping(dictionary, headers)))
+    return true;
+  const groups = groupColumns(dictionary, headers, (heading) =>
+    sampleFrom(rows, heading),
+  );
+  return groups.guessed.length > 0 || groups.unmatched.length > 0;
+}
+
 /** Headings the person has chosen to leave out. Named in the UI, never silent. */
 export const ignoredHeadings = (mapping: Mapping): string[] =>
   Object.entries(mapping)

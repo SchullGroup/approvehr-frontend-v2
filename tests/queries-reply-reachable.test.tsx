@@ -10,7 +10,8 @@ import { can, detail, summary } from "./queries-fixtures";
  * The register said "Replied on 14 Dec 2026, 1:21 pm." and nothing else: the reply and the files
  * that came with it are on the query's own page, and the only link in a row was the person's name,
  * which does not read as one. HR could see a reply had come in and had no way to see where to read
- * it. So a sent reply gets a link, and an address ending `#reply` scrolls to it once it is drawn.
+ * it. The whole row opens the query now, and where a reply was sent it opens at the reply: an
+ * address ending `#reply` scrolls to it once it is drawn.
  */
 
 vi.mock("next/navigation", () => ({
@@ -84,8 +85,10 @@ describe("the register", () => {
       }),
     ];
     mountRegister();
-    const link = screen.getByRole("link", { name: "Read the reply" });
-    expect(link).toHaveAttribute("href", "/people/queries/q-1#reply");
+    expect(screen.getByRole("link", { name: "Chidi Nwosu" })).toHaveAttribute(
+      "href",
+      "/people/queries/q-1#reply",
+    );
   });
 
   it("offers it for a late reply as well, because a late reply is a reply", () => {
@@ -97,9 +100,10 @@ describe("the register", () => {
       }),
     ];
     mountRegister();
-    expect(
-      screen.getByRole("link", { name: "Read the reply" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Chidi Nwosu" })).toHaveAttribute(
+      "href",
+      "/people/queries/q-1#reply",
+    );
   });
 
   it.each([
@@ -109,17 +113,18 @@ describe("the register", () => {
     "withdrawn",
     "not_served",
   ] as const)(
-    "does not offer a page with nothing on it when the state is %s",
+    "opens at the top, not at a reply that is not there, when the state is %s",
     (replyState) => {
       rows = [summary({ replyState })];
       mountRegister();
-      expect(
-        screen.queryByRole("link", { name: "Read the reply" }),
-      ).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Chidi Nwosu" })).toHaveAttribute(
+        "href",
+        "/people/queries/q-1",
+      );
     },
   );
 
-  it("sits under the status, and leaves the server's sentence to the reply it opens", () => {
+  it("says Replied, and leaves the server's sentence to the query it opens", () => {
     rows = [
       summary({
         status: "REPLIED",
@@ -128,10 +133,8 @@ describe("the register", () => {
       }),
     ];
     mountRegister();
-    const cell = screen
-      .getByRole("link", { name: "Read the reply" })
-      .closest("td");
-    expect(cell).toHaveTextContent(/^Replied/);
+    const row = screen.getByRole("link", { name: "Chidi Nwosu" }).closest("tr");
+    expect(row?.lastElementChild).toHaveTextContent(/^Replied$/);
     /* The register keeps that sentence for the Waiting tab, where it is the point. */
     expect(
       screen.queryByText("Replied on 14 Dec 2026, 1:21 pm."),
@@ -188,7 +191,6 @@ describe("the reply on the query's page", () => {
           isSubject={false}
           publish={vi.fn()}
           refresh={vi.fn()}
-          ownsStep={false}
         />
       </ToastProvider>,
     );

@@ -3,26 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiGoal } from "@/lib/api/performance";
 import { ApiError } from "@/lib/api/client";
-import {
-  NO_FILTERS,
-  approvalWords,
-  filterQueue,
-  groupQueue,
-  queueOptions,
-  targetLine,
-} from "@/lib/performance/objective-queue";
+import { approvalWords, groupQueue } from "@/lib/performance/objective-queue";
 
 /**
- * "Objectives to agree", redone in the rhythm of My approvals (owner request,
- * 24 Nov 2026).
+ * The "To agree" queue: one objective at a time, agree it or decline it.
  *
- * - No number cards above the list.
- * - One line a row (title and target, whose, period), opened for the rest.
- * - Two answers, Agree and Decline. Decline needs feedback, and is the API's
- *   send-back, so the owner can change it and send it again; the terminal
- *   refusal is not offered.
- * - Filters by person, department, period and level, with a search box and
- *   chips, and an optional grouping.
+ * - Grouped by department, with no search, filter or sentence of rules.
+ * - What agreeing means is on every one, above the button that does it, because
+ *   agreeing is one press.
+ * - Two answers. Decline needs feedback, and is the API's send-back, so the
+ *   owner can change it and send it again; the terminal refusal is not offered.
  */
 
 const state = vi.hoisted(() => ({
@@ -169,8 +159,10 @@ beforeEach(() => {
 
 const show = () => {
   const user = userEvent.setup();
-  render(
+  const views = (waiting: number) => <p>{`waiting ${String(waiting)}`}</p>;
+  const queue = () => (
     <ObjectivesToAgree
+      views={views}
       approvals={{
         queue: state.queue,
         loading: state.loading,
@@ -179,207 +171,150 @@ const show = () => {
         couldHaveQueue: state.couldHaveQueue,
         reload: state.reload,
       }}
-    />,
+    />
   );
-  return user;
+  return { user, ...render(queue()) };
 };
-/* The row's own toggle: its name starts with the title, where Agree's and
-   Decline's start with the act. */
-const toggleOf = (title: string) =>
-  screen.getByRole("button", { name: new RegExp(`^${title}`) });
-const row = (title: string) => toggleOf(title).closest("li")!;
+const rows = () =>
+  [...document.querySelectorAll("[data-queue-row]")].map(
+    (row) => row.getAttribute("data-queue-row") ?? "",
+  );
+const pane = () =>
+  document.querySelector("[data-queue-pane]") as unknown as HTMLElement;
 
 describe("the queue", () => {
-  it("has no number cards above it, and no New appraisal period", () => {
+  it("opens on the first one, grouped by department, with no search or filter", () => {
     show();
-    expect(screen.queryByText("Waiting on you")).not.toBeInTheDocument();
-    expect(screen.queryByText("With a target on them")).not.toBeInTheDocument();
-    expect(screen.queryByText(/new appraisal period/i)).not.toBeInTheDocument();
+    /* A personal objective sits under its owner's department. */
+    expect(rows()).toEqual(["recon", "close", "calls"]);
+    expect(
+      screen
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual(expect.arrayContaining(["Finance", "Sales"]));
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.getByText("waiting 3")).toBeInTheDocument();
+    expect(
+      within(pane()).getByRole("heading", { name: /Reconcile the bank daily/ }),
+    ).toBeInTheDocument();
   });
 
-  it("puts one objective on one line, with its target, whose it is and the period, closed", () => {
+  it("shows what it says, its target with where it stands, and what agreeing means", () => {
     show();
-    const recon = row("Reconcile the bank daily");
+    const open = within(pane());
     expect(
-      within(recon).getByText(/Days reconciled: 0 days to 20 days/),
+      open.getByText("Every account, every working day."),
+    ).toBeInTheDocument();
+    expect(open.getByText("Days reconciled")).toBeInTheDocument();
+    expect(open.getByText("20 days")).toBeInTheDocument();
+    expect(open.getByText("4 days")).toBeInTheDocument();
+    expect(pane()).toHaveTextContent(
+      "Once agreed it is fixed, and Ada Eze will be judged on it in Q4 Appraisal. Progress can still change; changing the objective needs it reopened, with who and why recorded.",
+    );
+  });
+
+  it("says a target already met is worth a second look", () => {
+    const [target] = RECON.keyResults;
+    state.queue = [
+      {
+        ...RECON,
+        keyResults: [{ ...target!, currentValue: "21", met: true }],
+      },
+    ];
+    show();
+    expect(within(pane()).getByText(/already met/)).toBeInTheDocument();
+  });
+
+  it("offers two answers and nothing that ends it", () => {
+    show();
+    expect(
+      within(pane()).getByRole("button", { name: /^Agree/ }),
     ).toBeInTheDocument();
     expect(
-      within(recon).getByText(/Ada Eze · Q4 Appraisal/),
+      within(pane()).getByRole("button", { name: /^Decline/ }),
     ).toBeInTheDocument();
     expect(
-      within(recon).getByRole("button", { name: /^Reconcile the bank daily/ }),
-    ).toHaveAttribute("aria-expanded", "false");
-    expect(
-      screen.queryByText("Every account, every working day."),
+      screen.queryByRole("button", { name: /refuse|reject/i }),
     ).not.toBeInTheDocument();
-    expect(
-      within(row("Close the books in five days")).getByText(
-        /Finance, the department/,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(row("Call twenty customers")).getByText(/No target/),
-    ).toBeInTheDocument();
   });
 
-  it("opens a row to what it says, every target with where it stands, and its history", async () => {
-    const user = show();
-    await user.click(toggleOf("Reconcile the bank daily"));
-    const recon = row("Reconcile the bank daily");
-    expect(
-      within(recon).getByRole("button", { name: /^Reconcile the bank daily/ }),
-    ).toHaveAttribute("aria-expanded", "true");
-    expect(
-      within(recon).getByText("Every account, every working day."),
-    ).toBeInTheDocument();
-    expect(
-      within(recon).getByText(/from 0 days to 20 days/),
-    ).toBeInTheDocument();
-    expect(within(recon).getByText(/now 4 days/)).toBeInTheDocument();
-    expect(within(recon).getByText(/Sent to be agreed on/)).toBeInTheDocument();
-  });
-
-  it("offers two answers, Agree and Decline, and nothing else", () => {
-    show();
-    const recon = row("Reconcile the bank daily");
-    const buttons = within(recon)
-      .getAllByRole("button")
-      .map((button) => button.textContent);
-    expect(buttons.slice(1)).toEqual(["Agree", "Decline"]);
-    expect(screen.queryByRole("button", { name: /send it back/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /refuse/i })).toBeNull();
-  });
-
-  it("agrees after asking", async () => {
-    const user = show();
-    await user.click(
-      within(row("Reconcile the bank daily")).getByRole("button", {
-        name: /^Agree, /,
-      }),
-    );
-    await user.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Agree" }),
-    );
+  it("agrees, moves to the next one, and keeps the last in sight", async () => {
+    const { user } = show();
+    await user.click(within(pane()).getByRole("button", { name: /^Agree/ }));
     expect(state.agree).toHaveBeenCalledWith("recon");
+    expect(rows()).toEqual(["close", "calls"]);
+    expect(
+      within(pane()).getByRole("heading", {
+        name: /Close the books in five days/,
+      }),
+    ).toBeInTheDocument();
+    const decided = screen.getByRole("region", { name: "Just decided" });
+    expect(decided).toHaveTextContent("Reconcile the bank daily");
+    expect(decided).toHaveTextContent("Agreed");
+  });
+
+  it("says the server's refusal beside the button, and stays", async () => {
+    state.agree = vi
+      .fn()
+      .mockRejectedValue(new ApiError(409, "CONFLICT", "It was withdrawn."));
+    const { user } = show();
+    await user.click(within(pane()).getByRole("button", { name: /^Agree/ }));
+    expect(within(pane()).getByRole("alert")).toHaveTextContent(
+      "It was withdrawn.",
+    );
+    expect(rows()).toHaveLength(3);
   });
 });
 
 describe("Decline", () => {
+  const decline = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(within(pane()).getByRole("button", { name: /^Decline/ }));
+    return screen.getByRole("dialog");
+  };
+
   it("needs written feedback, and sends it back rather than refusing it", async () => {
-    const user = show();
-    await user.click(
-      within(row("Reconcile the bank daily")).getByRole("button", {
-        name: /^Decline, /,
-      }),
-    );
-    const dialog = screen.getByRole("dialog");
-    expect(
-      within(dialog).getByRole("heading", {
-        name: 'Decline "Reconcile the bank daily"?',
-      }),
-    ).toBeInTheDocument();
+    const { user } = show();
+    const dialog = await decline(user);
     const confirm = within(dialog).getByRole("button", { name: "Decline" });
-    expect(confirm).toBeDisabled();
-    await user.type(
-      within(dialog).getByRole("textbox", { name: /feedback/i }),
-      "Twenty is every working day; make it eighteen.",
-    );
+    if (!confirm.hasAttribute("disabled")) await user.click(confirm);
+    expect(state.sendBack).not.toHaveBeenCalled();
+    await user.type(within(dialog).getByRole("textbox"), "Say which accounts.");
     await user.click(confirm);
-    expect(state.sendBack).toHaveBeenCalledWith(
-      "recon",
-      "Twenty is every working day; make it eighteen.",
-    );
+    expect(state.sendBack).toHaveBeenCalledWith("recon", "Say which accounts.");
     expect(state.reject).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("region", { name: "Just decided" }),
+    ).toHaveTextContent("Declined");
   });
 
-  it("keeps the dialog and the feedback when the server refuses, with its sentence", async () => {
+  it("keeps the dialog and the feedback when the server refuses", async () => {
     state.sendBack = vi
       .fn()
-      .mockRejectedValue(
-        new ApiError(
-          409,
-          "conflict",
-          '"Reconcile the bank daily" is not waiting to be agreed — it is agreed.',
-        ),
-      );
-    const user = show();
-    await user.click(
-      within(row("Reconcile the bank daily")).getByRole("button", {
-        name: /^Decline, /,
-      }),
-    );
-    const dialog = screen.getByRole("dialog");
-    await user.type(
-      within(dialog).getByRole("textbox", { name: /feedback/i }),
-      "Too vague.",
-    );
+      .mockRejectedValue(new ApiError(409, "CONFLICT", "It was withdrawn."));
+    const { user } = show();
+    const dialog = await decline(user);
+    await user.type(within(dialog).getByRole("textbox"), "Say which accounts.");
     await user.click(within(dialog).getByRole("button", { name: "Decline" }));
-    expect(
-      within(screen.getByRole("dialog")).getByText(/it is agreed\./),
-    ).toBeInTheDocument();
-    expect(
-      within(screen.getByRole("dialog")).getByRole("textbox", {
-        name: /feedback/i,
-      }),
-    ).toHaveValue("Too vague.");
+    expect(within(dialog).getByRole("textbox")).toHaveValue(
+      "Say which accounts.",
+    );
+    expect(dialog).toHaveTextContent("It was withdrawn.");
+    expect(rows()).toHaveLength(3);
   });
 });
 
-describe("finding one", () => {
-  it("has no search, filter or sentence of rules above the list", () => {
-    show();
-    expect(
-      screen.queryByLabelText(/search the objectives waiting/i),
-    ).toBeNull();
-    expect(screen.queryByText(/Nobody agrees their own/)).toBeNull();
-  });
-
-  it("groups by department, a personal objective under its owner's, with no dropdown to say so", () => {
-    show();
-    expect(
-      screen.queryByRole("combobox", { name: "Group the list" }),
-    ).toBeNull();
-    const finance = screen.getByRole("region", { name: "Finance" });
-    expect(
-      within(finance).getByRole("button", {
-        name: /^Reconcile the bank daily/,
-      }),
-    ).toBeInTheDocument();
-    expect(
-      within(finance).getByRole("button", {
-        name: /^Close the books in five days/,
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Sales" })).toBeInTheDocument();
-  });
-});
-
-describe("an empty queue", () => {
-  it("says nothing is waiting, with a figure", () => {
+describe("the end of it", () => {
+  it("says nothing is waiting, once", () => {
     state.queue = [];
     show();
     expect(
-      screen.getByRole("heading", { name: "Nothing waiting to be agreed" }),
-    ).toBeInTheDocument();
-    expect(document.querySelector("img")).not.toBeNull();
-  });
-
-  it("tells somebody who agrees nobody's that it is not part of their role", () => {
-    state.queue = [];
-    state.couldHaveQueue = false;
-    show();
-    expect(
-      screen.getByRole("heading", { name: "You agree nobody's objectives" }),
+      screen.getByRole("heading", { name: /nothing.*(waiting|to agree)/i }),
     ).toBeInTheDocument();
   });
 });
 
 describe("the rules, as data", () => {
-  const owners = new Map<string, string | null>([
-    ["ada", "fin"],
-    ["tunde", "sales"],
-  ]);
-
   it("calls a sent-back objective Declined, in one word", () => {
     expect(
       approvalWords({ approval: "NEEDS_REVISION", approvalLabel: "Sent back" }),
@@ -389,39 +324,22 @@ describe("the rules, as data", () => {
     );
   });
 
-  it("puts the first target on the line and counts the rest", () => {
-    expect(targetLine(CALLS)).toBe("No target");
+  it("puts each objective under one department, and the company's under its own", () => {
+    const owners = new Map([
+      ["ada", "fin"],
+      ["tunde", null],
+    ]);
+    const names = new Map([["fin", "Finance"]]);
+    const company = goal({ id: "grow", level: "company" });
     expect(
-      targetLine({
-        keyResults: [...RECON.keyResults, ...RECON.keyResults],
-      }),
-    ).toBe("Days reconciled: 0 days to 20 days, and 1 more");
-  });
-
-  it("filters by person, department, period and level", () => {
-    const all = [RECON, CALLS, CLOSE];
-    const by = (over: Partial<typeof NO_FILTERS>) =>
-      filterQueue(all, { ...NO_FILTERS, ...over }, owners).map((g) => g.id);
-    expect(by({ person: "tunde" })).toEqual(["calls"]);
-    expect(by({ department: "fin" })).toEqual(["recon", "close"]);
-    expect(by({ period: "quarter:2027-Q1" })).toEqual(["calls"]);
-    expect(by({ level: "department" })).toEqual(["close"]);
-    expect(
-      queueOptions(all, owners, [{ id: "fin", name: "Finance" }]).levels,
-    ).toEqual(["department", "personal"]);
-  });
-
-  it("groups by person, keeping a department's own objective apart", () => {
-    const groups = groupQueue(
-      [RECON, CALLS, CLOSE],
-      "person",
-      owners,
-      new Map(),
-    );
-    expect(groups.map((group) => group.name)).toEqual([
-      "Ada Eze",
-      "Tunde Bello",
-      "Finance, the department",
+      groupQueue([RECON, CALLS, CLOSE, company], owners, names).map((one) => [
+        one.name,
+        one.goals.map((each) => each.id),
+      ]),
+    ).toEqual([
+      ["Whole company", ["grow"]],
+      ["Finance", ["recon", "close"]],
+      ["No department", ["calls"]],
     ]);
   });
 });

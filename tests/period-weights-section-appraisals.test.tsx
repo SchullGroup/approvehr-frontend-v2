@@ -70,7 +70,7 @@ const group = (
 const GROUPS: ApiAppraisalGroup[] = [
   group("RESULTS", "Results", ["OBJECTIVES"], 5000),
   group("MANAGER", "Manager appraisal", ["CORE_COMPETENCY"], 3000),
-  group("SELF", "Self appraisal", ["SELF_ASSESSMENT"], 2000),
+  group("SELF", "Self-appraisal", ["SELF_ASSESSMENT"], 2000),
 ];
 
 const period = (stage: ApiCycle["stage"], withGroups = true): ApiCycle =>

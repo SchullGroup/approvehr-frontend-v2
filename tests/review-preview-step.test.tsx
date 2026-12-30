@@ -56,7 +56,7 @@ describe("the page before a review is sent", () => {
   it("is called Preview", () => {
     mount();
     expect(
-      screen.getByRole("heading", { name: "Preview" }),
+      screen.getByRole("heading", { name: "Check your answers" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/look it over/i)).toBeNull();
   });

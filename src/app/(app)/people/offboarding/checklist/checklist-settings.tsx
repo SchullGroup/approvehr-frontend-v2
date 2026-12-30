@@ -1,24 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { ListChecks, Plus } from "lucide-react";
+import { Eye, EyeOff, ListChecks, Pencil, Plus } from "lucide-react";
 import {
   Badge,
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   Checkbox,
   EmptyState,
   Field,
   Input,
+  LedgerSection,
   Modal,
+  RowActions,
   Select,
   useToast,
-  ToggleFilter,
   LoadState,
 } from "@/components/ui";
+import { cn } from "@/lib/cn";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -31,7 +29,7 @@ import {
   type ExitKind,
   type ExitTaskKind,
 } from "@/lib/api/offboarding";
-import { Can, useCan } from "@/lib/permissions";
+import { useCan } from "@/lib/permissions";
 import {
   useExitPolicy,
   useExitTemplates,
@@ -123,33 +121,34 @@ export function ChecklistSettingsScreen() {
           ) : undefined
         }
         action={
-          <Can permission="MANAGE_SETTINGS">
-            <Button variant="accent" size="sm" onClick={() => setAdding(true)}>
-              <Plus aria-hidden="true" className="size-4" />
-              Add a line
-            </Button>
-          </Can>
+          <>
+            {canEdit && (
+              <Button
+                variant="accent"
+                size="sm"
+                onClick={() => setAdding(true)}
+              >
+                <Plus aria-hidden="true" className="size-4" />
+                Add a line
+              </Button>
+            )}
+            <RowActions
+              label="More for the exit checklist"
+              items={[
+                {
+                  label: showOff
+                    ? "Hide switched-off lines"
+                    : "Show switched-off lines",
+                  icon: showOff ? <EyeOff /> : <Eye />,
+                  onSelect: () => setShowOff(!showOff),
+                },
+              ]}
+            />
+          </>
         }
       />
 
-      <PageBody className="flex flex-col gap-6">
-        <Callout
-          tone="info"
-          title="These apply to the next exit, not to one already running"
-        >
-          Somebody already working through their checklist keeps the lines they
-          were given. Changing this list would rewrite a record somebody has
-          already signed off.
-        </Callout>
-
-        <div className="flex justify-end">
-          <ToggleFilter
-            label="Show switched-off lines"
-            checked={showOff}
-            onChange={setShowOff}
-          />
-        </div>
-
+      <PageBody className="flex flex-col gap-10">
         <LoadState
           loading={templates.loading}
           error={templates.error}
@@ -159,106 +158,94 @@ export function ChecklistSettingsScreen() {
           skeleton="list"
         >
           {groups.length === 0 ? (
-            <Card>
-              <EmptyState
-                icon={<ListChecks aria-hidden="true" />}
-                title="Nothing on the checklist yet"
-                description="What somebody has to do before they leave: hand back a laptop, agree the final pay, notify the pension provider. Write your own, or start from the seven most companies need and edit from there."
-                action={
-                  canEdit ? (
-                    <span className="flex flex-wrap items-center justify-center gap-2">
-                      <Button
-                        variant="accent"
-                        loading={adopting}
-                        onClick={() => void adoptDefaults()}
-                      >
-                        Use the suggested checklist
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        onClick={() => setAdding(true)}
-                      >
-                        Write my own
-                      </Button>
-                    </span>
-                  ) : undefined
-                }
-              />
-            </Card>
+            <EmptyState
+              icon={<ListChecks aria-hidden="true" />}
+              title="Nothing on the checklist yet"
+              description="What somebody hands over or settles before they leave."
+              action={
+                canEdit ? (
+                  <span className="flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      variant="accent"
+                      loading={adopting}
+                      onClick={() => void adoptDefaults()}
+                    >
+                      Use the suggested checklist
+                    </Button>
+                    <Button variant="outline" onClick={() => setAdding(true)}>
+                      Write my own
+                    </Button>
+                  </span>
+                ) : undefined
+              }
+            />
           ) : (
             groups.map((group) => (
-              <Card key={group.kind}>
-                <CardHeader title={group.label} level={3} />
-                <CardBody className="flex flex-col gap-2">
+              <LedgerSection key={group.kind} title={group.label}>
+                <ul className="divide-y divide-line border-b border-line">
                   {group.rows.map((row) => (
-                    <div
-                      key={row.id}
-                      className="flex flex-col gap-3 rounded-md border border-line p-3 sm:flex-row sm:items-center sm:gap-4"
-                    >
+                    <li key={row.id} className="flex items-center gap-4 py-3">
                       <div className="min-w-0 flex-1">
-                        <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
-                          <span className={row.active ? "" : "text-muted"}>
-                            {row.label}
-                          </span>
-                          {!row.mandatory && (
-                            <Badge tone="neutral" size="sm">
-                              Optional
-                            </Badge>
+                        <p
+                          className={cn(
+                            "text-body-sm font-medium",
+                            row.active ? "text-ink" : "text-muted",
                           )}
-                          {!row.active && (
-                            <Badge tone="neutral" size="sm">
-                              Switched off
-                            </Badge>
+                        >
+                          {row.label}
+                          {!row.mandatory && (
+                            <span className="font-normal text-muted">
+                              {" "}
+                              (optional)
+                            </span>
                           )}
                         </p>
-                        <p className="mt-0.5 text-body-sm text-muted">
-                          {ownerLabel(row.owner)} · {row.appliesToLabel}
+                        <p className="text-meta text-muted">
+                          {ownerLabel(row.owner)}
+                          {row.appliesTo.length === EXIT_KINDS.length
+                            ? ""
+                            : ` · ${row.appliesToLabel}`}
+                          {row.active ? "" : " · off"}
                         </p>
                       </div>
-
                       {canEdit && (
-                        <div className="flex shrink-0 items-center gap-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setEditing(row)}
-                          >
-                            Change
-                          </Button>
-                          {row.active ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() =>
-                                void run(
-                                  () => templates.switchOff(row.id),
-                                  "Switched off",
-                                )
-                              }
-                            >
-                              Switch off
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() =>
-                                void run(
-                                  () =>
-                                    templates.edit(row.id, { active: true }),
-                                  "Switched back on",
-                                )
-                              }
-                            >
-                              Switch on
-                            </Button>
-                          )}
-                        </div>
+                        <RowActions
+                          label={`More for ${row.label}`}
+                          items={[
+                            {
+                              label: "Edit",
+                              icon: <Pencil />,
+                              onSelect: () => setEditing(row),
+                            },
+                            row.active
+                              ? {
+                                  label: "Switch off",
+                                  icon: <EyeOff />,
+                                  onSelect: () =>
+                                    void run(
+                                      () => templates.switchOff(row.id),
+                                      `${row.label} switched off`,
+                                    ),
+                                }
+                              : {
+                                  label: "Switch on",
+                                  icon: <Eye />,
+                                  onSelect: () =>
+                                    void run(
+                                      () =>
+                                        templates.edit(row.id, {
+                                          active: true,
+                                        }),
+                                      `${row.label} switched on`,
+                                    ),
+                                },
+                          ]}
+                        />
                       )}
-                    </div>
+                    </li>
                   ))}
-                </CardBody>
-              </Card>
+                </ul>
+              </LedgerSection>
             ))
           )}
         </LoadState>
@@ -350,10 +337,10 @@ function ResignationNotice() {
   }
 
   return (
-    <Card>
-      <CardBody className="flex flex-wrap items-end gap-3">
+    <LedgerSection title="Notice for a resignation">
+      <div className="flex flex-wrap items-end gap-3 border-t border-line pt-4">
         <Field
-          label="Notice for a resignation (days)"
+          label="Days"
           className="max-w-xs"
           {...(problem ? { error: problem } : {})}
         >
@@ -374,8 +361,8 @@ function ResignationNotice() {
             Save
           </Button>
         )}
-      </CardBody>
-    </Card>
+      </div>
+    </LedgerSection>
   );
 }
 
@@ -461,11 +448,7 @@ function LineDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        <Field
-          label="What has to happen"
-          required
-          help="Write it as something done."
-        >
+        <Field label="What has to happen" required>
           <Input
             value={label}
             autoFocus
@@ -504,7 +487,7 @@ function LineDialog({
           checked={mandatory}
           onChange={(e) => setMandatory(e.target.checked)}
           label="An exit cannot close until this is done"
-          description="Leave it off for something that would be good to do but should never hold up somebody's last day, a reference letter, for instance."
+          description="The exit cannot close until it is done."
         />
 
         <Checkbox

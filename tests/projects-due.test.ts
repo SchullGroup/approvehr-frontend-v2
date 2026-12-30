@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { dueLabel, isPastDue, nowHHMMIn } from "@/lib/projects/due";
 import { patchIssue } from "@/lib/projects/mutations";
 import { buildSample } from "@/lib/projects/sample";
-import { reportTiles } from "@/lib/projects/reports";
 
 const TODAY = "2026-11-04";
 
@@ -104,13 +103,9 @@ describe("the Reports overdue tile", () => {
       { ...open[0]!, dueDate: TODAY, dueTime: "09:00" },
       { ...open[1]!, dueDate: TODAY, dueTime: "17:00" },
     ];
-    const base = {
-      statuses: s.project.statuses,
-      issues,
-      today: TODAY,
-      dayOf: (iso: string) => iso.slice(0, 10),
-    };
-    expect(reportTiles({ ...base, nowHHMM: "10:00" }).overdue).toBe(1);
-    expect(reportTiles({ ...base, nowHHMM: "08:00" }).overdue).toBe(0);
+    const late = (now: string) =>
+      issues.filter((i) => isPastDue(i, TODAY, now)).length;
+    expect(late("10:00")).toBe(1);
+    expect(late("08:00")).toBe(0);
   });
 });

@@ -67,13 +67,13 @@ export function PeopleEditor({
                 disabled={disabled}
                 onClick={() => onRemove(member)}
               >
-                <X aria-hidden="true" />
+                <X aria-hidden="true" className="size-4" />
               </IconButton>
             </li>
           ))}
         </ul>
       )}
-      <div className="max-w-md">
+      <div className="max-w-lg">
         <Picker
           value=""
           aria-label={`Add somebody: ${label}`}

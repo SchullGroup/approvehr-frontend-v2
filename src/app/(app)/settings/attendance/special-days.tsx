@@ -1,24 +1,29 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
 import {
   Button,
-  Card,
-  CardBody,
-  CardHeader,
   ConfirmDialog,
   Field,
   FieldRow,
-  IconButton,
   Input,
+  LEDGER_TABLE,
   LoadState,
   Modal,
   SegmentedControl,
   Select,
-  useToast,
+  TBody,
+  TD,
+  TDPrimary,
+  TH,
+  THead,
+  TR,
+  TableWrap,
+  rowClick,
 } from "@/components/ui";
-import { ApiError } from "@/lib/api/client";
+import { InfoTooltip } from "@/components/ui/field";
+import { useOpened } from "@/components/payroll/use-opened";
+import { Refusal, reasonOf } from "@/components/settings/setting-rows";
 import type {
   ApiSpecialDay,
   SpecialDayBody,
@@ -38,6 +43,7 @@ import {
   specialDayWho,
   windowProblem,
 } from "@/lib/work-schedules";
+import { RowMenu } from "../../people/attendance/page-menu";
 import { groupByDepartment, usePeopleOptions } from "./audience-picker";
 import type { CompanyHours } from "./schedules";
 
@@ -48,8 +54,7 @@ import type { CompanyHours } from "./schedules";
  * special day beats every schedule and the company hours, and that is the
  * server's to apply: this only keeps the list.
  *
- * ## Who a day is for is chosen when it is added, and not changed after
- *
+ * Who a day is for is chosen when it is added, and not changed after.
  * The API's change takes the same fields as an add, and says nothing about how a
  * department's day becomes a person's. Rather than offer a control that might
  * only be refused, an existing day shows who it is for as plain text, and the
@@ -72,177 +77,171 @@ const KINDS: { value: Kind; label: string }[] = [
   { value: "custom", label: "Custom hours" },
 ];
 
-export function SpecialDaysPanel({ hours }: { hours: CompanyHours }) {
+export function SpecialDaysPanel({
+  hours,
+  adding,
+}: {
+  hours: CompanyHours;
+  /** Opened by the button in the page's header. */
+  adding: { open: boolean; key: string; close: () => void };
+}) {
   const state = useSpecialDays();
-  const toast = useToast();
   const timeZone = useOrgTimezone();
   const today = todayIn(timeZone);
-
-  const [session, setSession] = useState<{
-    id: number;
-    day: ApiSpecialDay | null;
-  } | null>(null);
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [deleting, setDeleting] = useState<ApiSpecialDay | null>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
+  const editing = useOpened<ApiSpecialDay>();
+  const deleting = useOpened<ApiSpecialDay>();
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const ordered = useMemo(
     () => orderSpecialDays(state.days, today),
     [state.days, today],
   );
 
-  const openEditor = (day: ApiSpecialDay | null) => {
-    setSession((previous) => ({ id: (previous?.id ?? 0) + 1, day }));
-    setEditorOpen(true);
-  };
-
-  const save = async (
-    body: SpecialDayBody,
-    patch: SpecialDayPatch,
-  ): Promise<boolean> => {
-    try {
-      if (session?.day) await state.update(session.day.id, patch);
-      else await state.create(body);
-      toast.push({ tone: "success", title: "Saved" });
-      setEditorOpen(false);
-      return true;
-    } catch (caught) {
-      toast.push({
-        tone: "danger",
-        title: "That did not save",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-      });
-      return false;
-    }
-  };
-
   const confirmDelete = async () => {
-    if (!deleting) return;
+    if (!deleting.about) return;
     setBusy(true);
+    setRefused(null);
     try {
-      await state.remove(deleting.id);
-      toast.push({ tone: "success", title: "Deleted" });
-      setDeleteOpen(false);
+      await state.remove(deleting.about.id);
+      deleting.close();
     } catch (caught) {
-      toast.push({
-        tone: "danger",
-        title: "That did not delete",
-        detail:
-          caught instanceof ApiError
-            ? caught.message
-            : "Something went wrong. Try again.",
-      });
+      setRefused(reasonOf(caught, "That did not delete. Try again."));
     } finally {
       setBusy(false);
     }
   };
 
-  const add = (
-    <Button variant="secondary" size="sm" onClick={() => openEditor(null)}>
-      <Plus aria-hidden="true" className="size-4" />
-      Add a special day
-    </Button>
-  );
-
   return (
     <>
-      <Card>
-        <CardHeader
-          title="Special days"
-          info={PRECEDENCE}
-          action={state.editable && ordered.length > 0 ? add : undefined}
-        />
-        <LoadState
-          loading={state.loading}
-          error={state.error}
-          subject="the special days"
-          onRetry={state.reload}
-          hasData={ordered.length > 0}
-          skeleton="list"
-        >
-          {ordered.length === 0 ? (
-            <CardBody>
-              {state.editable ? (
-                <button
-                  type="button"
-                  onClick={() => openEditor(null)}
-                  className="text-body-sm font-medium text-accent-text underline-offset-4 hover:underline"
-                >
-                  Add a special day
-                </button>
-              ) : (
-                <p className="text-body-sm text-muted">No special days</p>
+      <LoadState
+        loading={state.loading}
+        error={state.error}
+        subject="the special days"
+        onRetry={state.reload}
+        hasData={ordered.length > 0}
+        skeleton="table"
+      >
+        {ordered.length === 0 ? (
+          <p className="text-body-sm text-muted">
+            No special days. Every week runs as usual.
+          </p>
+        ) : (
+          <TableWrap caption="Special days" className={LEDGER_TABLE}>
+            <THead>
+              <TH>Date</TH>
+              <TH className="max-sm:hidden">
+                <span className="inline-flex items-center gap-1.5">
+                  Who
+                  <InfoTooltip text={PRECEDENCE} label="Whose hours apply" />
+                </span>
+              </TH>
+              <TH>Hours</TH>
+              {state.editable && (
+                <TH>
+                  <span className="sr-only">More</span>
+                </TH>
               )}
-            </CardBody>
-          ) : (
-            <ul className="divide-y divide-line">
-              {ordered.map((day) => (
-                <li key={day.id} className="flex items-start gap-3 px-5 py-3.5">
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className={
-                        day.date < today
-                          ? "tabular text-body-sm font-medium text-muted"
-                          : "tabular text-body-sm font-medium text-ink"
+            </THead>
+            <TBody>
+              {ordered.map((day) => {
+                const label = dayLabel(day.date);
+                const gone = day.date < today;
+                return (
+                  <TR
+                    key={day.id}
+                    {...(state.editable
+                      ? {
+                          interactive: true,
+                          onClick: rowClick(() => editing.show(day)),
+                        }
+                      : {})}
+                  >
+                    <TDPrimary
+                      title={
+                        <span
+                          className={gone ? "tabular text-muted" : "tabular"}
+                        >
+                          {state.editable ? (
+                            <button
+                              type="button"
+                              aria-label={`Edit ${label}`}
+                              onClick={() => editing.show(day)}
+                            >
+                              {label}
+                            </button>
+                          ) : (
+                            label
+                          )}
+                        </span>
                       }
-                    >
-                      {dayLabel(day.date)}
-                    </p>
-                    <p className="mt-0.5 text-meta text-muted">
-                      {specialDayWho(day)} · {specialDayHours(day)}
-                    </p>
-                    {day.note && (
-                      <p className="text-meta text-muted">{day.note}</p>
+                      subtitle={
+                        <>
+                          <span className="block sm:hidden">
+                            {specialDayWho(day)}
+                          </span>
+                          {day.note}
+                        </>
+                      }
+                    />
+                    <TD className="max-sm:hidden">{specialDayWho(day)}</TD>
+                    <TD className="tabular">{specialDayHours(day)}</TD>
+                    {state.editable && (
+                      <TD align="right" className="w-12">
+                        <RowMenu
+                          label={`More for ${label}`}
+                          items={[
+                            {
+                              label: "Delete",
+                              tone: "danger",
+                              onSelect: () => {
+                                setRefused(null);
+                                deleting.show(day);
+                              },
+                            },
+                          ]}
+                        />
+                      </TD>
                     )}
-                  </div>
-                  {state.editable && (
-                    <div className="flex shrink-0 items-center gap-0.5">
-                      <IconButton
-                        label={`Edit ${dayLabel(day.date)}`}
-                        size="sm"
-                        onClick={() => openEditor(day)}
-                      >
-                        <Pencil aria-hidden="true" className="size-4" />
-                      </IconButton>
-                      <IconButton
-                        label={`Delete ${dayLabel(day.date)}`}
-                        size="sm"
-                        onClick={() => {
-                          setDeleting(day);
-                          setDeleteOpen(true);
-                        }}
-                      >
-                        <Trash2 aria-hidden="true" className="size-4" />
-                      </IconButton>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </LoadState>
-      </Card>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </TableWrap>
+        )}
+      </LoadState>
 
-      {session && (
+      <SpecialDayEditor
+        key={adding.key}
+        open={adding.open}
+        day={null}
+        hours={hours}
+        onClose={adding.close}
+        onSave={async (body) => {
+          await state.create(body);
+          adding.close();
+        }}
+      />
+      {editing.about && (
         <SpecialDayEditor
-          key={session.id}
-          open={editorOpen}
-          day={session.day}
+          key={editing.key}
+          open={editing.open}
+          day={editing.about}
           hours={hours}
-          onClose={() => setEditorOpen(false)}
-          onSave={save}
+          onClose={editing.close}
+          onSave={async (_body, patch) => {
+            if (editing.about) await state.update(editing.about.id, patch);
+            editing.close();
+          }}
         />
       )}
 
       <ConfirmDialog
-        open={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
+        open={deleting.open}
+        onClose={deleting.close}
         loading={busy}
-        title={`Delete ${deleting ? dayLabel(deleting.date) : "this day"}?`}
+        notice={refused}
+        title={`Delete ${deleting.about ? dayLabel(deleting.about.date) : "this day"}?`}
         confirmLabel="Delete"
         body="It goes back to the usual hours."
         onConfirm={() => void confirmDelete()}
@@ -267,10 +266,10 @@ export function SpecialDayEditor({
   onClose: () => void;
   /**
    * Both bodies are built, and the caller sends the one that fits: the whole
-   * day when adding, the part that can change when editing. Resolves false when
-   * the API refused, so the dialog stays open.
+   * day when adding, the part that can change when editing. Rejects with the
+   * reason it was refused, and the dialog stays open.
    */
-  onSave: (body: SpecialDayBody, patch: SpecialDayPatch) => Promise<boolean>;
+  onSave: (body: SpecialDayBody, patch: SpecialDayPatch) => Promise<void>;
 }) {
   const editing = day !== null;
   const [date, setDate] = useState(day?.date ?? "");
@@ -285,6 +284,7 @@ export function SpecialDayEditor({
   const [note, setNote] = useState(day?.note ?? "");
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   /* Only asked for when a person or a department is being picked: an existing
      day is read-only about who, and "everybody" needs neither list. */
@@ -325,9 +325,11 @@ export function SpecialDayEditor({
       ...(trimmed ? { note: trimmed } : day?.note ? { note: "" } : {}),
     };
     setBusy(true);
+    setRefused(null);
     try {
       await onSave(body, patch);
-    } finally {
+    } catch (caught) {
+      setRefused(reasonOf(caught));
       setBusy(false);
     }
   };
@@ -337,10 +339,10 @@ export function SpecialDayEditor({
       open={open}
       onClose={onClose}
       size="md"
-      title={editing ? "Edit special day" : "Add a special day"}
+      title={day ? dayLabel(day.date) : "Add a special day"}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button variant="accent" loading={busy} onClick={() => void save()}>
@@ -352,7 +354,6 @@ export function SpecialDayEditor({
       <div className="flex flex-col gap-5">
         <Field
           label="Date"
-          required
           error={attempted && !dateOk ? "Choose a date" : undefined}
         >
           <Input
@@ -423,6 +424,7 @@ export function SpecialDayEditor({
         )}
 
         <div className="flex flex-col gap-3">
+          <span className="text-body-sm font-medium text-ink">Hours</span>
           <SegmentedControl
             label="Hours"
             options={KINDS}
@@ -455,9 +457,9 @@ export function SpecialDayEditor({
                 </Field>
               </FieldRow>
               {hoursProblem ? (
-                <p className="text-meta text-warning-text">{hoursProblem}</p>
+                <p className="text-body-sm text-danger-text">{hoursProblem}</p>
               ) : endsNextMorning(start, end) ? (
-                <p className="text-meta text-muted">Ends the next morning</p>
+                <p className="text-body-sm text-muted">Ends the next morning</p>
               ) : null}
             </>
           )}
@@ -474,6 +476,7 @@ export function SpecialDayEditor({
             }}
           />
         </Field>
+        <Refusal>{refused}</Refusal>
       </div>
     </Modal>
   );

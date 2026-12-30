@@ -71,11 +71,14 @@ function SendRoundForm({
   const [note, setNote] = useState("");
   const [showRating, setShowRating] = useState(false);
   const [holdScore, setHoldScore] = useState(false);
+  const [pressed, setPressed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const typed = note.trim();
-  const noteProblem = roundNoteProblem(note);
+  const noteProblem =
+    roundNoteProblem(note) ??
+    (pressed && typed.length === 0 ? "Say what you are asking for." : null);
   const ready = typed.length > 0 && noteProblem === null;
 
   /* Not while the request is out: closing would leave the answer with nothing on screen to say what
@@ -85,6 +88,8 @@ function SendRoundForm({
   };
 
   async function submit() {
+    setPressed(true);
+    if (!ready) return;
     setBusy(true);
     setProblem(null);
     try {
@@ -115,7 +120,6 @@ function SendRoundForm({
             type="button"
             variant="primary"
             loading={busy}
-            disabled={!ready}
             onClick={() => void submit()}
           >
             {again ? `Send to ${first} again` : `Send to ${first}`}
@@ -136,22 +140,17 @@ function SendRoundForm({
             onChange={(event) => setNote(event.target.value)}
           />
         </Field>
-        <p className="text-meta text-muted">
-          {typed.length.toLocaleString("en-NG")} of{" "}
-          {ROUND_NOTE_MAX.toLocaleString("en-NG")} characters
-        </p>
-
         {ratingLabel !== null && (
           <Checkbox
             label={`Show ${first} the manager's rating`}
-            description={`Off: ${first} reads your note only. On: they also see "${ratingLabel}".`}
+            description={`It reads "${ratingLabel}"`}
             checked={showRating}
             onChange={(event) => setShowRating(event.target.checked)}
           />
         )}
         <Checkbox
           label={`Hold the score while it is with ${first}`}
-          description="Off: the score stays as it is. On: the score reads this review as not yet sent until the round ends."
+          description="The appraisal counts as not sent until this request is closed"
           checked={holdScore}
           onChange={(event) => setHoldScore(event.target.checked)}
         />
@@ -161,7 +160,7 @@ function SendRoundForm({
         </p>
 
         {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {problem}
           </p>
         )}
@@ -249,17 +248,16 @@ function ForwardRoundForm({
     >
       <div className="flex flex-col gap-4">
         <p className="text-body-sm text-body">
-          The manager&apos;s review of {first} opens again so they can appraise
-          again, and they are told it is waiting.
+          The manager&apos;s appraisal of {first} opens again, and they are told
+          it is waiting.
         </p>
         <Checkbox
           label={`Show the manager ${first}'s response and files`}
-          description="Off: the manager reads your note only."
           checked={seesResponse}
           onChange={(event) => setSeesResponse(event.target.checked)}
         />
         <Field
-          label="A note to the manager (optional)"
+          label="A note to the manager"
           {...(lengthProblem ? { error: lengthProblem } : {})}
         >
           <Textarea
@@ -269,7 +267,7 @@ function ForwardRoundForm({
           />
         </Field>
         {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {problem}
           </p>
         )}
@@ -360,7 +358,7 @@ function CloseRoundForm({
             : `${first} is told nothing more is needed.`}
         </p>
         <Field
-          label="Why? (optional)"
+          label="Why?"
           {...(lengthProblem ? { error: lengthProblem } : {})}
         >
           <Textarea
@@ -370,7 +368,7 @@ function CloseRoundForm({
           />
         </Field>
         {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {problem}
           </p>
         )}

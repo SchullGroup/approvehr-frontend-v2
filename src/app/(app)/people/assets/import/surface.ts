@@ -15,8 +15,8 @@ import type { ImportSurface } from "@/lib/imports/surface";
  * work, and neither of these does. A new equipment kind is created by the file
  * itself — what is missing is the **answer** to whether a leaver hands one back,
  * which lives in a column. And a holder we cannot find does not stop the item
- * importing at all; it stops the item reaching anybody's exit checklist. So both
- * callouts say what the file has to change rather than only where to go.
+ * importing at all; it stops the item reaching anybody's exit checklist. So each
+ * says what follows rather than only where to go.
  */
 export const EQUIPMENT_IMPORT_SURFACE: ImportSurface = {
   dictionary: EQUIPMENT,
@@ -28,35 +28,26 @@ export const EQUIPMENT_IMPORT_SURFACE: ImportSurface = {
   home: { href: "/people/assets", label: "See your equipment" },
   prerequisites: {
     equipmentKinds: {
-      title: "Some equipment kinds have not been answered for yet",
-      consequence:
-        "are new, and their rows do not say whether a leaver has to hand one back. Fill in Must be returned on exit on those rows and check again: one answer makes somebody's clearance impossible and the other makes it meaningless, so we will not choose it.",
-      action: {
-        href: "/people/assets",
-        label: "See the kinds you already have",
-      },
+      one: "kind of equipment is new",
+      many: "kinds of equipment are new",
+      otherwise:
+        "Say on each of their rows whether a leaver hands it back, and the kind is added with that rule.",
+      answeredIn: "mustReturn",
     },
     people: {
-      title:
-        "Some of the people named as holding something are not on your staff list",
-      consequence:
-        "will import, with nobody recorded as holding them, so they will not appear on anybody's exit checklist until you hand them over.",
-      action: { href: "/people", label: "Add the people first" },
+      one: "person is not on your staff list",
+      many: "people are not on your staff list",
+      otherwise:
+        "What they hold is added with nobody holding it, so it is on no exit checklist until it is handed over.",
+      action: { href: "/people", label: "Open Employees" },
     },
   },
+  sameForMany: ["mustReturn", "kind", "condition", "status", "name"],
   refusalWithoutApi: DEMO_ENABLED
     ? "This is demo mode. The file has been read and checked as far as a browser can, and that is where it stops: an equipment register in one laptop is the opposite of the point, because the whole reason to keep one is that somebody's exit checklist can read it."
     : "",
   linkedStats: [
-    {
-      key: "handedOver",
-      label: "Handovers recorded",
-      hint: "items now showing against the person holding them",
-    },
-    {
-      key: "kindsAdded",
-      label: "Kinds added",
-      hint: "each with the return rule its row gave",
-    },
+    { key: "handedOver", one: "handover recorded", many: "handovers recorded" },
+    { key: "kindsAdded", one: "new kind added", many: "new kinds added" },
   ],
 };

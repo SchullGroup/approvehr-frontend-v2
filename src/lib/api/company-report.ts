@@ -27,7 +27,7 @@ export type ReviewStage =
 
 export type StageLabel =
   | "Draft"
-  | "Self-reviews open"
+  | "Self-appraisals open"
   | "Manager reviews open"
   | "In calibration"
   | "Published";

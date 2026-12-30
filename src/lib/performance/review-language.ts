@@ -1,13 +1,11 @@
 /**
  * Language in a written review that a mark could not be defended on.
  *
- * Why not the assistant: `/settings/ai` and the DPA both promise no written
- * appraisal comment leaves the platform, so a model-based coach isn't an
- * option here — it would send a manager's judgement of a named colleague to a
- * third party. Being rule-based instead is a net win: it works with no
- * credential, runs instantly while someone types, and can quote the exact
- * phrase matched rather than offer an opinion ("you wrote *she is
- * disorganised*" is a fact; "this reads as judgemental" is an argument).
+ * Runs on the page, for every company, whether or not it has switched AI on: it works
+ * instantly while someone types, and quotes the exact phrase matched rather than offer an
+ * opinion ("you wrote *she is disorganised*" is a fact; "this reads as judgemental" is an
+ * argument). A company that has switched AI on for appraisals gets a second, wider check on
+ * the last page (`before-sending.tsx`), with names hidden before anything is sent.
  *
  * What it's for: a mark has to be defensible — "she is disorganised" can't be
  * pointed at; "three deadlines moved without notice in October" can.

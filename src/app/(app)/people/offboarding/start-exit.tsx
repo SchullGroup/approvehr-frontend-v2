@@ -262,13 +262,18 @@ function StartExitForm({
  */
 function startedDetail(exit: ApiExit): string {
   const first = exit.employee.name.split(" ")[0] ?? exit.employee.name;
+  const manager = exit.manager?.name ?? "Their manager";
   const next =
     exit.status === "AWAITING_MANAGER"
-      ? `${exit.manager?.name ?? "Their manager"} has to release ${first}, then HR approves.`
-      : "HR has to approve it.";
+      ? `${manager} has to release ${first}, then HR approves.`
+      : exit.status !== "IN_PROGRESS"
+        ? "HR has to approve it."
+        : exit.awaitingRelease
+          ? `${manager} has to release ${first} before it can be closed.`
+          : "";
   const items = exit.progress.total;
   if (items === 0) return next;
-  return `${next} ${items} ${items === 1 ? "item is" : "items are"} on the checklist.`;
+  return `${next} ${items} ${items === 1 ? "item is" : "items are"} on the checklist.`.trim();
 }
 
 /**

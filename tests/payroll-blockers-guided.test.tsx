@@ -1,67 +1,30 @@
-import { useState } from "react";
-import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  BlockerRows,
-  IssueList,
-} from "@/app/(app)/payroll/runs/new/run-issues";
-import type { RunException } from "@/lib/api/payroll";
+import { sortOutLabel } from "@/app/(app)/payroll/runs/new/next-action";
 
 /**
- * Owner direction, 24 Nov 2026: no warning walls. People who cannot be paid are
- * one line per kind with ONE button. Names are inside the dialog, never on the
- * page.
+ * Owner direction, 24 Nov and 23 Dec 2026: no warning walls. What is missing on
+ * a payroll is one button that says how many people, and the dialog behind it
+ * takes them one at a time. Nothing on the page lists who, or is red.
  */
+const read = (file: string) =>
+  readFileSync(`src/app/(app)/payroll/runs/new/${file}`, "utf8");
 
-const NAMES: Record<string, string> = {
-  e1: "Ada Eze",
-  e2: "Bola Obi",
-  e3: "Chidi Nwosu",
-};
-
-const rows = Object.keys(NAMES).map((employeeId): RunException => ({
-  id: employeeId,
-  employeeId,
-  severity: "BLOCKER",
-  code: "missing_bank_account",
-  message: `${NAMES[employeeId]!} has no account number on file.`,
-}));
-
-function Blockers() {
-  const [open, setOpen] = useState<string | null>(null);
-  return (
-    <IssueList>
-      <BlockerRows
-        exceptions={rows}
-        nameOf={(id) => NAMES[id] ?? ""}
-        actionFor={() => <button type="button">Leave off</button>}
-        replaceFixFor={new Set(["missing_bank_account"])}
-        openCode={open}
-        onOpen={setOpen}
-      />
-    </IssueList>
-  );
-}
-
-describe("payroll blockers", () => {
-  it("are one line with a count and one button, and no names", () => {
-    render(<Blockers />);
-    expect(
-      screen.getByText("3 people have no usable bank account"),
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole("button")).toHaveLength(1);
-    expect(screen.queryByText("Ada Eze")).toBeNull();
+describe("what is missing on a payroll", () => {
+  it("is a count of people on one button", () => {
+    expect(sortOutLabel(1)).toBe("Sort out 1 person");
+    expect(sortOutLabel(5)).toBe("Sort out 5 people");
   });
 
-  it("open the people, each with the way to fix them", async () => {
-    render(<Blockers />);
-    await userEvent.click(screen.getByRole("button", { name: "Fix" }));
-    const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText("Ada Eze")).toBeInTheDocument();
-    expect(within(dialog).getByText("Chidi Nwosu")).toBeInTheDocument();
-    expect(
-      within(dialog).getAllByRole("button", { name: "Leave off" }),
-    ).toHaveLength(3);
+  it("opens the dialog, and is not a list of warnings", () => {
+    const wizard = read("wizard.tsx");
+    expect(wizard).toContain("<SortOutDialog");
+    expect(wizard).not.toMatch(/BlockerRows|IssueList/);
+  });
+
+  it("is never red", () => {
+    for (const file of ["wizard.tsx", "sort-out.tsx", "review-step.tsx"]) {
+      expect(read(file), file).not.toMatch(/(text|bg|border)-danger/);
+    }
   });
 });

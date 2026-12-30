@@ -1,58 +1,43 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { Clock3, Lock } from "lucide-react";
 import {
   Button,
   ButtonLink,
+  ConfirmDialog,
   Field,
   FieldRow,
   Input,
   LoadState,
   Modal,
   Select,
-  Stat,
-  StatGrid,
   SuccessMoment,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-  TableWrap,
   Textarea,
-  useToast,
 } from "@/components/ui";
-import { InfoTooltip } from "@/components/ui/field";
-import { TONE_WASH, WellnessArt, artFor } from "@/components/wellness";
-import { cn } from "@/lib/cn";
-import { shortDate } from "@/lib/today";
-import { ApiError } from "@/lib/api/client";
+import { WellnessArt, artFor } from "@/components/wellness";
 import {
   MAX_CHALLENGE_DAYS,
   METRIC_LABEL,
-  MODE_LABEL,
   consentRequired,
   consentStale,
   type ApiChallenge,
-  type ApiIndividualResults,
-  type ApiTeamResults,
   type ChallengeMode,
   type WellnessMetric,
 } from "@/lib/api/wellness";
 import { addDays, daysBetween } from "@/lib/projects/dates";
 import {
   useChallengeDetail,
-  useChallengeResults,
   useMyConsents,
   useWellnessActions,
 } from "@/lib/store/wellness";
+import { shortDate } from "@/lib/today";
 import { useToday } from "@/lib/use-today";
-import { amountText, lastAllowedEnd, windowText } from "@/lib/wellness/format";
+import { lastAllowedEnd } from "@/lib/wellness/format";
+import { DialogActions, refusalText } from "../settings/setting-rows";
+import { TrackingConsent } from "./overview-screen";
 
 /**
- * The dialogs a challenge opens: join, board, results, edit and create.
+ * The dialogs a challenge opens: join, leave, create, edit and cancel.
  *
  * ## Joining is a consent of its own
  *
@@ -64,20 +49,10 @@ import { amountText, lastAllowedEnd, windowText } from "@/lib/wellness/format";
  * challenge sees its board. That is the promise, and it is only as good as its
  * words.
  *
- * ## Two audiences, and no person in the second
- *
- * A **board** (`board.tsx`, on the challenge's own page) is for people who
- * joined and shows them each other. **Results** are for whoever runs the
- * programme and are counts and totals, above a floor, with nothing shaped like a
- * person: no name, no list, no single figure. A role never opens a board, and a
- * board never opens for a role. Results stays sober on purpose: no podium, no
- * mascot, nothing ranked.
+ * Somebody who has not agreed to keep a record is asked that first, here, in the
+ * same words as on Overview, and then asked this. They are two agreements with
+ * two buttons and never one press for both.
  */
-
-const failure = (error: unknown): string =>
-  error instanceof ApiError
-    ? error.message
-    : "Something went wrong. Try again.";
 
 /* -------------------------------------------------------------------- join */
 
@@ -91,35 +66,39 @@ export function JoinDialog({
   onClose: () => void;
   /** The person is in. The caller reloads; the dialog stays to say so. */
   onJoined: () => void;
-  /** Where their board is, offered once they have joined. */
-  boardHref: string;
+  /** Where their board is. Left out where the board is the page underneath. */
+  boardHref?: string;
 }) {
   const detail = useChallengeDetail(challenge.id);
   const consents = useMyConsents();
   const actions = useWellnessActions();
   const [teamId, setTeamId] = useState("");
+  const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
   const [joined, setJoined] = useState(false);
+  /* Two steps for somebody who had not turned tracking on when this opened. */
+  const [twoSteps, setTwoSteps] = useState(false);
 
   const d = detail.data;
-  const trackingOn =
-    consents.data?.consents.some(
-      (consent) => consent.purpose === "SELF_TRACKING" && consent.granted,
-    ) ?? false;
+  const tracking = consents.data?.consents.find(
+    (consent) => consent.purpose === "SELF_TRACKING",
+  );
+  const asksTracking = tracking !== undefined && !tracking.granted;
+  if (asksTracking && !twoSteps) setTwoSteps(true);
+
   const teams = d?.myTeams ?? [];
   const isTeam = d?.mode === "TEAM";
-  const ready =
-    d !== null &&
-    trackingOn &&
-    (!isTeam || (teams.length > 0 && teamId !== ""));
-  const art = artFor(challenge);
-  const toast = useToast();
+  const noTeam = isTeam && teams.length === 0;
 
   const join = async () => {
     if (!d) return;
+    if (isTeam && teamId === "") {
+      setMissing(true);
+      return;
+    }
     setBusy(true);
-    setProblem(null);
+    setRefused(null);
     try {
       await actions.joinChallenge(
         challenge.id,
@@ -130,14 +109,10 @@ export function JoinDialog({
       onJoined();
     } catch (error) {
       if (consentStale(error)) {
-        toast.push({
-          tone: "info",
-          title: "The wording changed",
-          detail: "Read it again before you join.",
-        });
+        setRefused("The wording changed. Read it again before you join.");
         detail.reload();
       } else {
-        setProblem(failure(error));
+        setRefused(refusalText(error));
         if (consentRequired(error)) consents.reload();
       }
     } finally {
@@ -147,41 +122,37 @@ export function JoinDialog({
 
   if (joined) {
     return (
-      <Modal
-        open
-        onClose={onClose}
-        title={`Join ${challenge.title}`}
-        footer={
-          <Button variant="ghost" onClick={onClose}>
-            Close
-          </Button>
-        }
-      >
-        <div className="flex flex-col items-center gap-2 text-center">
-          <WellnessArt name={art.name} mood="cheering" size={120} />
-          <SuccessMoment
-            align="center"
-            markSize="sm"
-            headingLevel={3}
-            title={`You joined ${challenge.title}`}
-            lead={
-              challenge.status === "UPCOMING"
-                ? `It counts from ${shortDate(challenge.startsOn)}.`
-                : "What you log from today counts."
-            }
-            details={[
-              isTeam
-                ? "Only you see your own total. Your team's average is on the board."
-                : "People who joined can see your name and your total on the board.",
-              "You can leave any time, and what you logged stays yours.",
-            ]}
-            actions={
+      <Modal open onClose={onClose} title={challenge.title} size="sm">
+        <SuccessMoment
+          align="center"
+          headingLevel={3}
+          art={
+            <WellnessArt name={artFor(challenge)} mood="cheering" size={120} />
+          }
+          title="You have joined"
+          lead={
+            challenge.status === "UPCOMING"
+              ? `It counts from ${shortDate(challenge.startsOn)}.`
+              : "What you log from today counts."
+          }
+          details={[
+            isTeam
+              ? "Only you see your own total. The board shows each team's average."
+              : "People who joined can see your name and your total on the board.",
+            "You can leave any time, and what you logged stays yours.",
+          ]}
+          actions={
+            boardHref ? (
               <ButtonLink href={boardHref} variant="accent">
                 See the board
               </ButtonLink>
-            }
-          />
-        </div>
+            ) : (
+              <Button variant="accent" onClick={onClose}>
+                See the board
+              </Button>
+            )
+          }
+        />
       </Modal>
     );
   }
@@ -191,21 +162,20 @@ export function JoinDialog({
       open
       onClose={onClose}
       title={`Join ${challenge.title}`}
-      description={`${METRIC_LABEL[challenge.metric]}, ${MODE_LABEL[challenge.mode].toLowerCase()}, ${windowText(challenge.startsOn, challenge.endsOn)}`}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
+        asksTracking ? undefined : noTeam || !d ? (
+          <Button variant="ghost" onClick={onClose}>
+            {noTeam ? "Close" : "Cancel"}
           </Button>
-          <Button
-            variant="accent"
-            loading={busy}
-            disabled={!ready}
-            onClick={() => void join()}
-          >
-            Join challenge
-          </Button>
-        </>
+        ) : (
+          <DialogActions
+            refused={refused}
+            busy={busy}
+            label="Join challenge"
+            onCancel={onClose}
+            onSave={() => void join()}
+          />
+        )
       }
     >
       <LoadState
@@ -219,62 +189,55 @@ export function JoinDialog({
         subject="this challenge"
         skeleton="detail"
       >
-        {d && (
+        {d && consents.data && tracking && (
           <div className="flex flex-col gap-4">
-            <div
-              aria-hidden="true"
-              className={cn(
-                "flex items-center justify-center rounded-2xl py-3",
-                TONE_WASH[art.tone],
-              )}
-            >
-              <WellnessArt name={art.name} mood="happy" size={84} />
-            </div>
-            <p className="text-body-sm leading-relaxed text-body">
-              {d.joinStatement}
-            </p>
-
-            {isTeam &&
-              (teams.length === 0 ? (
-                <p className="text-body-sm text-muted">
-                  You are not on a team, so you cannot join this one.
-                </p>
-              ) : (
-                <Field
-                  label="The team you compete for"
-                  help="You name it every time, and it cannot be changed after you join."
-                >
-                  <Select
-                    value={teamId}
-                    placeholder="Choose your team"
-                    onChange={(event) => setTeamId(event.target.value)}
-                  >
-                    {teams.map((team) => (
-                      <option key={team.id} value={team.id}>
-                        {team.name}, {team.members}{" "}
-                        {team.members === 1 ? "person" : "people"}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              ))}
-
-            {!trackingOn && (
-              <p className="text-body-sm text-muted">
-                Turn on tracking first.{" "}
-                <Link
-                  href="/wellness"
-                  className="font-medium text-accent-text underline underline-offset-2"
-                >
-                  Go to Overview
-                </Link>
+            {twoSteps && (
+              <p className="text-meta text-muted">
+                {asksTracking ? "Step 1 of 2" : "Step 2 of 2"}
               </p>
             )}
-
-            {problem && (
-              <p role="alert" className="text-body-sm text-danger-text">
-                {problem}
-              </p>
+            {asksTracking ? (
+              <TrackingConsent
+                consent={tracking}
+                version={consents.data.version}
+                onAgreed={consents.reload}
+                onStale={consents.reload}
+                onCancel={onClose}
+              />
+            ) : (
+              <>
+                <p className="text-body-sm leading-relaxed text-body">
+                  {d.joinStatement}
+                </p>
+                {noTeam && (
+                  <p className="text-body-sm text-ink">
+                    You are not on a team, so you cannot join this one.
+                  </p>
+                )}
+                {isTeam && !noTeam && (
+                  <Field
+                    label="The team you compete for"
+                    help="You name it every time, and it cannot be changed after you join."
+                    {...(missing ? { error: "Choose your team." } : {})}
+                  >
+                    <Select
+                      value={teamId}
+                      placeholder="Choose your team"
+                      onChange={(event) => {
+                        setTeamId(event.target.value);
+                        setMissing(false);
+                      }}
+                    >
+                      {teams.map((team) => (
+                        <option key={team.id} value={team.id}>
+                          {team.name}, {team.members}{" "}
+                          {team.members === 1 ? "person" : "people"}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
+              </>
             )}
           </div>
         )}
@@ -283,166 +246,100 @@ export function JoinDialog({
   );
 }
 
-/* ----------------------------------------------------------------- results */
+/* -------------------------------------------------------- leave and cancel */
 
-export function ResultsDialog({
+/** One act behind a confirm, with its refusal said in the confirm. */
+function useConfirmed(act: () => Promise<unknown>, onDone: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const run = async () => {
+    setBusy(true);
+    setRefused(null);
+    try {
+      await act();
+      onDone();
+    } catch (error) {
+      setRefused(refusalText(error));
+      setBusy(false);
+    }
+  };
+  return { busy, refused, run: () => void run() };
+}
+
+export function LeaveDialog({
   challenge,
   onClose,
+  onLeft,
 }: {
   challenge: ApiChallenge;
   onClose: () => void;
+  onLeft: () => void;
 }) {
-  const results = useChallengeResults(challenge.id);
-  const r = results.data;
-
+  const actions = useWellnessActions();
+  const { busy, refused, run } = useConfirmed(
+    () => actions.leaveChallenge(challenge.id),
+    onLeft,
+  );
   return (
-    <Modal
+    <ConfirmDialog
       open
       onClose={onClose}
-      title={`Results, ${challenge.title}`}
-      description={`${METRIC_LABEL[challenge.metric]}, ${MODE_LABEL[challenge.mode].toLowerCase()}, ${windowText(challenge.startsOn, challenge.endsOn)}`}
-      size="lg"
-    >
-      <LoadState
-        loading={results.loading}
-        error={results.error}
-        onRetry={results.reload}
-        hasData={r !== null}
-        subject="the results"
-        skeleton="detail"
-      >
-        {r && (
-          <div className="flex flex-col gap-4">
-            <p className="flex items-center gap-2 text-body-sm text-muted">
-              Counts and totals only, shown from {r.floor} people.
-              <InfoTooltip
-                id="wellness-results-rule"
-                label="About these results"
-                text="Nobody's own figures are ever shown here. A number appears once enough people have joined, and a total only once enough have logged something and a week after the challenge ends."
-              />
-            </p>
-            {r.participation === null ? (
-              <TeamResults results={r} metric={challenge.metric} />
-            ) : (
-              <IndividualResults results={r} metric={challenge.metric} />
-            )}
-          </div>
-        )}
-      </LoadState>
-    </Modal>
+      loading={busy}
+      notice={refused}
+      tone="primary"
+      title={`Leave ${challenge.title}?`}
+      body="You disappear from its board at once. What you logged stays yours, and you can join again later."
+      confirmLabel="Leave"
+      onConfirm={run}
+    />
   );
 }
 
-/* Results stay sober: a lock and a clock, no mascot and nothing ranked. The two
-   states are different facts, so they read differently: the floor stopped it,
-   or the time has not come. */
-const heldBack = (
-  <span className="inline-flex items-center gap-1.5 text-muted">
-    <Lock aria-hidden="true" className="size-4" />
-    Held back
-  </span>
-);
-const notYet = (
-  <span className="inline-flex items-center gap-1.5 text-muted">
-    <Clock3 aria-hidden="true" className="size-4" />
-    Not yet
-  </span>
-);
-
-function IndividualResults({
-  results,
-  metric,
+export function CancelChallengeDialog({
+  challenge,
+  onClose,
+  onCancelled,
 }: {
-  results: ApiIndividualResults;
-  metric: WellnessMetric;
+  challenge: ApiChallenge;
+  onClose: () => void;
+  onCancelled: () => void;
 }) {
-  const { participation, totals } = results;
-  const figure = (value: number | null): React.ReactNode =>
-    !totals.released
-      ? notYet
-      : totals.withheld || value === null
-        ? heldBack
-        : amountText(metric, value);
-
+  const actions = useWellnessActions();
+  const { busy, refused, run } = useConfirmed(
+    () => actions.cancelChallenge(challenge.id),
+    onCancelled,
+  );
   return (
-    <StatGrid columns={3}>
-      <Stat
-        label="Taking part"
-        value={
-          participation.withheld
-            ? heldBack
-            : participation.participants.toLocaleString("en-NG")
-        }
-        {...(participation.withheld ? { hint: participation.note } : {})}
-      />
-      <Stat
-        label="Total"
-        value={figure(totals.total)}
-        {...(totals.note ? { hint: totals.note } : {})}
-      />
-      <Stat label="Average per person" value={figure(totals.average)} />
-    </StatGrid>
+    <ConfirmDialog
+      open
+      onClose={onClose}
+      loading={busy}
+      notice={refused}
+      title={`Cancel ${challenge.title}?`}
+      body="It stops for everybody and no totals are ever released. This cannot be undone."
+      cancelLabel="Keep it"
+      confirmLabel="Cancel challenge"
+      onConfirm={run}
+    />
   );
 }
 
-function TeamResults({
-  results,
-  metric,
-}: {
-  results: ApiTeamResults;
-  metric: WellnessMetric;
-}) {
-  const { totals } = results;
-  const cell = (value: number | null, withheld: boolean): React.ReactNode =>
-    !totals.released
-      ? notYet
-      : withheld || value === null
-        ? heldBack
-        : amountText(metric, value);
+/* -------------------------------------------------------- the two forms */
 
-  return (
-    <div className="flex flex-col gap-3">
-      <p className="flex items-center gap-2 text-body-sm font-medium text-ink">
-        Teams
-        <InfoTooltip
-          id="wellness-team-results"
-          label="About team results"
-          text={totals.note}
-        />
-      </p>
-      {totals.teams.length === 0 ? (
-        <p className="text-body-sm text-muted">No team is shown yet.</p>
-      ) : (
-        <TableWrap caption="Team results">
-          <THead>
-            <TH>Team</TH>
-            <TH align="right">Taking part</TH>
-            <TH align="right">Total</TH>
-            <TH align="right">Average</TH>
-          </THead>
-          <TBody>
-            {totals.teams.map((team) => (
-              <TR key={team.teamId}>
-                <TD className="font-medium text-ink">{team.name}</TD>
-                <TD align="right" className="tabular">
-                  {team.participants}
-                </TD>
-                <TD align="right" className="tabular">
-                  {cell(team.total, team.withheld)}
-                </TD>
-                <TD align="right" className="tabular">
-                  {cell(team.average, team.withheld)}
-                </TD>
-              </TR>
-            ))}
-          </TBody>
-        </TableWrap>
-      )}
-    </div>
-  );
-}
+const nameProblem = (title: string): string | null =>
+  title.trim() === ""
+    ? "Give it a name."
+    : title.trim().length > 80
+      ? "A name is at most 80 characters."
+      : null;
 
-/* -------------------------------------------------------------------- edit */
+const descriptionProblem = (description: string): string | null =>
+  description.trim().length > 500
+    ? "A description is at most 500 characters."
+    : null;
+
+const errorOf = (shown: boolean, problem: string | null) =>
+  shown && problem ? { error: problem } : {};
 
 export function EditChallengeDialog({
   challenge,
@@ -456,40 +353,32 @@ export function EditChallengeDialog({
   const actions = useWellnessActions();
   const [title, setTitle] = useState(challenge.title);
   const [description, setDescription] = useState(challenge.description ?? "");
+  const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  const titleProblem =
-    title.trim() === ""
-      ? "Give it a name."
-      : title.trim().length > 80
-        ? "A name is at most 80 characters."
-        : null;
-  const descriptionProblem =
-    description.trim().length > 500
-      ? "A description is at most 500 characters."
-      : null;
-  const changed =
-    title.trim() !== challenge.title ||
-    description.trim() !== (challenge.description ?? "");
+  const [refused, setRefused] = useState<string | null>(null);
 
   const save = async () => {
+    setShown(true);
+    if (nameProblem(title) || descriptionProblem(description)) return;
+    const body = {
+      ...(title.trim() !== challenge.title ? { title: title.trim() } : {}),
+      ...(description.trim() !== (challenge.description ?? "")
+        ? {
+            description: description.trim() === "" ? null : description.trim(),
+          }
+        : {}),
+    };
+    if (Object.keys(body).length === 0) {
+      onClose();
+      return;
+    }
     setBusy(true);
-    setProblem(null);
+    setRefused(null);
     try {
-      await actions.updateChallenge(challenge.id, {
-        ...(title.trim() !== challenge.title ? { title: title.trim() } : {}),
-        ...(description.trim() !== (challenge.description ?? "")
-          ? {
-              description:
-                description.trim() === "" ? null : description.trim(),
-            }
-          : {}),
-      });
+      await actions.updateChallenge(challenge.id, body);
       onSaved();
     } catch (error) {
-      setProblem(failure(error));
-    } finally {
+      setRefused(refusalText(error));
       setBusy(false);
     }
   };
@@ -501,38 +390,30 @@ export function EditChallengeDialog({
       title="Edit challenge"
       size="sm"
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            variant="accent"
-            loading={busy}
-            disabled={
-              !changed || titleProblem !== null || descriptionProblem !== null
-            }
-            onClick={() => void save()}
-          >
-            Save
-          </Button>
-        </>
+        <DialogActions
+          refused={refused}
+          busy={busy}
+          onCancel={onClose}
+          onSave={() => void save()}
+        />
       }
     >
-      <div className="flex flex-col gap-4">
-        <Field
-          label="Name"
-          required
-          {...(titleProblem && title !== challenge.title
-            ? { error: titleProblem }
-            : {})}
-        >
+      <form
+        noValidate
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <Field label="Name" {...errorOf(shown, nameProblem(title))}>
           <Input value={title} onChange={(e) => setTitle(e.target.value)} />
         </Field>
         <Field
           label="Description"
           optional
-          help="The dates, the measure and the mode cannot change once people may have joined. Cancel it and start a new one for that."
-          {...(descriptionProblem ? { error: descriptionProblem } : {})}
+          help="The dates, what counts and who plays cannot change once people may have joined. Cancel it and start a new one for that."
+          {...errorOf(shown, descriptionProblem(description))}
         >
           <Textarea
             rows={3}
@@ -540,17 +421,10 @@ export function EditChallengeDialog({
             onChange={(e) => setDescription(e.target.value)}
           />
         </Field>
-        {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {problem}
-          </p>
-        )}
-      </div>
+      </form>
     </Modal>
   );
 }
-
-/* ------------------------------------------------------------------ create */
 
 export function CreateChallengeDialog({
   onClose,
@@ -560,9 +434,9 @@ export function CreateChallengeDialog({
   onCreated: () => void;
 }) {
   const actions = useWellnessActions();
-  const toast = useToast();
   const today = useToday();
   const [title, setTitle] = useState("");
+  const [describing, setDescribing] = useState(false);
   const [description, setDescription] = useState("");
   const [metric, setMetric] = useState<WellnessMetric>("STEPS");
   const [mode, setMode] = useState<ChallengeMode>("INDIVIDUAL");
@@ -570,20 +444,12 @@ export function CreateChallengeDialog({
   const [endsOn, setEndsOn] = useState(addDays(today, 6));
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
 
   const span = (daysBetween(startsOn, endsOn) ?? 0) + 1;
   const problems = {
-    title:
-      title.trim() === ""
-        ? "Give it a name."
-        : title.trim().length > 80
-          ? "A name is at most 80 characters."
-          : null,
-    description:
-      description.trim().length > 500
-        ? "A description is at most 500 characters."
-        : null,
+    title: nameProblem(title),
+    description: descriptionProblem(description),
     startsOn:
       startsOn === ""
         ? "Choose a start day."
@@ -599,13 +465,12 @@ export function CreateChallengeDialog({
             ? `It can run for at most ${String(MAX_CHALLENGE_DAYS)} days.`
             : null,
   };
-  const invalid = Object.values(problems).some((p) => p !== null);
 
   const create = async () => {
     setShown(true);
-    if (invalid) return;
+    if (Object.values(problems).some((problem) => problem !== null)) return;
     setBusy(true);
-    setProblem(null);
+    setRefused(null);
     try {
       await actions.createChallenge({
         title: title.trim(),
@@ -617,17 +482,12 @@ export function CreateChallengeDialog({
         startsOn,
         endsOn,
       });
-      toast.push({ tone: "success", title: "Challenge created" });
       onCreated();
     } catch (error) {
-      setProblem(failure(error));
-    } finally {
+      setRefused(refusalText(error));
       setBusy(false);
     }
   };
-
-  const show = (key: keyof typeof problems) =>
-    shown && problems[key] ? { error: problems[key] as string } : {};
 
   return (
     <Modal
@@ -635,39 +495,33 @@ export function CreateChallengeDialog({
       onClose={onClose}
       title="New challenge"
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button variant="accent" loading={busy} onClick={() => void create()}>
-            Create challenge
-          </Button>
-        </>
+        <DialogActions
+          refused={refused}
+          busy={busy}
+          label="Create challenge"
+          onCancel={onClose}
+          onSave={() => void create()}
+        />
       }
     >
       <form
-        className="flex flex-col gap-4"
+        noValidate
+        className="flex flex-col gap-5"
         onSubmit={(event) => {
           event.preventDefault();
           void create();
         }}
       >
-        <Field label="Name" required {...show("title")}>
+        <Field label="Name" {...errorOf(shown, problems.title)}>
           <Input
+            autoFocus
             value={title}
             maxLength={80}
             onChange={(e) => setTitle(e.target.value)}
           />
         </Field>
-        <Field label="Description" optional {...show("description")}>
-          <Textarea
-            rows={3}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </Field>
         <FieldRow>
-          <Field label="Measure">
+          <Field label="What counts">
             <Select
               value={metric}
               onChange={(e) => setMetric(e.target.value as WellnessMetric)}
@@ -677,20 +531,20 @@ export function CreateChallengeDialog({
             </Select>
           </Field>
           <Field
-            label="Mode"
-            help="Individual shows a board of the people who joined. In teams, people compete for a team of theirs and nobody is shown anyone else's own number."
+            label="Who plays"
+            help="Each person shows a board of the people who joined. In teams, people compete for a team of theirs and nobody is shown anyone else's own number."
           >
             <Select
               value={mode}
               onChange={(e) => setMode(e.target.value as ChallengeMode)}
             >
-              <option value="INDIVIDUAL">{MODE_LABEL.INDIVIDUAL}</option>
-              <option value="TEAM">{MODE_LABEL.TEAM}</option>
+              <option value="INDIVIDUAL">Each person</option>
+              <option value="TEAM">Teams</option>
             </Select>
           </Field>
         </FieldRow>
         <FieldRow>
-          <Field label="Starts on" required {...show("startsOn")}>
+          <Field label="Starts on" {...errorOf(shown, problems.startsOn)}>
             <Input
               type="date"
               value={startsOn}
@@ -700,9 +554,8 @@ export function CreateChallengeDialog({
           </Field>
           <Field
             label="Ends on"
-            required
-            help="It starts today or later and runs at most 90 days. The dates cannot be moved afterwards."
-            {...show("endsOn")}
+            help={`It runs at most ${String(MAX_CHALLENGE_DAYS)} days. The dates cannot be moved afterwards.`}
+            {...errorOf(shown, problems.endsOn)}
           >
             <Input
               type="date"
@@ -717,11 +570,28 @@ export function CreateChallengeDialog({
             />
           </Field>
         </FieldRow>
-        {problem && (
-          <p role="alert" className="text-body-sm text-danger-text">
-            {problem}
-          </p>
+        {describing ? (
+          <Field label="Description" {...errorOf(shown, problems.description)}>
+            <Textarea
+              autoFocus
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </Field>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="self-start"
+            onClick={() => setDescribing(true)}
+          >
+            Add a description
+          </Button>
         )}
+        {/* The visible button is in the footer: this one is for Enter. */}
+        <button type="submit" hidden />
       </form>
     </Modal>
   );

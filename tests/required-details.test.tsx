@@ -7,9 +7,9 @@ import { renderInToasts } from "./pipeline-workspace-helpers";
 /**
  * My profile with details HR requires.
  *
- * Pinned here: religion is a choice on My profile; a required detail is marked;
- * Save waits while one is blank and says which; and once it is filled in the
- * save goes through.
+ * Pinned here: religion is a choice on My profile; a section missing a required
+ * detail offers "Fill in" and says which one; saving it blank is stopped under
+ * the field; and saving takes the person on to the next section that needs them.
  */
 
 const store = vi.hoisted(() => ({
@@ -57,39 +57,57 @@ beforeEach(() => {
   });
 });
 
-async function openGroup(name: string) {
-  await userEvent
-    .setup()
-    .click(screen.getByRole("button", { name: new RegExp(name) }));
-}
-
 const religionSelect = () => screen.getByRole("combobox", { name: /Religion/ });
+const press = (name: string) =>
+  userEvent.setup().click(screen.getByRole("button", { name }));
 
 describe("religion and required details on My profile", () => {
-  it("offers religion as a choice and saves it", async () => {
-    const user = userEvent.setup();
+  it("shows what is on the record without opening anything", () => {
     renderInToasts(<MyDetails me={me} only="immediate" />);
-    await openGroup("Religion");
-    await user.selectOptions(religionSelect(), "Islam");
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(store.save).toHaveBeenCalledWith({ religion: "Islam" });
+    expect(screen.getByText("08030000000")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  it("holds the save while a required detail is blank, and says which", async () => {
+  it("offers religion as a choice and sends only that", async () => {
+    const user = userEvent.setup();
+    renderInToasts(<MyDetails me={me} only="immediate" />);
+    await press("Edit about you");
+    await user.selectOptions(religionSelect(), "Islam");
+    await press("Save");
+    expect(store.save).toHaveBeenCalledWith({ religion: "Islam" });
+    /* Back to reading, with the new answer on the page. */
+    expect(await screen.findByText("Islam")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
+  it("names a required detail that is blank, and will not save without it", async () => {
     store.required = new Set(["religion"]);
     const user = userEvent.setup();
     renderInToasts(<MyDetails me={me} only="immediate" />);
 
-    expect(screen.getByText("Needs filling in")).toBeInTheDocument();
-    /* "How to reach you" is the group open to begin with. */
-    await user.clear(screen.getByLabelText("Address"));
-    await user.type(screen.getByLabelText("Address"), "12 Marina, Lagos");
+    expect(screen.getByText("Your company needs this")).toBeInTheDocument();
+    /* Another section is not held up by it. */
+    expect(screen.getByRole("button", { name: "Edit contact" })).toBeEnabled();
 
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
-    expect(screen.getByText(/Fill in Religion first/)).toBeInTheDocument();
+    await press("Fill in about you");
+    await press("Save");
+    expect(store.save).not.toHaveBeenCalled();
+    expect(religionSelect()).toHaveAttribute("aria-invalid", "true");
 
-    await openGroup("Religion");
     await user.selectOptions(religionSelect(), "Christianity");
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    await press("Save");
+    expect(store.save).toHaveBeenCalledWith({ religion: "Christianity" });
+  });
+
+  it("goes on to the next section the company is waiting for", async () => {
+    store.required = new Set(["religion", "nextOfKinName"]);
+    const user = userEvent.setup();
+    renderInToasts(<MyDetails me={me} only="immediate" />);
+    await press("Fill in about you");
+    await user.selectOptions(religionSelect(), "Islam");
+    await press("Save");
+    expect(
+      await screen.findByRole("textbox", { name: /Name/ }),
+    ).toBeInTheDocument();
   });
 });

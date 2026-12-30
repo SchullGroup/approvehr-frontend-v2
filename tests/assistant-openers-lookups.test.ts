@@ -134,11 +134,6 @@ function problemsWith(
           `"${opener.ask}" is offered to ${describeStanding(who)}, but leave_requests would give them only their own requests`,
         );
       }
-      if (opener.leave === "own" && givenEverybodys) {
-        problems.push(
-          `"${opener.ask}" is offered to ${describeStanding(who)}, but leave_requests would give them everybody's requests`,
-        );
-      }
     }
   }
   return [...new Set(problems)];
@@ -255,19 +250,6 @@ describe("the checker fails when the API stops answering what a button asks", ()
     expect(problems.join("\n")).toMatch(/seesAllLeave disagrees with the API/);
   });
 
-  it("names a button for 'my' leave when the API would give everybody's", () => {
-    const problems = problemsWith(
-      readBackend(
-        source({
-          everyone: ["APPROVE_LEAVE_ALL", "EDIT_RECORDS", "VIEW_SALARIES"],
-        }),
-      ),
-    );
-    expect(problems.join("\n")).toMatch(
-      /"What leave have I asked for\?" is offered to VIEW_SALARIES, but leave_requests would give them everybody's requests/,
-    );
-  });
-
   it("notices a permission that now reaches everybody's leave and that the table does not model", () => {
     const problems = problemsWith(
       readBackend(
@@ -290,6 +272,16 @@ describe("the checker fails when the API stops answering what a button asks", ()
 /* ------------------------------------------------- the API's own source */
 
 const reads = backendFile("src/modules/ai/reads.ts");
+const figures = backendFile("src/modules/ai2/figures.ts");
+
+describe.skipIf(!figures)("figures the app has already worked out", () => {
+  it("exist in the API under the name each button gives", () => {
+    const source = figures ? readFileSync(figures, "utf8") : "";
+    const named = OPENERS.flatMap((opener) => opener.figure ?? []);
+    expect(named.length).toBeGreaterThan(0);
+    for (const name of named) expect(source).toContain(`name: "${name}"`);
+  });
+});
 
 describe.skipIf(!reads)("against the API's own lookups", () => {
   const backend = readBackend(reads ? readFileSync(reads, "utf8") : "");

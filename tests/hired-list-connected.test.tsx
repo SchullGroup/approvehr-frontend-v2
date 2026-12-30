@@ -114,7 +114,7 @@ beforeEach(() => {
 });
 
 describe("what the API says about each row", () => {
-  it("shows its reason, word for word, beside a Create employee it will not allow", async () => {
+  it("shows its reason, word for word, in place of a Create employee it will not allow", async () => {
     fake.list.mockResolvedValue(
       page([
         person("a", {
@@ -129,10 +129,11 @@ describe("what the API says about each row", () => {
     );
     renderInToasts(<HiredList />);
     await screen.findByRole("table");
-    const button = within(row("Rae Three")).getByRole("button", {
-      name: "Create employee record for Rae Three",
-    });
-    expect(button).toBeDisabled();
+    expect(
+      within(row("Rae Three")).queryByRole("button", {
+        name: "Create employee record for Rae Three",
+      }),
+    ).not.toBeInTheDocument();
     expect(row("Rae Three")).toHaveTextContent(
       "FIN-032 already has all 1 of its people as employees. Raise its headcount first.",
     );
@@ -154,7 +155,7 @@ describe("what the API says about each row", () => {
     await screen.findByRole("table");
     expect(
       within(row("Kemi Sani")).getByRole("link", {
-        name: "Open their employee record",
+        name: "Open Kemi Sani's employee record",
       }),
     ).toHaveAttribute("href", "/people/emp-1");
     expect(
@@ -184,7 +185,7 @@ describe("what the API says about each row", () => {
       screen.queryByRole("button", { name: /Create employee/ }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText("Your company does not use Core HR"),
+      screen.getByText(/Your company does not use Core HR/),
     ).toBeInTheDocument();
   });
 });
@@ -234,9 +235,9 @@ describe("a refusal that is really a question", () => {
         "emp-9",
       ),
     );
-    expect(
-      await screen.findByText("Ngozi Eze is linked to N. Eze"),
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
   });
 
   it("will not link to an archived record, and says to restore it first", async () => {
@@ -297,9 +298,6 @@ describe("a refusal that is really a question", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "Somebody changed this hire while it was being made, so it was left alone.",
     );
-    expect(
-      screen.getByText("No employee record was created for Ada Okafor"),
-    ).toBeInTheDocument();
     await waitFor(() => expect(fake.list.mock.calls.length).toBeGreaterThan(1));
   });
 });
@@ -313,7 +311,10 @@ describe("the export's cap", () => {
     fake.list.mockResolvedValue({ ...page(many), total: 12 });
     renderInToasts(<HiredList />);
     await screen.findByRole("table");
-    await user.click(screen.getByRole("button", { name: /Export…/ }));
+    await user.click(
+      screen.getByRole("button", { name: "More for this list" }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Export…" }));
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "That is more than one file holds. Narrow the list.",

@@ -134,6 +134,5 @@ export const jobRoles = {
  * doing, and refusing would make the catalogue something people route around.
  */
 export const ARCHIVE_ROLE_EFFECTS =
-  "Nobody's record changes and nobody's job title moves. The role stops being " +
-  "offered when adding somebody or raising a requisition, and anyone already " +
-  "on it stays on it. It can be switched back on at any time.";
+  "It stops being offered when you add somebody or open a job. Anybody already " +
+  "on it stays on it, and you can turn it back on.";

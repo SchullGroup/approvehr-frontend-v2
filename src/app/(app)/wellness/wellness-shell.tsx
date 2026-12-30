@@ -1,22 +1,16 @@
 "use client";
 
+import { createContext, useContext, useState } from "react";
+import { createPortal } from "react-dom";
+import { Lock } from "lucide-react";
 import { BackHome } from "@/components/portal/require-permission";
-import {
-  BellRing,
-  ClipboardCheck,
-  Heart,
-  Lock,
-  SlidersHorizontal,
-  Sun,
-  Trophy,
-} from "lucide-react";
-import { ButtonLink, Card, EmptyState, LoadState } from "@/components/ui";
-import { PillNav, WellnessArt } from "@/components/wellness";
 import { PageBody, PageHeader } from "@/components/portal/shell";
+import { ButtonLink, EmptyState, LinkTabs, LoadState } from "@/components/ui";
+import { WellnessArt } from "@/components/wellness";
 import { useCan } from "@/lib/permissions";
 import { useFeatures } from "@/lib/store/features";
 import { useWellnessAvailable } from "@/lib/store/wellness";
-import { YourDataMenu } from "./your-data";
+import { YourData } from "./your-data";
 
 /**
  * The frame every Wellness page sits in: the heading, the tabs, and what to say
@@ -51,12 +45,28 @@ import { YourDataMenu } from "./your-data";
  */
 
 const BASE_TABS = [
-  { href: "/wellness", label: "Overview", icon: <Sun /> },
-  { href: "/wellness/challenges", label: "Challenges", icon: <Trophy /> },
-  { href: "/wellness/reminders", label: "Reminders", icon: <BellRing /> },
-  { href: "/wellness/recognition", label: "Recognition", icon: <Heart /> },
-  { href: "/wellness/delivery", label: "Delivery", icon: <ClipboardCheck /> },
+  { href: "/wellness", label: "Overview" },
+  { href: "/wellness/challenges", label: "Challenges" },
+  { href: "/wellness/reminders", label: "Reminders" },
+  { href: "/wellness/recognition", label: "Recognition" },
+  { href: "/wellness/delivery", label: "Delivery" },
 ];
+
+/** The place in the header where a screen puts its one button. */
+const HeaderAction = createContext<HTMLElement | null | undefined>(undefined);
+
+/**
+ * A screen's main button, drawn in the page header.
+ *
+ * The header is above the part of the page that knows what the button does (and
+ * whether there is one), so the button is moved up there from the screen itself.
+ * Outside the shell it is drawn where it stands.
+ */
+export function WellnessAction({ children }: { children: React.ReactNode }) {
+  const slot = useContext(HeaderAction);
+  if (slot === undefined) return <>{children}</>;
+  return slot ? createPortal(children, slot) : null;
+}
 
 export function WellnessShell({
   active,
@@ -66,41 +76,66 @@ export function WellnessShell({
   active: string;
   children: React.ReactNode;
 }) {
+  const canManage = useCan("MANAGE_SETTINGS");
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+
+  return (
+    <WellnessGate>
+      <PageHeader
+        title="Wellness"
+        /* As tall as a button with or without one, so the tabs stay where they
+           are from screen to screen. */
+        action={
+          <span
+            ref={setSlot}
+            className="flex min-h-10 flex-wrap items-center gap-2"
+          />
+        }
+        tabs={
+          <LinkTabs
+            label="Wellness"
+            look="plain"
+            items={
+              canManage
+                ? [
+                    ...BASE_TABS,
+                    { href: "/wellness/settings", label: "Settings" },
+                  ]
+                : BASE_TABS
+            }
+            activeHref={active}
+          />
+        }
+      />
+      <PageBody>
+        <HeaderAction.Provider value={slot}>{children}</HeaderAction.Provider>
+      </PageBody>
+    </WellnessGate>
+  );
+}
+
+/**
+ * Draws the page only when the company has Wellness on. Otherwise it says which
+ * of the other things is true, under a heading of its own.
+ */
+export function WellnessGate({ children }: { children: React.ReactNode }) {
   const features = useFeatures();
   const available = useWellnessAvailable();
-  const canManage = useCan("MANAGE_SETTINGS");
 
-  const tabs = (
-    <PillNav
-      items={
-        canManage
-          ? [
-              ...BASE_TABS,
-              {
-                href: "/wellness/settings",
-                label: "Settings",
-                icon: <SlidersHorizontal />,
-              },
-            ]
-          : BASE_TABS
-      }
-      activeHref={active}
-      className="pb-3"
-    />
-  );
+  if (available && features.wellness && !features.loading && !features.error) {
+    return <>{children}</>;
+  }
 
   return (
     <>
-      <PageHeader title="Wellness" tabs={tabs} />
+      <PageHeader title="Wellness" />
       <PageBody>
         {!available ? (
-          <Card>
-            <EmptyState
-              art={<WellnessArt name="drop" mood="sleepy" size={96} />}
-              title="Wellness needs the API"
-              description="There is no demo version. What you log is private to you, and only the server can make that true."
-            />
-          </Card>
+          <EmptyState
+            art={<WellnessArt name="drop" mood="sleepy" size={96} />}
+            title="Wellness needs the API"
+            description="There is no demo version. What you log is private to you, and only the server can make that true."
+          />
         ) : (
           <LoadState
             loading={features.loading}
@@ -109,7 +144,7 @@ export function WellnessShell({
             subject="your company's settings"
             skeleton="list"
           >
-            {features.wellness ? children : <ModuleOff canManage={canManage} />}
+            <ModuleOff />
           </LoadState>
         )}
       </PageBody>
@@ -117,9 +152,10 @@ export function WellnessShell({
   );
 }
 
-function ModuleOff({ canManage }: { canManage: boolean }) {
+function ModuleOff() {
+  const canManage = useCan("MANAGE_SETTINGS");
   return (
-    <Card>
+    <div className="flex flex-col gap-8">
       <EmptyState
         art={<WellnessArt name="avocado" mood="sleepy" size={104} />}
         title="Wellness is switched off"
@@ -136,25 +172,20 @@ function ModuleOff({ canManage }: { canManage: boolean }) {
           ) : undefined
         }
       />
-      <div className="flex items-center justify-center gap-2 border-t border-line px-5 py-3 text-body-sm text-muted">
-        Your data
-        <YourDataMenu />
-      </div>
-    </Card>
+      <YourData />
+    </div>
   );
 }
 
 /** For the Settings route, when somebody without the permission opens it. */
 export function NotYours() {
   return (
-    <Card>
-      <EmptyState
-        plain
-        icon={<Lock aria-hidden="true" />}
-        title="You cannot change these"
-        description="They apply to the whole company, so they are kept to administrators."
-        action={<BackHome />}
-      />
-    </Card>
+    <EmptyState
+      plain
+      icon={<Lock aria-hidden="true" />}
+      title="You cannot change these"
+      description="They apply to the whole company, so they are kept to administrators."
+      action={<BackHome />}
+    />
   );
 }

@@ -58,83 +58,105 @@ function renderSettings(
   return { ctx, actions, data };
 }
 
-/* Advanced and Stages start closed; a test that works inside one opens it, as a person does. */
-const openSection = (name: string) =>
-  userEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
+/* Each line opens its own pop-up; the stages open theirs. */
+const change = async (what: string) => {
+  await userEvent.click(screen.getByRole("button", { name: `Change ${what}` }));
+  return within(screen.getByRole("dialog"));
+};
+const editStages = async () => {
+  await userEvent.click(screen.getByRole("button", { name: "Edit stages" }));
+  return within(screen.getByRole("dialog"));
+};
 
 beforeEach(() => {
   push.mockClear();
 });
 
 describe("who can change settings", () => {
-  it("turns everything off for somebody who is not the lead, and says why", () => {
+  it("offers no way to change anything to somebody who is not the lead, and says why", () => {
     renderSettings({ canManage: false });
     expect(
       screen.getByText(
         "Only the project lead and people who manage employee records can change settings.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Stage 1 name")).toBeDisabled();
-    expect(
-      screen.queryByRole("button", { name: "Save stages" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Delete project" }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Add a member")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("combobox", { name: "Project lead" }),
-    ).toBeDisabled();
+    /* The answers are still there to read. */
+    expect(screen.getByText("Checkout Revamp")).toBeInTheDocument();
+    expect(screen.getByText("In Review")).toBeInTheDocument();
+    /* Not one control: no Change, no Edit stages, no Remove, no picker, no Delete. */
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.queryAllByRole("combobox")).toEqual([]);
+    expect(screen.queryAllByRole("textbox")).toEqual([]);
   });
 
   it("leaves it all open for the lead", () => {
     renderSettings();
     expect(screen.queryByText(/Only the project lead/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Stage 1 name")).toBeEnabled();
-    expect(
-      screen.getByRole("button", { name: "Delete project" }),
-    ).toBeInTheDocument();
+    for (const name of [
+      "Change name",
+      "Change lead",
+      "Change board",
+      "Edit stages",
+      "Delete project",
+    ])
+      expect(screen.getByRole("button", { name })).toBeEnabled();
   });
 });
 
-describe("the workflow editor", () => {
-  it("lists the statuses in order with their categories and limits", async () => {
+describe("the stages", () => {
+  it("lists them in order with what they count as, their limit and their tasks", () => {
+    const { data } = renderSettings();
+    const list = screen
+      .getByRole("heading", { name: "Stages" })
+      .closest("section")!;
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(4);
+    expect(rows[1]).toHaveTextContent("In Progress");
+    expect(rows[1]).toHaveTextContent("Limit 5");
+    expect(rows[2]).toHaveTextContent("Counts as in progress");
+    const done = data.project.statuses.find((s) => s.name === "Done")!;
+    const held = data.issues.filter((i) => i.statusId === done.id).length;
+    expect(rows[3]).toHaveTextContent(`${held} tasks`);
+  });
+
+  it("edits them in a pop-up that starts with what is saved", async () => {
     renderSettings();
-    await openSection("Stages");
-    expect(screen.getByLabelText("Stage 2 name")).toHaveValue("In Progress");
-    expect(screen.getByLabelText("Stage 2 category")).toHaveValue(
-      "IN_PROGRESS",
+    const box = await editStages();
+    expect(box.getByLabelText("Stage 2 name")).toHaveValue("In Progress");
+    expect(box.getByLabelText("Stage 2 counts as")).toHaveValue("IN_PROGRESS");
+    expect(box.getByLabelText("Stage 2 limit")).toHaveValue(5);
+    expect(box.getByLabelText("Stage 1 limit")).toHaveValue(null);
+  });
+
+  it("refuses to remove a stage that has tasks, says how many, and leads to them", async () => {
+    const { ctx, data } = renderSettings();
+    const box = await editStages();
+    expect(box.queryByRole("alert")).not.toBeInTheDocument();
+    await userEvent.click(box.getByRole("button", { name: "Remove Done" }));
+    expect(box.getByRole("alert")).toHaveTextContent(
+      /tasks are in Done\. Move them to another stage first\./,
     );
-    expect(screen.getByLabelText("Stage 2 limit")).toHaveValue(5);
-    expect(screen.getByLabelText("Stage 1 limit")).toHaveValue(null);
+    expect(box.getByLabelText("Stage 4 name")).toHaveValue("Done");
+    await userEvent.click(box.getByRole("button", { name: "Show them" }));
+    const done = data.project.statuses.find((s) => s.name === "Done")!;
+    expect(ctx.setFilter).toHaveBeenCalledWith(
+      expect.objectContaining({ statusIds: [done.id] }),
+    );
+    expect(push).toHaveBeenCalledWith("/projects/pj-chk?view=issues");
   });
 
-  it("refuses to remove a status that has issues, and says how many, on press", async () => {
-    renderSettings();
-    await openSection("Stages");
-    expect(screen.queryByText(/tasks are in Done/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Remove Done" }));
-    expect(
-      screen.getByText(
-        /tasks are in Done\. Move them to another stage first\./,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Stage 4 name")).toHaveValue("Done");
-  });
-
-  it("starts with nothing to save, and saves a new status without an id", async () => {
+  it("saves a new stage without an id, once it has a name", async () => {
     const { actions } = renderSettings();
-    await openSection("Stages");
-    const save = screen.getByRole("button", { name: "Save stages" });
-    expect(save).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "Add a stage" }));
-    /* A status with no name is not savable yet. */
-    expect(screen.getByRole("alert")).toHaveTextContent(
+    const box = await editStages();
+    await userEvent.click(box.getByRole("button", { name: "Add a stage" }));
+    const save = box.getByRole("button", { name: "Save stages" });
+    await userEvent.click(save);
+    expect(box.getByRole("alert")).toHaveTextContent(
       "Every stage needs a name",
     );
-    expect(save).toBeDisabled();
-    await userEvent.type(screen.getByLabelText("Stage 4 name"), "Blocked");
-    expect(save).toBeEnabled();
+    expect(actions.saveWorkflow).not.toHaveBeenCalled();
+    await userEvent.type(box.getByLabelText("Stage 4 name"), "Blocked");
+    expect(box.queryByRole("alert")).not.toBeInTheDocument();
     await userEvent.click(save);
     await waitFor(() => expect(actions.saveWorkflow).toHaveBeenCalledTimes(1));
     const sent = actions.saveWorkflow.mock.calls[0]![0] as {
@@ -152,36 +174,45 @@ describe("the workflow editor", () => {
     expect(sent[0]!.id).toBeDefined();
   });
 
-  it("will not save with the last Done category taken away", async () => {
-    renderSettings();
-    await openSection("Stages");
+  it("sends nothing when nothing changed", async () => {
+    const { actions } = renderSettings();
+    const box = await editStages();
+    await userEvent.click(box.getByRole("button", { name: "Save stages" }));
+    expect(actions.saveWorkflow).not.toHaveBeenCalled();
+  });
+
+  it("will not save with the last Done stage taken away", async () => {
+    const { actions } = renderSettings();
+    const box = await editStages();
     await userEvent.selectOptions(
-      screen.getByLabelText("Stage 4 category"),
+      box.getByLabelText("Stage 4 counts as"),
       "TODO",
     );
-    expect(screen.getByRole("alert")).toHaveTextContent(
+    await userEvent.click(box.getByRole("button", { name: "Save stages" }));
+    expect(box.getByRole("alert")).toHaveTextContent(
       "Keep at least one Done stage",
     );
-    expect(screen.getByRole("button", { name: "Save stages" })).toBeDisabled();
+    expect(actions.saveWorkflow).not.toHaveBeenCalled();
   });
 
   it("will not save a limit of zero", async () => {
-    renderSettings();
-    await openSection("Stages");
-    const wip = screen.getByLabelText("Stage 2 limit");
+    const { actions } = renderSettings();
+    const box = await editStages();
+    const wip = box.getByLabelText("Stage 2 limit");
     await userEvent.clear(wip);
     await userEvent.type(wip, "0");
-    expect(screen.getByRole("alert")).toHaveTextContent("limit");
-    expect(screen.getByRole("button", { name: "Save stages" })).toBeDisabled();
+    await userEvent.click(box.getByRole("button", { name: "Save stages" }));
+    expect(box.getByRole("alert")).toHaveTextContent("limit");
+    expect(actions.saveWorkflow).not.toHaveBeenCalled();
   });
 
   it("reorders, and sends the new order", async () => {
     const { actions } = renderSettings();
-    await openSection("Stages");
+    const box = await editStages();
     await userEvent.click(
-      screen.getByRole("button", { name: "Move In Review up" }),
+      box.getByRole("button", { name: "Move In Review up" }),
     );
-    await userEvent.click(screen.getByRole("button", { name: "Save stages" }));
+    await userEvent.click(box.getByRole("button", { name: "Save stages" }));
     await waitFor(() => expect(actions.saveWorkflow).toHaveBeenCalled());
     const names = (
       actions.saveWorkflow.mock.calls[0]![0] as { name: string }[]
@@ -189,49 +220,53 @@ describe("the workflow editor", () => {
     expect(names).toEqual(["To Do", "In Review", "In Progress", "Done"]);
   });
 
-  it("discards an edit and goes back to what is saved", async () => {
+  it("forgets an edit that was cancelled", async () => {
     renderSettings();
-    await openSection("Stages");
-    await userEvent.type(screen.getByLabelText("Stage 1 name"), " more");
-    await userEvent.click(
-      screen.getByRole("button", { name: "Discard changes" }),
-    );
-    expect(screen.getByLabelText("Stage 1 name")).toHaveValue("To Do");
-    expect(screen.getByRole("button", { name: "Save stages" })).toBeDisabled();
+    const box = await editStages();
+    await userEvent.type(box.getByLabelText("Stage 1 name"), " more");
+    await userEvent.click(box.getByRole("button", { name: "Cancel" }));
+    const again = await editStages();
+    expect(again.getByLabelText("Stage 1 name")).toHaveValue("To Do");
   });
 
-  it("shows the API's refusal under the editor and keeps the draft", async () => {
+  it("shows the API's refusal beside the button and keeps the draft", async () => {
     const { actions } = renderSettings();
-    await openSection("Stages");
+    const box = await editStages();
     actions.saveWorkflow.mockResolvedValueOnce({
       ok: false,
       message: "That workflow is not allowed.",
       error: null,
     });
-    await userEvent.type(screen.getByLabelText("Stage 1 name"), "x");
-    await userEvent.click(screen.getByRole("button", { name: "Save stages" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("not allowed");
-    expect(screen.getByLabelText("Stage 1 name")).toHaveValue("To Dox");
+    await userEvent.type(box.getByLabelText("Stage 1 name"), "x");
+    await userEvent.click(box.getByRole("button", { name: "Save stages" }));
+    expect(await box.findByRole("alert")).toHaveTextContent("not allowed");
+    expect(box.getByLabelText("Stage 1 name")).toHaveValue("To Dox");
+  });
+
+  it("says a limit only colours the count", async () => {
+    renderSettings();
+    const box = await editStages();
+    expect(box.getByText(/It stops nothing\./)).toBeInTheDocument();
   });
 });
 
-describe("details", () => {
+describe("the answers", () => {
   it("refuses to change the board type while a sprint is active, in words", async () => {
     const { actions } = renderSettings();
-    await openSection("Advanced");
-    await userEvent.click(screen.getByRole("radio", { name: "Simple board" }));
-    expect(
-      screen.getByText(
-        "Complete the active cycle before changing the board type.",
-      ),
-    ).toBeInTheDocument();
+    const box = await change("board");
+    await userEvent.click(box.getByRole("radio", { name: "Simple board" }));
+    await userEvent.click(box.getByRole("button", { name: "Save" }));
+    expect(box.getByRole("alert")).toHaveTextContent(
+      "Complete the active cycle before changing the board type.",
+    );
     expect(actions.updateProject).not.toHaveBeenCalled();
   });
 
   it("names both board types, each with one line about what it means", async () => {
     renderSettings();
-    await openSection("Advanced");
-    const group = screen.getByRole("group", { name: "Board type" });
+    const group = (await change("board")).getByRole("group", {
+      name: "Board type",
+    });
     expect(
       within(group).getByRole("radio", { name: "Board with cycles" }),
     ).toBeChecked();
@@ -241,45 +276,90 @@ describe("details", () => {
     );
   });
 
-  it("changes the colour", async () => {
+  it("says when a project was moved off cycles", () => {
+    const data = sampleData();
+    renderSettings(
+      {},
+      {
+        ...data,
+        project: {
+          ...data.project,
+          type: "KANBAN",
+          boardSwitchedAt: "2026-09-10T09:00:00.000Z",
+        },
+      },
+    );
+    expect(
+      screen.getByText("Moved off cycles on 10 Sep 2026"),
+    ).toBeInTheDocument();
+  });
+
+  it("saves only what changed, once", async () => {
     const { actions } = renderSettings();
-    await userEvent.click(screen.getByRole("radio", { name: "Teal" }));
-    expect(actions.updateProject).toHaveBeenCalledWith({ color: "#0F766E" });
+    const box = await change("name");
+    await userEvent.click(box.getByRole("radio", { name: "Teal" }));
+    await userEvent.type(box.getByLabelText(/^Name/), " 2");
+    expect(actions.updateProject).not.toHaveBeenCalled();
+    await userEvent.click(box.getByRole("button", { name: "Save" }));
+    expect(actions.updateProject).toHaveBeenCalledTimes(1);
+    expect(actions.updateProject).toHaveBeenCalledWith(
+      { name: "Checkout Revamp 2", color: "#0F766E" },
+      expect.anything(),
+    );
+  });
+
+  it("will not save without a name", async () => {
+    const { actions } = renderSettings();
+    const box = await change("name");
+    await userEvent.clear(box.getByLabelText(/^Name/));
+    await userEvent.click(box.getByRole("button", { name: "Save" }));
+    expect(box.getByText("Give the project a name.")).toBeInTheDocument();
+    expect(actions.updateProject).not.toHaveBeenCalled();
   });
 
   it("offers the live departments only", async () => {
     renderSettings();
-    await openSection("Advanced");
-    const select = screen.getByLabelText(/Department/);
+    const box = await change("name");
+    await userEvent.click(box.getByRole("combobox", { name: /Department/ }));
     expect(
-      within(select).queryByRole("option", { name: "Closed down" }),
+      screen.queryByRole("option", { name: "Closed down" }),
     ).not.toBeInTheDocument();
     expect(
-      within(select).getByRole("option", { name: "Engineering" }),
+      screen.getByRole("option", { name: "Engineering" }),
     ).toBeInTheDocument();
   });
 
-  it("says the task number cannot change", async () => {
+  it("says the task number cannot change", () => {
     renderSettings();
-    await openSection("Advanced");
-    expect(screen.getByText(/It cannot change\./)).toBeInTheDocument();
+    expect(
+      screen.getByText("CHK-1, CHK-2 and so on. This cannot change."),
+    ).toBeInTheDocument();
   });
 
-  it("keeps a refused board type on screen after Advanced is closed again", async () => {
-    renderSettings();
-    await openSection("Advanced");
-    await userEvent.click(screen.getByRole("radio", { name: "Simple board" }));
-    await openSection("Advanced");
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Complete the active cycle before changing the board type.",
+  it("says a refusal beside the button and keeps the pop-up open", async () => {
+    const { actions } = renderSettings();
+    actions.updateProject.mockResolvedValueOnce({
+      ok: false,
+      message: "Somebody else just changed this.",
+      error: null,
+    });
+    const box = await change("name");
+    await userEvent.type(box.getByLabelText(/^Name/), "x");
+    await userEvent.click(box.getByRole("button", { name: "Save" }));
+    expect(await box.findByRole("alert")).toHaveTextContent(
+      "Somebody else just changed this.",
     );
+    expect(box.getByLabelText(/^Name/)).toHaveValue("Checkout Revampx");
   });
 });
 
 describe("members", () => {
   it("lists the members with the lead marked, and no way to remove the lead", () => {
     renderSettings();
-    expect(screen.getByText("Lead")).toBeInTheDocument();
+    const list = screen
+      .getByRole("heading", { name: "People" })
+      .closest("section")!;
+    expect(within(list).getAllByText("Lead")).toHaveLength(1);
     expect(
       screen.queryByRole("button", { name: "Remove Adaeze Okonkwo" }),
     ).not.toBeInTheDocument();
@@ -307,9 +387,9 @@ describe("members", () => {
     );
   });
 
-  it("will not remove somebody who still has open issues, and says who and how many", async () => {
+  it("will not remove somebody who still has open tasks, says who and how many, and leads to them", async () => {
     const data = sampleData();
-    const { actions } = renderSettings({}, data);
+    const { actions, ctx } = renderSettings({}, data);
     const open = data.issues.filter(
       (i) => i.assigneeId === "p-09" && !i.doneAt,
     ).length;
@@ -321,6 +401,11 @@ describe("members", () => {
     expect(
       screen.getByText(new RegExp(`Emeka Anyanwu \\(${String(open)} open\\)`)),
     ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show them" }));
+    expect(ctx.setFilter).toHaveBeenCalledWith(
+      expect.objectContaining({ assigneeIds: ["p-09"] }),
+    );
+    expect(push).toHaveBeenCalledWith("/projects/pj-chk?view=issues");
   });
 });
 
@@ -331,10 +416,14 @@ describe("deleting the project", () => {
       screen.getByRole("button", { name: "Delete project" }),
     );
     const modal = within(screen.getByRole("dialog"));
-    const go = modal.getByRole("button", { name: "Delete forever" });
-    expect(go).toBeDisabled();
+    const go = modal.getByRole("button", { name: "Delete project" });
+    await userEvent.click(go);
+    await userEvent.type(modal.getByLabelText(/Type CHK to confirm/), "CH");
+    await userEvent.click(go);
+    expect(actions.deleteProject).not.toHaveBeenCalled();
+    expect(modal.getByText("Type CHK to delete it.")).toBeInTheDocument();
+    await userEvent.clear(modal.getByLabelText(/Type CHK to confirm/));
     await userEvent.type(modal.getByLabelText(/Type CHK to confirm/), "chk");
-    expect(go).toBeEnabled();
     await userEvent.click(go);
     await waitFor(() => expect(actions.deleteProject).toHaveBeenCalled());
     await waitFor(() => expect(push).toHaveBeenCalledWith("/projects"));
@@ -347,6 +436,9 @@ describe("deleting the project", () => {
     );
     await userEvent.type(screen.getByLabelText(/Type CHK to confirm/), "CH");
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
     await userEvent.click(
       screen.getByRole("button", { name: "Delete project" }),
     );
@@ -388,54 +480,22 @@ describe("archiving the project", () => {
   });
 });
 
-describe("how the page is laid out", () => {
-  const closed = (name: string) =>
-    screen.getByRole("button", { name: new RegExp(`^${name}`) });
-
-  it("starts Advanced and Stages closed, and says how many stages", () => {
-    renderSettings();
-    expect(closed("Advanced")).toHaveAttribute("aria-expanded", "false");
-    expect(closed("Stages")).toHaveAttribute("aria-expanded", "false");
-    expect(closed("Stages")).toHaveTextContent("4 stages");
-    expect(screen.getByLabelText("Name")).toBeVisible();
-    expect(screen.queryByText("Workflow")).not.toBeInTheDocument();
-  });
-
-  it("says a limit turns the count ochre, not red", async () => {
-    renderSettings();
-    await userEvent.hover(screen.getByRole("button", { name: "About stages" }));
-    expect(await screen.findByText(/count ochre/)).toBeInTheDocument();
-    expect(screen.queryByText(/count red/)).not.toBeInTheDocument();
-  });
-
-  it("keeps a stage problem on screen while Stages is closed", async () => {
-    renderSettings();
-    await openSection("Stages");
-    await userEvent.selectOptions(
-      screen.getByLabelText("Stage 4 category"),
-      "TODO",
-    );
-    await openSection("Stages");
-    expect(closed("Stages")).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Keep at least one Done stage",
-    );
-  });
-
-  it("has one danger zone with a single red button, and Archive is a plain one", () => {
+describe("the two endings", () => {
+  it("sit together, last on the page, with nothing filled red until Delete is opened", () => {
     renderSettings();
     const zone = screen
       .getByRole("heading", { name: "Archive or delete" })
-      .closest("section, div[class*='rounded']")!;
-    const archive = screen.getByRole("button", { name: "Archive project" });
-    const remove = screen.getByRole("button", { name: "Delete project" });
-    expect(zone).toContainElement(archive);
-    expect(zone).toContainElement(remove);
-    expect(archive.className).not.toMatch(/danger/);
-    expect(remove.className).toMatch(/danger/);
-    const red = screen
-      .getAllByRole("button")
-      .filter((b) => /bg-danger/.test(b.className));
-    expect(red).toEqual([remove]);
+      .closest("section")!;
+    expect(zone).toContainElement(
+      screen.getByRole("button", { name: "Archive project" }),
+    );
+    expect(zone).toContainElement(
+      screen.getByRole("button", { name: "Delete project" }),
+    );
+    expect(
+      screen
+        .getAllByRole("button")
+        .filter((b) => /bg-danger/.test(b.className)),
+    ).toEqual([]);
   });
 });

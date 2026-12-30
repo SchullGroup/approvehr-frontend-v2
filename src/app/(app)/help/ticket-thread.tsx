@@ -2,19 +2,7 @@
 
 import { useState } from "react";
 import {
-  CheckCircle2,
-  Lock,
-  MessageSquare,
-  RotateCcw,
-  Send,
-  UserPlus,
-} from "lucide-react";
-import { cn } from "@/lib/cn";
-import {
-  Avatar,
-  Badge,
   Button,
-  DescriptionList,
   Drawer,
   Field,
   Modal,
@@ -22,8 +10,8 @@ import {
   Select,
   Skeleton,
   Textarea,
-  useToast,
 } from "@/components/ui";
+import { Fact, Facts } from "@/components/ui/ledger";
 import { LoadFailure } from "@/components/portal/load-failure";
 import { ApiError } from "@/lib/api/client";
 import { formatWorkingMinutes, type TicketPriority } from "@/lib/api/helpdesk";
@@ -34,9 +22,10 @@ import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { useTicket } from "@/lib/store/helpdesk";
 import {
   INTERNAL_LABEL,
-  InternalBadge,
+  InternalMark,
   PRIORITY,
-  TicketClockBadge,
+  TicketClock,
+  TicketStatusLine,
 } from "./ticket-labels";
 
 /**
@@ -89,7 +78,6 @@ export function TicketThread({
 }) {
   const handlesTickets = useCan("EDIT_RECORDS");
   const { actingId } = useSession();
-  const toast = useToast();
   const ticket = useTicket(id);
 
   const [draft, setDraft] = useState("");
@@ -97,34 +85,39 @@ export function TicketThread({
   const [busy, setBusy] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [reopening, setReopening] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
 
   const detail = ticket.ticket;
   const iRaisedIt = detail?.requester?.id === actingId;
   const canWorkIt = handlesTickets || detail?.assignee?.id === actingId;
   const resolved = detail?.status === "RESOLVED";
 
-  /** Every write reports its own failure. The API's message is the useful part. */
-  const run = async (action: () => Promise<unknown>, success: string) => {
+  /* A write that worked shows on the page. One that did not says why, beside
+     the buttons, in the API's own words. */
+  const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
+    setFailed(null);
     try {
       await action();
-      toast.push({ title: success, tone: "success" });
       onChanged();
       return true;
     } catch (error) {
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
+      setFailed(
+        error instanceof ApiError
+          ? error.message
+          : "That did not go through. Try again.",
+      );
       return false;
     } finally {
       setBusy(false);
     }
   };
+
+  const failure = failed && (
+    <p role="alert" className="text-body-sm text-ink">
+      {failed}
+    </p>
+  );
 
   return (
     <>
@@ -133,53 +126,47 @@ export function TicketThread({
           value go false and play its own exit animation. */}
       <Drawer
         open={open}
-        onClose={onClose}
+        onClose={() => {
+          setFailed(null);
+          onClose();
+        }}
         title={detail ? detail.subject : "Request"}
         {...(detail
-          ? { description: `${detail.reference} · ${detail.category}` }
+          ? { description: `${detail.category}, ${detail.reference}` }
           : {})}
         size="xl"
         footer={
           detail ? (
-            <div className="flex w-full flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-2">
-                {resolved ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setReopening(true)}
-                  >
-                    <RotateCcw aria-hidden="true" className="size-4" />
+            <div className="flex w-full flex-col gap-3">
+              {!resolving && !reopening && failure}
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button variant="ghost" onClick={onClose}>
+                  Close
+                </Button>
+                {resolved && (
+                  <Button variant="outline" onClick={() => setReopening(true)}>
                     Not fixed
                   </Button>
-                ) : (
-                  canWorkIt && (
-                    <Button
-                      variant="accent"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => setResolving(true)}
-                    >
-                      <CheckCircle2 aria-hidden="true" className="size-4" />
-                      Resolve
-                    </Button>
-                  )
                 )}
                 {!resolved && handlesTickets && detail.assignee === null && (
                   <Button
-                    variant="secondary"
-                    size="sm"
+                    variant="outline"
                     disabled={busy}
-                    onClick={() => void run(ticket.takeIt, "It is yours now")}
+                    onClick={() => void run(ticket.takeIt)}
                   >
-                    <UserPlus aria-hidden="true" className="size-4" />
                     Take it
                   </Button>
                 )}
+                {!resolved && canWorkIt && (
+                  <Button
+                    variant="accent"
+                    disabled={busy}
+                    onClick={() => setResolving(true)}
+                  >
+                    Mark as sorted
+                  </Button>
+                )}
               </div>
-              <Button variant="ghost" size="sm" onClick={onClose}>
-                Close
-              </Button>
             </div>
           ) : undefined
         }
@@ -195,74 +182,41 @@ export function TicketThread({
         <LoadFailure subject="this ticket" error={ticket.error} />
 
         {detail && (
-          <div className="flex flex-col gap-5">
-            <DescriptionList
-              columns={2}
-              items={[
-                {
-                  term: "Raised by",
-                  value: detail.requester ? (
-                    <span className="flex items-center gap-2">
-                      <Avatar name={detail.requester.name} size="xs" />
-                      {detail.requester.name}
-                    </span>
-                  ) : (
-                    <span className="text-muted">Not recorded</span>
-                  ),
-                },
-                {
-                  term: "Who has it",
-                  value: detail.assignee ? (
-                    detail.assignee.name
-                  ) : (
-                    <Badge tone="warning" size="sm">
-                      Nobody yet
-                    </Badge>
-                  ),
-                },
-                {
-                  term: "Where it stands",
-                  value: (
-                    <TicketClockBadge
-                      ticket={detail}
-                      minutesPerDay={minutesPerDay}
-                    />
-                  ),
-                },
-                {
-                  term: "Urgency",
-                  value: (
-                    <Badge tone={PRIORITY[detail.priority].tone} size="sm">
-                      {PRIORITY[detail.priority].label}
-                    </Badge>
-                  ),
-                },
-                {
-                  term: "Reply promised within",
-                  value:
-                    detail.sla?.firstResponseMinutes != null ? (
-                      formatWorkingMinutes(
-                        detail.sla.firstResponseMinutes,
-                        minutesPerDay,
-                      )
-                    ) : (
-                      <span className="text-muted">No target set</span>
-                    ),
-                },
-                {
-                  term: "First reply took",
-                  value:
-                    detail.responseWorkingMinutes != null ? (
-                      formatWorkingMinutes(
-                        detail.responseWorkingMinutes,
-                        minutesPerDay,
-                      )
-                    ) : (
-                      <span className="text-muted">Nobody has replied yet</span>
-                    ),
-                },
-              ]}
-            />
+          <div className="flex flex-col gap-8">
+            <div className="flex flex-col gap-5">
+              <TicketStatusLine ticket={detail} mine={iRaisedIt} strong />
+              <Facts>
+                {!iRaisedIt && (
+                  <Fact label="Raised by">
+                    {detail.requester?.name ?? "Not recorded"}
+                  </Fact>
+                )}
+                {!(handlesTickets && !resolved) && (
+                  <Fact label="Who has it">
+                    {detail.assignee?.name ?? "Nobody yet"}
+                  </Fact>
+                )}
+                <Fact label={resolved ? "Time taken" : "Due"}>
+                  <TicketClock ticket={detail} minutesPerDay={minutesPerDay} />
+                </Fact>
+                {handlesTickets && detail.sla?.firstResponseMinutes != null && (
+                  <Fact label="Reply promised within">
+                    {formatWorkingMinutes(
+                      detail.sla.firstResponseMinutes,
+                      minutesPerDay,
+                    )}
+                  </Fact>
+                )}
+                {handlesTickets && detail.responseWorkingMinutes != null && (
+                  <Fact label="First reply took">
+                    {formatWorkingMinutes(
+                      detail.responseWorkingMinutes,
+                      minutesPerDay,
+                    )}
+                  </Fact>
+                )}
+              </Facts>
+            </div>
 
             {handlesTickets && !resolved && (
               <TriageRow
@@ -270,23 +224,15 @@ export function TicketThread({
                 assigneeId={detail.assignee?.id ?? null}
                 busy={busy}
                 onPriority={(value) =>
-                  void run(
-                    () => ticket.setPriority(value),
-                    `Marked ${PRIORITY[value].label.toLowerCase()}`,
-                  )
+                  void run(() => ticket.setPriority(value))
                 }
-                onAssign={(value) =>
-                  void run(
-                    () => ticket.handOver(value),
-                    value === null ? "Back in the queue" : "Handed over",
-                  )
-                }
+                onAssign={(value) => void run(() => ticket.handOver(value))}
               />
             )}
 
-            <div className="flex flex-col gap-3">
-              <h3 className="text-body-sm font-semibold text-ink">
-                The conversation
+            <div className="divide-y divide-line">
+              <h3 className="pb-2 text-body-sm font-semibold text-ink">
+                Messages
               </h3>
 
               {detail.body && (
@@ -295,7 +241,6 @@ export function TicketThread({
                   body={detail.body}
                   at={detail.raisedAt}
                   internal={false}
-                  opening
                 />
               )}
 
@@ -310,16 +255,13 @@ export function TicketThread({
               ))}
 
               {!detail.body && detail.comments.length === 0 && (
-                <p className="text-body-sm text-muted">Nothing written yet.</p>
+                <p className="py-4 text-body-sm text-muted">
+                  Nothing written yet.
+                </p>
               )}
             </div>
 
-            {resolved ? (
-              <p className="text-body-sm text-muted">
-                Sorted. Still not right? Press{" "}
-                <span className="font-medium text-ink">Not fixed</span> below.
-              </p>
-            ) : (
+            {!resolved && (
               <Composer
                 canLeaveNote={detail.showsInternalNotes}
                 mode={mode}
@@ -327,15 +269,11 @@ export function TicketThread({
                 draft={draft}
                 onDraft={setDraft}
                 busy={busy}
-                iRaisedIt={Boolean(iRaisedIt)}
                 onSend={async () => {
                   const body = draft.trim();
                   if (body.length === 0) return;
                   const internal = mode === "note";
-                  const ok = await run(
-                    () => ticket.reply(body, internal),
-                    internal ? "Note saved for staff" : "Reply sent",
-                  );
+                  const ok = await run(() => ticket.reply(body, internal));
                   if (ok) setDraft("");
                 }}
               />
@@ -351,13 +289,11 @@ export function TicketThread({
       <ResolveModal
         open={resolving && detail !== null}
         busy={busy}
+        failure={failure}
         onClose={() => setResolving(false)}
         onResolve={async (resolution) => {
           if (!detail) return;
-          const ok = await run(
-            () => ticket.resolve(resolution),
-            `${detail.reference} is sorted`,
-          );
+          const ok = await run(() => ticket.resolve(resolution));
           if (ok) setResolving(false);
         }}
       />
@@ -365,13 +301,11 @@ export function TicketThread({
       <ReopenModal
         open={reopening && detail !== null}
         busy={busy}
+        failure={failure}
         onClose={() => setReopening(false)}
         onReopen={async (reason) => {
           if (!detail) return;
-          const ok = await run(
-            () => ticket.reopen(reason),
-            `${detail.reference} is open again`,
-          );
+          const ok = await run(() => ticket.reopen(reason));
           if (ok) setReopening(false);
         }}
       />
@@ -405,8 +339,8 @@ function TriageRow({
   const { employees } = useEmployeeDirectory({ pageSize: 200 });
 
   return (
-    <div className="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-canvas p-4">
-      <Field label="Urgency" className="min-w-[10rem]">
+    <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
+      <Field label="Urgency">
         <Select
           value={priority}
           disabled={busy}
@@ -415,12 +349,12 @@ function TriageRow({
             onPriority(value);
           }}
         >
-          <option value="HIGH">Urgent</option>
-          <option value="NORMAL">Normal</option>
-          <option value="LOW">Whenever</option>
+          <option value="HIGH">{PRIORITY.HIGH.label}</option>
+          <option value="NORMAL">{PRIORITY.NORMAL.label}</option>
+          <option value="LOW">{PRIORITY.LOW.label}</option>
         </Select>
       </Field>
-      <Field label="Who has it" className="min-w-[13rem] flex-1">
+      <Field label="Who has it">
         <Select
           value={assigneeId ?? ""}
           disabled={busy}
@@ -448,44 +382,23 @@ function Message({
   body,
   at,
   internal,
-  opening = false,
 }: {
   authorName: string;
   body: string;
   at: string;
   internal: boolean;
-  opening?: boolean;
 }) {
   const timeZone = useOrgTimezone();
   return (
-    <article
-      className={cn(
-        "rounded-lg border p-4",
-        internal
-          ? "border-dashed border-ink-soft bg-sunken"
-          : "border-line bg-surface",
-      )}
-    >
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <Avatar name={authorName} size="xs" />
+    <article className="py-4">
+      <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-body-sm font-medium text-ink">{authorName}</span>
-        {/* This used to be the reader's own browser clock on purpose ("a
-            thread is read now" — the removed `when()` helper's own words) —
-            unlike every other site on this branch, which was formatting
-            nothing on purpose and just missing a zone. Overridden anyway: a
-            help ticket is company correspondence somebody may need to point
-            back to precisely ("we told them at 14:32"), the same category
-            of shared record as a payslip or a loan decision, not a personal
-            chat log — so the company's zone wins here too. */}
-        <span className="text-meta text-muted">
+        {/* The company's clock, not the reader's: a request is something
+            somebody may need to point back to ("we told them at 14:32"). */}
+        <span className="text-body-sm text-muted">
           {formatDateTimeShort(at, timeZone)}
         </span>
-        {opening && (
-          <Badge tone="neutral" size="sm">
-            What they asked
-          </Badge>
-        )}
-        {internal && <InternalBadge />}
+        {internal && <InternalMark />}
       </div>
       <p className="whitespace-pre-wrap text-body-sm leading-relaxed text-body">
         {body}
@@ -514,7 +427,6 @@ function Composer({
   draft,
   onDraft,
   busy,
-  iRaisedIt,
   onSend,
 }: {
   canLeaveNote: boolean;
@@ -523,13 +435,12 @@ function Composer({
   draft: string;
   onDraft: (value: string) => void;
   busy: boolean;
-  iRaisedIt: boolean;
   onSend: () => Promise<void>;
 }) {
   const note = canLeaveNote && mode === "note";
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-line bg-canvas p-4">
+    <div className="flex flex-col gap-3">
       {canLeaveNote && (
         <SegmentedControl
           label="Who this goes to"
@@ -545,19 +456,15 @@ function Composer({
       <Field
         label={note ? "Note for staff" : "Your reply"}
         hideLabel
-        help={
-          note
-            ? INTERNAL_LABEL
-            : iRaisedIt
-              ? "Whoever is on it is notified by email and in ApproveHR."
-              : "They are notified by email and in ApproveHR."
-        }
+        {...(note ? { help: INTERNAL_LABEL } : {})}
       >
         <Textarea
           value={draft}
           rows={3}
           placeholder={
-            note ? "Something the requester must not read." : "Type your reply."
+            note
+              ? "Only staff who handle requests see this."
+              : "Type your reply."
           }
           onChange={(event) => {
             const value = event.target.value;
@@ -568,17 +475,11 @@ function Composer({
 
       <div className="flex justify-end">
         <Button
-          variant={note ? "secondary" : "accent"}
-          size="sm"
+          variant="outline"
           disabled={busy || draft.trim().length === 0}
           onClick={() => void onSend()}
         >
-          {note ? (
-            <Lock aria-hidden="true" className="size-4" />
-          ) : (
-            <Send aria-hidden="true" className="size-4" />
-          )}
-          {note ? "Save internal note" : "Send reply"}
+          {note ? "Save note" : "Send reply"}
         </Button>
       </div>
     </div>
@@ -590,11 +491,13 @@ function Composer({
 function ResolveModal({
   open,
   busy,
+  failure,
   onClose,
   onResolve,
 }: {
   open: boolean;
   busy: boolean;
+  failure: React.ReactNode;
   onClose: () => void;
   onResolve: (resolution: string) => Promise<void>;
 }) {
@@ -605,28 +508,25 @@ function ResolveModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Resolve it"
+      title="Mark as sorted"
       size="md"
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button
             variant="accent"
-            disabled={!ready || busy}
+            disabled={!ready}
+            loading={busy}
             onClick={() => void onResolve(resolution.trim())}
           >
-            {busy ? "Resolving…" : "Resolve"}
+            Mark as sorted
           </Button>
         </div>
       }
     >
-      <Field
-        label="What did you do?"
-        required
-        help="They see this in the thread, so write it for them, not for the file."
-      >
+      <Field label="What did you do?" required help="They will read this.">
         <Textarea
           value={resolution}
           autoFocus
@@ -638,6 +538,7 @@ function ResolveModal({
           }}
         />
       </Field>
+      {failure && <div className="mt-4">{failure}</div>}
     </Modal>
   );
 }
@@ -645,11 +546,13 @@ function ResolveModal({
 function ReopenModal({
   open,
   busy,
+  failure,
   onClose,
   onReopen,
 }: {
   open: boolean;
   busy: boolean;
+  failure: React.ReactNode;
   onClose: () => void;
   onReopen: (reason?: string) => Promise<void>;
 }) {
@@ -659,32 +562,27 @@ function ReopenModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Still not fixed"
-      description="It goes back to whoever had it, with everything already written on it."
+      title="Not fixed"
       size="md"
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button
             variant="accent"
-            disabled={busy}
+            loading={busy}
             onClick={() => {
               const trimmed = reason.trim();
               void onReopen(trimmed.length >= 5 ? trimmed : undefined);
             }}
           >
-            <MessageSquare aria-hidden="true" className="size-4" />
-            {busy ? "Reopening…" : "Reopen"}
+            Open it again
           </Button>
         </div>
       }
     >
-      <Field
-        label="What is still wrong?"
-        help="Optional, but it saves them asking."
-      >
+      <Field label="What is still wrong?" optional>
         <Textarea
           value={reason}
           autoFocus
@@ -696,6 +594,7 @@ function ReopenModal({
           }}
         />
       </Field>
+      {failure && <div className="mt-4">{failure}</div>}
     </Modal>
   );
 }

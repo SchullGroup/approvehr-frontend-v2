@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SpecialDaysPanel } from "@/app/(app)/settings/attendance/special-days";
+import { AttendancePolicyForm } from "@/app/(app)/settings/attendance/form";
 import { ToastProvider } from "@/components/ui";
 import type { ApiSpecialDay } from "@/lib/api/attendance";
 
@@ -22,12 +22,37 @@ import type { ApiSpecialDay } from "@/lib/api/attendance";
 
 const state = vi.hoisted(() => ({ can: true }));
 const api = vi.hoisted(() => ({
+  policy: vi.fn(async () => ({
+    id: "p",
+    shiftStart: "08:00",
+    shiftEnd: "17:00",
+    graceMinutes: 15,
+    workingWeekdays: [1, 2, 3, 4, 5],
+    selfServiceClockIn: true,
+  })),
   specialDays: vi.fn(),
   createSpecialDay: vi.fn(),
   updateSpecialDay: vi.fn(),
   deleteSpecialDay: vi.fn(),
 }));
 
+vi.mock("@/components/portal/shell", () => ({
+  PageHeader: ({
+    action,
+    tabs,
+  }: {
+    action?: React.ReactNode;
+    tabs?: React.ReactNode;
+  }) => (
+    <div>
+      {action}
+      {tabs}
+    </div>
+  ),
+  PageBody: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+}));
 vi.mock("@/lib/permissions", () => ({
   useCan: () => state.can,
   usePermissions: () => ({ can: () => state.can, loading: false }),
@@ -70,8 +95,6 @@ vi.mock("@/lib/api/attendance", async (importOriginal) => {
   return { ...real, attendanceApi: { ...real.attendanceApi, ...api } };
 });
 
-const hours = { start: "08:00", end: "17:00", weekdays: [1, 2, 3, 4, 5] };
-
 const special = (over: Partial<ApiSpecialDay>): ApiSpecialDay => ({
   id: "x1",
   date: "2099-12-26",
@@ -104,7 +127,7 @@ const gone = special({ id: "x0", date: "2000-01-03" });
 function mount() {
   return render(
     <ToastProvider>
-      <SpecialDaysPanel hours={hours} />
+      <AttendancePolicyForm initialTab="special-days" />
     </ToastProvider>,
   );
 }
@@ -127,7 +150,7 @@ describe("the special days list", () => {
     mount();
     await screen.findByText("Sat 5 Dec 2099");
     const dates = screen
-      .getAllByRole("listitem")
+      .getAllByRole("rowheader")
       .map((row) => within(row).getAllByText(/\d{4}$/)[0]?.textContent);
     expect(dates).toEqual([
       "Sat 5 Dec 2099",
@@ -138,9 +161,12 @@ describe("the special days list", () => {
 
   it("says who, then Off or the hours, with the note small beneath", async () => {
     mount();
-    expect(await screen.findByText("Production · 07:30–12:00")).toBeTruthy();
-    expect(screen.getByText("Stock count")).toBeTruthy();
-    expect(screen.getAllByText("Everybody · Off")).toHaveLength(2);
+    const row = await screen.findByRole("row", { name: /Sat 5 Dec 2099/ });
+    expect(row.textContent).toContain("Production");
+    expect(row.textContent).toContain("07:30–12:00");
+    expect(within(row).getByText("Stock count")).toBeTruthy();
+    const off = screen.getAllByRole("row", { name: /Everybody.*Off/ });
+    expect(off).toHaveLength(2);
   });
 
   it("reads a night shift's hours as 22:00 to 06:00 next day", async () => {
@@ -154,9 +180,7 @@ describe("the special days list", () => {
       }),
     ]);
     mount();
-    expect(
-      await screen.findByText("Everybody · 22:00 to 06:00 next day"),
-    ).toBeTruthy();
+    expect(await screen.findByText("22:00 to 06:00 next day")).toBeTruthy();
   });
 
   it("is one link and no paragraph when there are none", async () => {
@@ -171,12 +195,12 @@ describe("the special days list", () => {
   it("offers no controls to somebody who cannot change settings", async () => {
     state.can = false;
     mount();
-    await screen.findByText("Production · 07:30–12:00");
+    await screen.findByText("07:30–12:00");
     expect(
       screen.queryByRole("button", { name: /add a special day/i }),
     ).toBeNull();
     expect(screen.queryByRole("button", { name: /^edit/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^delete/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^more for/i })).toBeNull();
   });
 });
 
@@ -439,8 +463,9 @@ describe("deleting a special day", () => {
     const user = userEvent.setup();
     mount();
     await user.click(
-      await screen.findByRole("button", { name: "Delete Sat 5 Dec 2099" }),
+      await screen.findByRole("button", { name: "More for Sat 5 Dec 2099" }),
     );
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     const dialog = screen.getByRole("dialog");
     expect(api.deleteSpecialDay).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));

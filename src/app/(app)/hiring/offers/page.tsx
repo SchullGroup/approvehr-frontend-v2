@@ -1,17 +1,12 @@
 import type { Metadata } from "next";
-import { OfferApprovals } from "./approvals";
+import { OffersScreen } from "./offers-screen";
 
 export const metadata: Metadata = {
-  title: "Offer approvals",
-  description: "Offers waiting on a decision before they reach a candidate.",
+  title: "Offers",
+  description: "Offers to candidates, and where each one stands.",
 };
 
-/**
- * `/hiring/offers`
- *
- * A shell. `MANAGE_HIRING` is a client-side fact, so the gate, the header and
- * everything else live in `approvals.tsx` — see its header for why.
- */
+/** `/hiring/offers`. The other half of the page is at `/hiring/hired`. */
 export default function OffersPage() {
-  return <OfferApprovals />;
+  return <OffersScreen />;
 }

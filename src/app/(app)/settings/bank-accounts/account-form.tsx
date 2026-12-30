@@ -1,15 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Button,
-  Checkbox,
-  Field,
-  Input,
-  Modal,
-  Picker,
-  Select,
-} from "@/components/ui";
+import { Checkbox, Field, Input, Modal, Picker, Select } from "@/components/ui";
 import { AccountVerificationHint } from "@/components/payments/account-verification";
 import { NIGERIAN_BANKS } from "@/lib/reference/banks";
 import type {
@@ -17,6 +9,7 @@ import type {
   CreateAccountBody,
   UpdateAccountBody,
 } from "@/lib/api/payments";
+import { DialogActions, refusalText } from "../setting-rows";
 
 /**
  * Adding or editing one of the company's accounts.
@@ -51,6 +44,7 @@ export function AccountForm({
   hasPrimary: boolean;
   open: boolean;
   onClose: () => void;
+  /** Rejects with the API's reason, which is said beside Save. */
   onSave: (body: CreateAccountBody & UpdateAccountBody) => Promise<void>;
 }) {
   const editing = account !== undefined;
@@ -63,6 +57,7 @@ export function AccountForm({
   );
   const [isPrimary, setIsPrimary] = useState(!hasPrimary);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   /* Advisory, never a gate. `canSave` below is untouched: the API confirms an
      account where it can and says so where it cannot, and a company with no
@@ -89,6 +84,7 @@ export function AccountForm({
 
   async function save() {
     setBusy(true);
+    setRefused(null);
     try {
       await onSave({
         bankName: bankName.trim(),
@@ -97,6 +93,8 @@ export function AccountForm({
         ...(accountType.trim() ? { accountType: accountType.trim() } : {}),
         ...(isPrimary ? { isPrimary: true } : {}),
       } as CreateAccountBody & UpdateAccountBody);
+    } catch (caught) {
+      setRefused(refusalText(caught));
     } finally {
       setBusy(false);
     }
@@ -106,26 +104,16 @@ export function AccountForm({
     <Modal
       open={open}
       onClose={onClose}
-      title={editing ? `Edit ${account.bankName}` : "Add a bank account"}
-      description={
-        editing
-          ? undefined
-          : "The account salaries are paid out of. It is never used to collect money."
-      }
+      title={editing ? account.bankName : "Add a bank account"}
       footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="accent"
-            disabled={!canSave || busy}
-            loading={busy}
-            onClick={() => void save()}
-          >
-            {editing ? "Save" : "Add account"}
-          </Button>
-        </div>
+        <DialogActions
+          refused={refused}
+          busy={busy}
+          disabled={!canSave}
+          label={editing ? "Save" : "Add account"}
+          onCancel={onClose}
+          onSave={() => void save()}
+        />
       }
     >
       <div className="flex flex-col gap-4">
@@ -175,15 +163,15 @@ export function AccountForm({
           error={numberError}
           help={
             editing
-              ? `Currently ${account.accountNumberMasked}. Leave empty to keep it.`
-              : "Ten digits."
+              ? `Now ${account.accountNumberMasked}. Leave empty to keep it.`
+              : undefined
           }
         >
           <Input
             value={accountNumber}
             digits={10}
             autoComplete="off"
-            placeholder="0123456789"
+            placeholder={editing ? account.accountNumberMasked : "0123456789"}
             onChange={(e) => {
               const value = e.target.value;
               setAccountNumber(value);
@@ -213,11 +201,9 @@ export function AccountForm({
         {!(editing && account.isPrimary) && (
           <Checkbox
             label="Pay salaries from this account"
-            description={
-              hasPrimary
-                ? "The account currently used for salaries stops being used for them."
-                : "The first account on file is always the one salaries come from."
-            }
+            {...(hasPrimary
+              ? { description: "The account used now stops being used." }
+              : {})}
             checked={isPrimary}
             disabled={!hasPrimary}
             onChange={(e) => {
@@ -226,6 +212,9 @@ export function AccountForm({
             }}
           />
         )}
+        <p className="text-body-sm text-muted">
+          Everybody who can release money is told when this changes.
+        </p>
       </div>
     </Modal>
   );

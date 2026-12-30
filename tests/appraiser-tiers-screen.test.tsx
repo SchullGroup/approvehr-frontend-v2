@@ -112,7 +112,8 @@ describe("the table", () => {
     const ada = within(table).getByRole("row", { name: /Ada Test/ });
     expect(within(ada).getByText("Vee Test")).toBeInTheDocument();
     expect(within(ada).getByText("From their team")).toBeInTheDocument();
-    expect(within(ada).getAllByText("From the reporting line")).toHaveLength(2);
+    /* The reporting line is where they all start, so it goes without saying. */
+    expect(within(ada).queryByText(/reporting line/)).toBeNull();
   });
 
   it("draws only the tiers the period uses", () => {
@@ -245,7 +246,7 @@ describe("narrowing the list", () => {
     }));
     mount(mapView({ rows: many }));
     expect(screen.getAllByRole("row")).toHaveLength(51);
-    await userEvent.click(screen.getByRole("button", { name: "Show 50 more" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
     expect(screen.getAllByRole("row")).toHaveLength(61);
     await userEvent.type(
       screen.getByRole("textbox", { name: "Search people" }),
@@ -284,9 +285,11 @@ describe("changing a person's tiers", () => {
     const dialog = await openFor("Ada Test");
     expect(within(dialog).getByText("Tiers for Ada Test")).toBeInTheDocument();
     expect(within(dialog).getByText("Now: Vee Test")).toBeInTheDocument();
-    expect(
+    await userEvent.click(
       within(dialog).getByRole("button", { name: "Save tiers" }),
-    ).toBeDisabled();
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(setTiers).not.toHaveBeenCalled();
   });
 
   it("sends only the tier that changed, the people chosen as ids", async () => {
@@ -381,16 +384,18 @@ describe("changing a person's tiers", () => {
     );
   });
 
-  it("keeps Save shut while a tier is set to choose people and nobody is chosen", async () => {
+  it("sends nothing while a tier is set to choose people and nobody is chosen", async () => {
     mount();
     const dialog = await openFor("Ada Test");
     const group = within(dialog).getByRole("group", { name: "Team lead" });
     await userEvent.click(
       within(group).getByRole("radio", { name: "Choose people" }),
     );
-    expect(
+    await userEvent.click(
       within(dialog).getByRole("button", { name: "Save tiers" }),
-    ).toBeDisabled();
+    );
+    expect(setTiers).not.toHaveBeenCalled();
+    expect(within(group).getByRole("alert")).toBeVisible();
     expect(
       within(group).getByText(
         "Choose at least one person, or go back to the reporting line.",

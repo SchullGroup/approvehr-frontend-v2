@@ -11,7 +11,7 @@ function listed(parts: string[]): string {
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1] ?? ""}`;
 }
 
-/** What was settled, in one sentence, or null when nothing was. */
+/** What was settled, in one line, or null when nothing was. */
 export function settledLine(settled: SettledCounts): string | null {
   const parts: string[] = [];
   if (settled.loans > 0) {
@@ -30,5 +30,5 @@ export function settledLine(settled: SettledCounts): string | null {
     settled.loans > 1 ||
     settled.claims > 1 ||
     settled.overtime > 1;
-  return `${listed(parts)} ${many ? "were" : "was"} settled.`;
+  return `${listed(parts)} ${many ? "were" : "was"} settled`;
 }

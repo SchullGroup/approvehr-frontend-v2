@@ -4,13 +4,12 @@ import { useState } from "react";
 import { FileText, Plus, UserRound } from "lucide-react";
 import {
   Button,
-  Card,
-  CardBody,
-  CardHeader,
   EmptyState,
+  LedgerSection,
   LoadState,
   useToast,
 } from "@/components/ui";
+import { cn } from "@/lib/cn";
 import type { ApiDocumentRequest } from "@/lib/api/documents";
 import { useMyDocuments } from "@/lib/store/documents";
 import { AddDocumentModal, AttachDocumentModal } from "./dialogs";
@@ -37,12 +36,7 @@ import { DocumentRow, RequestRow } from "./document-rows";
  */
 export function MyDocuments({
   className,
-  /**
-   * False on `/documents`, where the page header has already said the same
-   * thing — a card titled "My documents" directly under an `h1` reading "My
-   * documents" is the kind of duplication that makes a screen look unfinished.
-   * The add button moves inside the body rather than disappearing with it.
-   */
+  /** False on `/documents`, where the page header has already said the same. */
   heading = true,
 }: {
   className?: string;
@@ -56,67 +50,58 @@ export function MyDocuments({
 
   const addButton =
     mine.editable && mine.linked ? (
-      <Button variant="secondary" size="sm" onClick={() => setAdding(true)}>
+      <Button
+        variant={mine.outstanding.length > 0 ? "outline" : "accent"}
+        size="sm"
+        onClick={() => setAdding(true)}
+      >
         <Plus aria-hidden="true" className="size-4" />
-        Add one
+        Add a document
       </Button>
     ) : undefined;
 
   return (
     <>
-      <Card className={className}>
-        {heading && (
-          <CardHeader
-            title="My documents"
-            level={3}
-            {...(addButton ? { action: addButton } : {})}
-          />
-        )}
-        <CardBody className="flex flex-col gap-6">
-          {!heading && addButton && (
-            <div className="flex justify-end">{addButton}</div>
-          )}
-          {/* The one loading and failure rule: skeletons while it asks, the
-              failure card (and nothing else) when it could not, and only then
-              "Nothing on file yet" or the link state. This used to print the
-              failure card and "Nothing on file yet" under it. */}
-          <LoadState
-            loading={mine.loading}
-            error={mine.error}
-            subject="your documents"
-            skeleton="list"
-            onRetry={mine.reload}
-            hasData={
-              mine.documents.length > 0 ||
-              mine.outstanding.length > 0 ||
-              mine.settled.length > 0
-            }
-          >
-            {!mine.linked ? (
-              <EmptyState
-                compact
-                icon={<UserRound aria-hidden="true" />}
-                title="Not linked to a staff record"
-                description="This sign-in has no personnel file yet. An administrator can link it from that person's record page, using “Link an existing sign-in”."
-              />
-            ) : (
-              <>
-                {/* The half with something to do in it, first. */}
-                {mine.outstanding.length > 0 && (
-                  <section className="flex flex-col gap-2">
-                    <h4 className="text-body-sm font-semibold text-ink">
-                      {mine.outstanding.length === 1
-                        ? "1 document to send"
-                        : `${mine.outstanding.length} documents to send`}
-                    </h4>
-                    {mine.outstanding.map((request) => (
+      <div className={cn("flex flex-col gap-10", className)}>
+        <LoadState
+          loading={mine.loading}
+          error={mine.error}
+          subject="your documents"
+          skeleton="list"
+          onRetry={mine.reload}
+          hasData={
+            mine.documents.length > 0 ||
+            mine.outstanding.length > 0 ||
+            mine.settled.length > 0
+          }
+        >
+          {!mine.linked ? (
+            <EmptyState
+              compact
+              icon={<UserRound aria-hidden="true" />}
+              title="Your sign-in is not linked to a staff record"
+              description="An administrator can link it from your record."
+            />
+          ) : (
+            <>
+              {/* The half with something to do in it, first. */}
+              {mine.outstanding.length > 0 && (
+                <LedgerSection
+                  title={
+                    mine.outstanding.length === 1
+                      ? "1 document to send"
+                      : `${mine.outstanding.length} documents to send`
+                  }
+                >
+                  <ul className="divide-y divide-line border-b border-line">
+                    {mine.outstanding.map((request, index) => (
                       <RequestRow
                         key={request.id}
                         request={request}
                         actions={
                           mine.editable ? (
                             <Button
-                              variant="accent"
+                              variant={index === 0 ? "accent" : "outline"}
                               size="sm"
                               onClick={() => setAttaching(request)}
                             >
@@ -126,47 +111,42 @@ export function MyDocuments({
                         }
                       />
                     ))}
-                    {!mine.editable && (
-                      <p className="text-body-sm text-muted">
-                        Attaching needs the API: a reference kept in this
-                        browser is on nobody&rsquo;s record.
-                      </p>
-                    )}
-                  </section>
-                )}
+                  </ul>
+                </LedgerSection>
+              )}
 
-                <section className="flex flex-col gap-2">
-                  <h4 className="text-body-sm font-semibold text-ink">
-                    On file
-                  </h4>
-                  {mine.documents.length === 0 ? (
-                    <EmptyState
-                      compact
-                      icon={<FileText aria-hidden="true" />}
-                      title="Nothing on file yet"
-                    />
-                  ) : (
-                    mine.documents.map((document) => (
+              <LedgerSection
+                title={heading ? "My documents" : "On file"}
+                {...(addButton ? { action: addButton } : {})}
+              >
+                {mine.documents.length === 0 ? (
+                  <EmptyState
+                    compact
+                    icon={<FileText aria-hidden="true" />}
+                    title="Nothing on file yet"
+                  />
+                ) : (
+                  <ul className="divide-y divide-line border-b border-line">
+                    {mine.documents.map((document) => (
                       <DocumentRow key={document.id} document={document} />
-                    ))
-                  )}
-                </section>
+                    ))}
+                  </ul>
+                )}
+              </LedgerSection>
 
-                {mine.settled.length > 0 && (
-                  <section className="flex flex-col gap-2">
-                    <h4 className="text-body-sm font-semibold text-ink">
-                      Already answered
-                    </h4>
+              {mine.settled.length > 0 && (
+                <LedgerSection title="Already sent">
+                  <ul className="divide-y divide-line border-b border-line">
                     {mine.settled.map((request) => (
                       <RequestRow key={request.id} request={request} />
                     ))}
-                  </section>
-                )}
-              </>
-            )}
-          </LoadState>
-        </CardBody>
-      </Card>
+                  </ul>
+                </LedgerSection>
+              )}
+            </>
+          )}
+        </LoadState>
+      </div>
 
       <AttachDocumentModal
         open={attaching !== null}

@@ -139,10 +139,10 @@ export function HolidayBanner() {
         <span aria-hidden="true"> · </span>
         {longDate(due.date)} is a public holiday.{" "}
         <Link
-          href="/people/leave"
+          href="/people/leave?tab=holidays"
           className="underline underline-offset-2 hover:text-ink"
         >
-          View the leave calendar
+          See all holidays
         </Link>
       </p>
       <button

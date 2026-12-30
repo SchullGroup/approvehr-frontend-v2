@@ -2,24 +2,22 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AlertTriangle, Check, Plus, ShieldAlert } from "lucide-react";
 import {
-  Badge,
   Button,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   Checkbox,
   Field,
   Input,
   Modal,
   RadioCard,
-  Spinner,
   Textarea,
+  LoadState,
   useToast,
 } from "@/components/ui";
-import { LoadFailure } from "@/components/portal/load-failure";
+import {
+  LedgerSection,
+  StatusLine,
+  type StatusTone,
+} from "@/components/ui/ledger";
 import {
   LinkedQueryField,
   LinkedQueryLine,
@@ -31,7 +29,6 @@ import { useCan } from "@/lib/permissions";
 import {
   LEVEL_HINT,
   LEVEL_LABEL,
-  LEVEL_TONE,
   OFFERED_LEVELS,
   levelsToOffer,
   actionStatus,
@@ -94,10 +91,13 @@ export function ConductPanel({
   const [confirming, setConfirming] = useState<ApiAction | null>(null);
   const [editing, setEditing] = useState<ApiAction | null>(null);
 
-  const run = async (action: () => Promise<unknown>, success: string) => {
+  const run = async (
+    action: () => Promise<unknown>,
+    success: string | null,
+  ) => {
     try {
       await action();
-      toast.push({ title: success, tone: "success" });
+      if (success) toast.push({ title: success, tone: "success" });
       return true;
     } catch (error) {
       toast.push({
@@ -116,14 +116,11 @@ export function ConductPanel({
      read most records, which is the point. Say so plainly and stop. */
   if (conduct.error?.status === 403) {
     return (
-      <Card className={className}>
-        <CardHeader title="Conduct" level={3} />
-        <CardBody>
-          <p className="text-body-sm text-body">
-            This record is not yours to read.
-          </p>
-        </CardBody>
-      </Card>
+      <LedgerSection title="Warnings">
+        <p className="text-body-sm text-muted">
+          This record is not yours to read.
+        </p>
+      </LedgerSection>
     );
   }
 
@@ -148,76 +145,60 @@ export function ConductPanel({
 
   return (
     <>
-      <Card className={className}>
-        <CardHeader
-          title="Conduct"
-          level={3}
-          {...(conduct.loading || !headline ? {} : { description: headline })}
-          action={
-            canEdit && conduct.editable ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setRecording(true)}
-              >
-                <Plus aria-hidden="true" className="size-3.5" />
-                Record a warning
-              </Button>
-            ) : undefined
-          }
-        />
-
-        <CardBody className="flex flex-col gap-3">
-          {conduct.loading ? (
-            <div className="flex items-center gap-2 text-body-sm text-muted">
-              <Spinner size="sm" />
-              Loading
-            </div>
-          ) : conduct.error ? (
-            /* Not a paragraph of body text. A read that failed and a record
-               with nothing on it sat in the same size and colour here, one line
-               apart, and "No warnings have been recorded" is the sentence a
-               failed read must never be mistaken for. */
-            <LoadFailure
-              subject="this person's conduct record"
-              error={conduct.error}
-              onRetry={conduct.reload}
-            />
-          ) : actions.length === 0 ? (
-            <p className="text-body-sm text-body">
-              No warnings have been recorded.
-            </p>
-          ) : (
-            <>
-              {summary.awaitingConfirmation > 0 && !isSubject && (
-                <Callout tone="warning" title="Not confirmed yet">
-                  {summary.awaitingConfirmation} of these has not been confirmed
-                  by the employee. Only they can do it.
-                </Callout>
-              )}
-
-              <ol className="flex flex-col gap-2">
-                {actions.map((action) => (
-                  <ActionRow
-                    key={action.id}
-                    action={action}
-                    canEdit={canEdit && conduct.editable}
-                    isSubject={isSubject}
-                    onConfirm={() => setConfirming(action)}
-                    onEdit={() => setEditing(action)}
-                  />
-                ))}
-              </ol>
-            </>
-          )}
-
-          {!conduct.editable && actions.length > 0 && (
-            <p className="text-meta text-muted">
-              Demo record. Saving a warning needs the API.
-            </p>
-          )}
-        </CardBody>
-      </Card>
+      <LedgerSection
+        title="Warnings"
+        action={
+          canEdit && conduct.editable ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setRecording(true)}
+            >
+              Record a warning
+            </Button>
+          ) : undefined
+        }
+      >
+        <div className={className}>
+          <LoadState
+            loading={conduct.loading}
+            error={conduct.error}
+            subject="this person's conduct record"
+            onRetry={conduct.reload}
+            hasData={actions.length > 0}
+            skeleton="list"
+          >
+            {actions.length === 0 ? (
+              <p className="text-body-sm text-muted">
+                No warnings have been recorded.
+              </p>
+            ) : (
+              <>
+                {headline && (
+                  <p className="mb-3 text-body-sm text-muted">
+                    {headline}
+                    {summary.awaitingConfirmation > 0 &&
+                      !isSubject &&
+                      ` ${String(summary.awaitingConfirmation)} not confirmed by them yet.`}
+                  </p>
+                )}
+                <ol className="border-t border-line">
+                  {actions.map((action) => (
+                    <ActionRow
+                      key={action.id}
+                      action={action}
+                      canEdit={canEdit && conduct.editable}
+                      isSubject={isSubject}
+                      onConfirm={() => setConfirming(action)}
+                      onEdit={() => setEditing(action)}
+                    />
+                  ))}
+                </ol>
+              </>
+            )}
+          </LoadState>
+        </div>
+      </LedgerSection>
 
       <RecordWarningModal
         open={recording}
@@ -237,7 +218,7 @@ export function ConductPanel({
           const ok = await run(async () => {
             const created = await conduct.recordAction(body);
             told = created.employeeNotified;
-          }, "Recorded");
+          }, null);
           if (!ok) return;
           setRecording(false);
           /* Honest rather than assumed: `employeeNotified: false` means the
@@ -276,10 +257,7 @@ export function ConductPanel({
           action={editing}
           onClose={() => setEditing(null)}
           onSave={async (body) => {
-            const ok = await run(
-              () => conduct.update(editing.id, body),
-              "Saved",
-            );
+            const ok = await run(() => conduct.update(editing.id, body), null);
             if (ok) setEditing(null);
           }}
         />
@@ -308,92 +286,76 @@ export function ActionRow({
   const timeZone = useOrgTimezone();
 
   return (
-    <li className="rounded-md border border-line p-3">
-      <div className="flex flex-wrap items-start gap-3">
-        <span
-          aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center rounded-md bg-sunken text-muted [&>svg]:size-4"
-        >
-          {action.active ? (
-            <AlertTriangle aria-hidden="true" />
-          ) : (
-            <ShieldAlert aria-hidden="true" />
-          )}
-        </span>
+    <li className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 border-b border-line py-4 text-body-sm">
+      <div className="min-w-0 flex-1 basis-72">
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="font-semibold text-ink">
+            {LEVEL_LABEL[action.level]}
+          </span>
+          <span className="tabular text-muted">
+            {dayLabel(action.incidentOn)}
+          </span>
+          <StatusLine tone={DOT[status.tone] ?? "quiet"}>
+            {status.label}
+          </StatusLine>
+        </p>
 
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2">
-            <span className="tabular text-body-sm font-medium text-ink">
-              {dayLabel(action.incidentOn)}
-            </span>
-            <Badge tone={LEVEL_TONE[action.level]} size="sm">
-              {LEVEL_LABEL[action.level]}
-            </Badge>
-            <Badge tone={status.tone} size="sm">
-              {status.label}
-            </Badge>
+        <p className="mt-1.5 text-ink">{action.summary}</p>
+        {action.detail && <p className="mt-1 text-body">{action.detail}</p>}
+        {action.outcome && (
+          <p className="mt-1.5 text-body">
+            <span className="font-medium text-ink">What was decided: </span>
+            {action.outcome}
           </p>
-
-          <p className="mt-1 leading-relaxed text-ink">{action.summary}</p>
-
-          {action.detail && (
-            <p className="mt-1 text-body-sm leading-relaxed text-body">
-              {action.detail}
-            </p>
-          )}
-
-          {action.outcome && (
-            <p className="mt-1.5 text-body-sm leading-relaxed text-body">
-              <span className="font-medium text-ink">What was decided: </span>
-              {action.outcome}
-            </p>
-          )}
-
-          {action.disputeNote && (
-            <p className="mt-1.5 text-body-sm leading-relaxed text-danger-text">
-              <span className="font-medium text-ink">They disagree: </span>
-              {action.disputeNote}
-            </p>
-          )}
-
-          <p className="mt-1.5 text-meta text-muted">
-            {lapseLabel(action)}
-            {action.issuedByName && <> · given by {action.issuedByName}</>}
-            {action.acknowledgedAt && (
-              <>
-                {" "}
-                · confirmed {formatDateShort(action.acknowledgedAt, timeZone)}
-              </>
-            )}
+        )}
+        {action.disputeNote && (
+          <p className="mt-1.5 text-body">
+            <span className="font-medium text-ink">They disagree: </span>
+            {action.disputeNote}
           </p>
-          {/* Drawn only where the server sent the id, which it does for the person this is
-              about and for whoever edits records. */}
-          <LinkedQueryLine
-            queryId={action.queryId}
-            reference={action.queryReference}
-            className="mt-1 text-meta text-muted"
-          />
-        </div>
+        )}
 
-        <div className="flex w-full flex-wrap gap-1.5 sm:w-auto sm:shrink-0">
-          {/* Rendered on identity, never on permission: the API refuses this
-              call for everybody except the subject, whatever they hold. */}
-          {isSubject && action.awaitingConfirmation && (
-            <Button variant="approve" size="sm" onClick={onConfirm}>
-              <Check aria-hidden="true" className="size-3.5" />
-              Yes, I was told
-            </Button>
-          )}
-          {canEdit && (
-            <Button variant="ghost" size="sm" onClick={onEdit}>
-              Edit
-            </Button>
-          )}
-        </div>
+        <p className="mt-1.5 text-muted">
+          {[
+            lapseLabel(action),
+            action.issuedByName && `given by ${action.issuedByName}`,
+            action.acknowledgedAt &&
+              `confirmed ${formatDateShort(action.acknowledgedAt, timeZone)}`,
+          ]
+            .filter(Boolean)
+            .join(", ")}
+        </p>
+        {/* Drawn only where the server sent the id, which it does for the person this is
+            about and for whoever edits records. */}
+        <LinkedQueryLine
+          queryId={action.queryId}
+          reference={action.queryReference}
+          className="mt-1 text-body-sm text-muted"
+        />
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {/* Rendered on identity, never on permission: the API refuses this
+            call for everybody except the subject, whatever they hold. */}
+        {isSubject && action.awaitingConfirmation && (
+          <Button variant="accent" size="sm" onClick={onConfirm}>
+            Yes, I was told
+          </Button>
+        )}
+        {canEdit && (
+          <Button variant="ghost" size="sm" onClick={onEdit}>
+            Edit
+          </Button>
+        )}
       </div>
     </li>
   );
 }
+
+/** Only one still waiting on somebody is marked; a warning is not an alarm. */
+const DOT: Partial<
+  Record<ReturnType<typeof actionStatus>["tone"], StatusTone>
+> = { warning: "waiting", danger: "waiting", success: "good" };
 
 /* -------------------------------------------------------------------------- */
 
@@ -485,12 +447,11 @@ function RecordWarningForm({
       size="lg"
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
-          <p className="text-body-sm text-body">
-            {employeeName} will see this, and so will anyone who can edit staff
-            records.
+          <p className="text-body-sm text-muted">
+            {employeeName} will see this.
           </p>
           <div className="flex gap-2">
-            <Button variant="secondary" onClick={onClose}>
+            <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
             <Button
@@ -558,11 +519,7 @@ function RecordWarningForm({
           </p>
         </fieldset>
 
-        <Field
-          label="What happened"
-          required
-          help="One line. The detail goes below."
-        >
+        <Field label="What happened" required>
           <Input
             value={summary}
             maxLength={300}
@@ -591,10 +548,7 @@ function RecordWarningForm({
             />
           </Field>
 
-          <Field
-            label="Counts until"
-            help="The last day it counts. Leave it blank and it never lapses."
-          >
+          <Field label="Counts until" help="Blank never lapses.">
             <Input
               type="date"
               value={expiresOn}
@@ -606,7 +560,7 @@ function RecordWarningForm({
           </Field>
         </div>
 
-        <Field optional label="The detail" help="Dates, names, what was said.">
+        <Field optional label="The detail">
           <Textarea
             rows={5}
             value={detail}
@@ -618,11 +572,7 @@ function RecordWarningForm({
           />
         </Field>
 
-        <Field
-          optional
-          label="What was decided"
-          help="Often written up after the meeting."
-        >
+        <Field optional label="What was decided">
           <Textarea
             rows={3}
             value={outcome}
@@ -682,11 +632,11 @@ function ConfirmToldModal({
       size="md"
       footer={
         <div className="flex w-full justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Not now
           </Button>
           <Button
-            variant="approve"
+            variant="accent"
             disabled={!ready || busy}
             onClick={() => {
               setBusy(true);
@@ -702,16 +652,11 @@ function ConfirmToldModal({
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="rounded-md border border-line bg-canvas p-3">
-          <p className="flex flex-wrap items-center gap-2">
-            <span className="tabular text-body-sm font-medium text-ink">
-              {dayLabel(action.incidentOn)}
-            </span>
-            <Badge tone={LEVEL_TONE[action.level]} size="sm">
-              {LEVEL_LABEL[action.level]}
-            </Badge>
+        <div className="border-l-2 border-line pl-3">
+          <p className="text-body-sm text-muted">
+            {LEVEL_LABEL[action.level]}, {dayLabel(action.incidentOn)}
           </p>
-          <p className="mt-1 leading-relaxed text-ink">{action.summary}</p>
+          <p className="mt-1 text-ink">{action.summary}</p>
         </div>
 
         <p className="text-body">
@@ -808,7 +753,7 @@ function EditActionModal({
       size="lg"
       footer={
         <div className="flex w-full justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button
@@ -889,25 +834,18 @@ function EditActionModal({
             </Field>
           </>
         ) : (
-          <div className="rounded-md border border-line bg-canvas p-3">
-            <p className="flex flex-wrap items-center gap-2">
-              <span className="tabular text-body-sm font-medium text-ink">
-                {dayLabel(action.incidentOn)}
-              </span>
-              <Badge tone={LEVEL_TONE[action.level]} size="sm">
-                {LEVEL_LABEL[action.level]}
-              </Badge>
-              <Badge tone="neutral" size="sm">
-                Confirmed {formatDateShort(action.acknowledgedAt, timeZone)}
-              </Badge>
+          <div className="border-l-2 border-line pl-3">
+            <p className="text-body-sm text-muted">
+              {LEVEL_LABEL[action.level]}, {dayLabel(action.incidentOn)},
+              confirmed {formatDateShort(action.acknowledgedAt, timeZone)}
             </p>
-            <p className="mt-1 leading-relaxed text-ink">{action.summary}</p>
+            <p className="mt-1 text-ink">{action.summary}</p>
           </div>
         )}
 
         <Field
           label="Counts until"
-          help="The last day it counts. Blank means it never lapses."
+          help="Blank never lapses."
           {...(lapseProblem ? { error: lapseProblem } : {})}
         >
           <Input

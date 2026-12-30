@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useId, useMemo } from "react";
-import { Button, Field, useToast } from "@/components/ui";
+import { Button, Field } from "@/components/ui";
 import { employeeById } from "@/lib/mock/people";
 import {
   flattenGroups,
@@ -14,6 +14,7 @@ import type { Issue } from "@/lib/projects/types";
 import { useDemoObjectives, useKpis } from "@/lib/store/performance";
 import { useProjectActor } from "@/lib/store/project-session";
 import { MeasurePicker, ObjectivePicker } from "./objective-picker";
+import { PanelRow } from "./panel-parts";
 import { useProject } from "./project-context";
 
 /**
@@ -31,7 +32,7 @@ import { useProject } from "./project-context";
 /* ------------------------------------------------------------------- an issue -- */
 
 /**
- * "Link to an objective (optional)", in the task drawer.
+ * "Objective", in the task panel.
  *
  * Offered to the people the contract lets link a task: the assignee, whoever
  * manages the project, the assignee's manager or department head, and HR (the
@@ -83,7 +84,7 @@ function LinkLine({ issue }: { issue: Issue }) {
   const known = useDemoObjectives();
   const line = objectiveLine(issue, known, project.goalId);
   if (!line) return null;
-  return <p className="text-meta leading-snug text-muted">{line}</p>;
+  return <PanelRow label="Objective">{line}</PanelRow>;
 }
 
 const LOAD_FAILED = "Objectives could not be loaded.";
@@ -107,13 +108,12 @@ function Linker({ issue }: { issue: Issue }) {
 }
 
 /**
- * "Link to an objective (optional)": the picker, the measure, and the one line.
+ * "Objective": the picker, the measure, and the one line.
  *
  * Where it saves is the caller's: the project drawer goes through the project's
  * own write, and the read-only viewer a leader gets for a task off their own
- * projects goes through the objective-only endpoint. Either way it says "linked"
- * only after the save answered, and never says anything about a task that is not
- * linked.
+ * projects goes through the objective-only endpoint. Nothing is said about a task
+ * that is not linked.
  */
 export function ObjectiveLinkControl({
   issue,
@@ -133,7 +133,6 @@ export function ObjectiveLinkControl({
   }) => Promise<boolean>;
 }) {
   const { employeeId: meId } = useProjectActor();
-  const toast = useToast();
   const base = useId();
   const { goals, loading, error, reload } = useKpis("company");
 
@@ -148,23 +147,17 @@ export function ObjectiveLinkControl({
     [goals, meId, issue],
   );
   const chosen = flattenGroups(groups).find((o) => o.id === issue.goalId);
-  const line = objectiveLine(issue, goals, projectGoalId);
+  const said = objectiveLine(issue, goals, projectGoalId);
+  /* The field names it already; the line is for what the field cannot say (it
+     has closed, or it comes from the project). */
+  const line = chosen && said === `Linked to ${chosen.title}` ? null : said;
 
   async function change(patch: {
     goalId: string | null;
     keyResultId: string | null;
   }) {
-    if (!(await save(patch))) return;
-    const title = flattenGroups(groups).find(
-      (o) => o.id === patch.goalId,
-    )?.title;
-    toast.push({
-      tone: "success",
-      title:
-        patch.goalId && title
-          ? `${issue.key} linked to ${title}`
-          : `${issue.key} is no longer linked to an objective`,
-    });
+    /* The field and the line under it say what it is linked to. */
+    await save(patch);
   }
 
   /* Nothing to choose from and nothing linked: the control would be a lone "No
@@ -172,13 +165,7 @@ export function ObjectiveLinkControl({
   if (!loading && !error && groups.length === 0) return null;
 
   return (
-    <div className="space-y-1.5">
-      <label
-        htmlFor={`${base}-objective`}
-        className="block text-meta font-medium text-muted"
-      >
-        Link to an objective (optional)
-      </label>
+    <PanelRow label="Objective" htmlFor={`${base}-objective`}>
       <ObjectivePicker
         id={`${base}-objective`}
         compact
@@ -201,12 +188,12 @@ export function ObjectiveLinkControl({
       {error && (
         <p className="flex flex-wrap items-center gap-x-2 text-meta text-muted">
           {LOAD_FAILED}
-          <Button size="sm" variant="ghost" onClick={reload}>
+          <Button size="sm" variant="outline" onClick={reload}>
             Try again
           </Button>
         </p>
       )}
-    </div>
+    </PanelRow>
   );
 }
 
@@ -216,22 +203,12 @@ const PROJECT_HELP =
   "Tasks in this project use this link unless they have one of their own.";
 
 /**
- * "Link to an objective (optional)", in project settings.
- *
- * The lead's and HR's to set, so the settings page draws it only for them. It is
- * the project's default: a task with no link of its own shows under it.
+ * The objectives a project may be linked to, and what it is linked to now, in
+ * words. The settings row and its pop-up ask the same question.
  */
-export function ProjectObjectiveField() {
-  const { canManage } = useProject();
-  if (!canManage) return null;
-  return <ProjectObjective />;
-}
-
-function ProjectObjective() {
-  const { project, actions, meId } = useProject();
-  const toast = useToast();
+export function useProjectObjectives() {
+  const { project, meId } = useProject();
   const { goals, loading, error, reload } = useKpis("company");
-
   const groups = useMemo(
     () =>
       withCurrentGroup(
@@ -242,36 +219,47 @@ function ProjectObjective() {
       ),
     [goals, meId, project.goalId],
   );
+  const linked =
+    flattenGroups(groups).find((o) => o.id === project.goalId)?.title ?? null;
+  return {
+    groups,
+    linked,
+    loading,
+    error,
+    reload,
+    /** Nothing to choose from and nothing linked: not worth asking about. */
+    none: !loading && !error && groups.length === 0,
+  };
+}
 
-  async function change(next: string | null) {
-    const result = await actions.updateProject({ goalId: next });
-    if (!result.ok) return;
-    const title = flattenGroups(groups).find((o) => o.id === next)?.title;
-    toast.push({
-      tone: "success",
-      title:
-        next && title
-          ? `${project.name} linked to ${title}`
-          : `${project.name} is no longer linked to an objective`,
-    });
-  }
-
-  if (!loading && !error && groups.length === 0) return null;
-
+/**
+ * The project's objective, in its settings.
+ *
+ * The lead's and HR's to set, so the settings page opens it only for them. It is
+ * the project's default: a task with no link of its own shows under it.
+ */
+export function ProjectObjectiveField({
+  value,
+  onChange,
+}: {
+  value: string | null;
+  onChange: (goalId: string | null) => void;
+}) {
+  const { groups, loading, error, reload } = useProjectObjectives();
   return (
     <div className="space-y-2">
-      <Field label="Link to an objective" optional help={PROJECT_HELP}>
+      <Field label="Counts towards" help={PROJECT_HELP}>
         <ObjectivePicker
           groups={groups}
-          value={project.goalId}
+          value={value}
           loading={loading}
-          onChange={(next) => void change(next)}
+          onChange={onChange}
         />
       </Field>
       {error && (
-        <p className="flex flex-wrap items-center gap-x-2 text-meta text-muted">
+        <p className="flex flex-wrap items-center gap-x-2 text-body-sm text-muted">
           {LOAD_FAILED}
-          <Button size="sm" variant="ghost" onClick={reload}>
+          <Button type="button" size="sm" variant="outline" onClick={reload}>
             Try again
           </Button>
         </p>

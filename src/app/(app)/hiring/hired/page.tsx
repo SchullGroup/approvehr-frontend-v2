@@ -10,8 +10,8 @@ export const metadata: Metadata = {
 /**
  * `/hiring/hired`
  *
- * A shell. `?job=<id>` opens the list already narrowed to one job, which is how a
- * role's own page links to its hires. It is read here, on the server, and handed
+ * The other half of `/hiring/offers`. `?job=<id>` opens it already narrowed to one job,
+ * which is how a job's own page links to its hires. It is read here, on the server, and handed
  * down: `useSearchParams` in the screen would put the whole page behind a Suspense
  * boundary for one word.
  */

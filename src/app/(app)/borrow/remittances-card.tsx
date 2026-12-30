@@ -1,17 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Money, TBody, TD, TH, THead, TR, TableWrap } from "@/components/ui";
 import {
-  Badge,
-  Card,
-  CardBody,
-  CardHeader,
-  Callout,
-  Money,
-} from "@/components/ui";
+  LEDGER_TABLE,
+  LedgerSection,
+  StatusLine,
+  type StatusTone,
+} from "@/components/ui/ledger";
 import { ApiError } from "@/lib/api/client";
 import { lendingApi, nairaOf, type ApiRemittance } from "@/lib/api/lending";
 import { useCan } from "@/lib/permissions";
+import { formatMonth, readableDates } from "@/lib/time";
 
 /**
  * What the company owes each lender for a payroll run, and whether it has arrived.
@@ -50,7 +50,7 @@ function RemittancesList() {
           setProblem(
             caught instanceof ApiError
               ? caught.message
-              : "Could not load remittances.",
+              : "Could not load what is owed.",
           );
         }
       });
@@ -59,51 +59,68 @@ function RemittancesList() {
     };
   }, []);
 
+  if (problem) {
+    return (
+      <LedgerSection title="Money owed to lenders">
+        <p role="alert" className="text-body-sm text-ink">
+          {problem}
+        </p>
+      </LedgerSection>
+    );
+  }
+  if (!rows) return null;
+
   return (
-    <Card>
-      <CardHeader
-        level={2}
-        title="Money owed to lenders"
-        info="What each payroll run takes from staff pay for a lender, and whether the company has paid it across."
-      />
-      <CardBody>
-        {problem ? (
-          <Callout tone="danger" title="Could not load">
-            {problem}
-          </Callout>
-        ) : null}
-        {rows && rows.length === 0 ? (
-          <p className="text-body-sm text-muted">
-            Nothing is owed to a lender.
-          </p>
-        ) : null}
-        {rows && rows.length > 0 ? (
-          <ul className="flex flex-col gap-3">
+    <LedgerSection title="Money owed to lenders">
+      {rows.length === 0 ? (
+        <p className="text-body-sm text-muted">Nothing is owed.</p>
+      ) : (
+        <TableWrap
+          className={LEDGER_TABLE}
+          caption="Money owed to lenders, by payroll month"
+        >
+          <THead>
+            <TH>Lender</TH>
+            <TH className="hidden sm:table-cell">Payroll</TH>
+            <TH>Due</TH>
+            <TH className="hidden md:table-cell">Reference</TH>
+            <TH>Status</TH>
+            <TH align="right">Amount</TH>
+          </THead>
+          <TBody>
             {rows.map((row) => (
-              <li
-                key={row.id}
-                className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3 last:border-b-0"
-              >
-                <div>
-                  <p className="font-medium">
-                    {row.lender}, {row.period}
-                  </p>
-                  <p className="text-body-sm text-muted">
-                    Due {row.dueDate}
-                    {row.late ? " · late" : ""} · reference {row.reference}
-                  </p>
-                </div>
-                <div className="text-right text-sm">
+              <TR key={row.id}>
+                <TD className="font-medium text-ink">
+                  {row.lender}
+                  <span className="block font-normal text-muted sm:hidden">
+                    {formatMonth(row.period.slice(0, 7))}
+                  </span>
+                </TD>
+                <TD className="hidden sm:table-cell">
+                  {formatMonth(row.period.slice(0, 7))}
+                </TD>
+                <TD>{readableDates(row.dueDate)}</TD>
+                <TD className="hidden md:table-cell">{row.reference}</TD>
+                <TD>
+                  <StatusLine tone={toneOf(row)}>
+                    {row.late && row.status === "EXPECTED"
+                      ? "Late"
+                      : STATUS_TEXT[row.status]}
+                  </StatusLine>
+                </TD>
+                <TD align="right">
                   <Money amount={nairaOf(row.expectedKobo)} />
-                  <div className="mt-1">
-                    <Badge>{STATUS_TEXT[row.status]}</Badge>
-                  </div>
-                </div>
-              </li>
+                </TD>
+              </TR>
             ))}
-          </ul>
-        ) : null}
-      </CardBody>
-    </Card>
+          </TBody>
+        </TableWrap>
+      )}
+    </LedgerSection>
   );
+}
+
+function toneOf(row: ApiRemittance): StatusTone {
+  if (row.status === "RECEIVED" || row.status === "SETTLED") return "good";
+  return row.late || row.status === "DISPUTED" ? "waiting" : "quiet";
 }

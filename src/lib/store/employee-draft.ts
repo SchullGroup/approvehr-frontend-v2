@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import type { RecordFieldKey } from "@/lib/api/setup";
 import type { EmploymentStatus, EmploymentType } from "@/lib/types";
 import { createPersistedState } from "./persisted";
 
@@ -106,12 +105,8 @@ export type EmployeeDraft = {
   bankAccount: string;
 };
 
-/** Which optional groups the person has opened. */
-export type OpenGroups = Record<RecordFieldKey, boolean>;
-
 type Stored = {
   draft: EmployeeDraft;
-  open: OpenGroups;
   /** Which wizard step they were on, so resuming lands where they left. */
   step: number;
   /** ISO timestamp, or `null` for "no draft". Not merely a display value. */
@@ -170,15 +165,8 @@ export const BLANK_DRAFT: EmployeeDraft = {
   bankAccount: "",
 };
 
-const CLOSED: OpenGroups = {
-  taxSetup: false,
-  pensionSetup: false,
-  bankDetails: false,
-};
-
 const EMPTY: Stored = {
   draft: BLANK_DRAFT,
-  open: CLOSED,
   step: 0,
   savedAt: null,
 };
@@ -206,12 +194,11 @@ export type EmployeeDraftState = {
   /** Present only when something was actually saved. */
   saved: {
     draft: EmployeeDraft;
-    open: OpenGroups;
     step: number;
     savedAt: string;
   } | null;
   /** Write the whole draft. Called from an explicit press, never on keystroke. */
-  save: (draft: EmployeeDraft, open: OpenGroups, step: number) => void;
+  save: (draft: EmployeeDraft, step: number) => void;
   /** Throw it away. Used by Discard, and by a successful create. */
   discard: () => void;
 };
@@ -223,12 +210,9 @@ export function useEmployeeDraft(): EmployeeDraftState {
     store.getServerSnapshot,
   );
 
-  const save = useCallback(
-    (draft: EmployeeDraft, open: OpenGroups, step: number) => {
-      store.commit({ draft, open, step, savedAt: new Date().toISOString() });
-    },
-    [],
-  );
+  const save = useCallback((draft: EmployeeDraft, step: number) => {
+    store.commit({ draft, step, savedAt: new Date().toISOString() });
+  }, []);
 
   const discard = useCallback(() => store.reset(), []);
 
@@ -241,7 +225,6 @@ export function useEmployeeDraft(): EmployeeDraftState {
         ? null
         : {
             draft: state.draft,
-            open: state.open,
             step: state.step,
             savedAt: state.savedAt,
           },

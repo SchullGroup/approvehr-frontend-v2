@@ -17,16 +17,17 @@ export function useStartPayroll(reload?: () => void | Promise<void>) {
   const router = useRouter();
   const actions = usePayrollActions();
   const { push } = useToast();
-  const [starting, setStarting] = useState(false);
+  /** The month being worked out, for `StartingPage`. */
+  const [starting, setStarting] = useState<string | null>(null);
 
   async function start(input: { period: string; payDate: string }) {
-    setStarting(true);
+    setStarting(input.period);
     try {
       await actions.prepare(input);
       await reload?.();
       router.push(`/payroll/runs/new?period=${input.period}`);
     } catch (caught) {
-      setStarting(false);
+      setStarting(null);
       push({
         title: `${periodLabel(input.period)} payroll did not start`,
         tone: "danger",

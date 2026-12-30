@@ -103,13 +103,12 @@ beforeEach(() => {
 });
 
 describe("the Questions tab of a draft", () => {
-  it("has the questions in a card with no heading, and one pencil that goes to the step-by-step form", () => {
+  it("has the questions, and one button that goes to the step-by-step form", () => {
     draw();
-    expect(screen.queryByRole("heading", { name: "Questions" })).toBeNull();
     expect(screen.getByText("What went well?")).toBeInTheDocument();
     expect(screen.getAllByText("Employee").length).toBeGreaterThan(0);
     expect(
-      screen.getByRole("link", { name: "Edit the questions" }),
+      screen.getByRole("link", { name: "Edit questions" }),
     ).toHaveAttribute("href", "/performance/periods/c1/questions");
     expect(screen.queryByRole("link", { name: /Add to the/ })).toBeNull();
     expect(screen.queryByText(/Read by managers/)).toBeNull();
@@ -122,9 +121,7 @@ describe("the Questions tab of a draft", () => {
       "href",
       "/performance/periods/c1/questions",
     );
-    expect(
-      screen.queryByRole("link", { name: "Edit the questions" }),
-    ).toBeNull();
+    expect(screen.queryByRole("link", { name: "Edit questions" })).toBeNull();
   });
 
   it("calls the second card Competencies, with one control on each and a Save only after a change", async () => {
@@ -188,12 +185,10 @@ describe("the Questions tab of a draft", () => {
 });
 
 describe("the Questions tab of a period that has started", () => {
-  it("has one pencil that opens the list, and shows the competencies as words", async () => {
+  it("has one button that opens the list, and shows the competencies as words", async () => {
     const user = userEvent.setup();
     const onEdit = draw({ draft: false });
-    await user.click(
-      screen.getByRole("button", { name: "Edit the questions" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Edit questions" }));
     expect(onEdit).toHaveBeenCalledTimes(1);
     expect(
       screen.getByRole("heading", { name: "Competencies" }),
@@ -206,8 +201,8 @@ describe("the Questions tab of a period that has started", () => {
 
   it("has no icons where nothing can be changed", () => {
     draw({ editable: false, draft: false });
-    expect(screen.queryByRole("button", { name: /Edit the/ })).toBeNull();
-    expect(screen.queryByRole("link", { name: /Edit the/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Edit questions/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Edit questions/ })).toBeNull();
     expect(screen.getByText("What went well?")).toBeInTheDocument();
   });
 });

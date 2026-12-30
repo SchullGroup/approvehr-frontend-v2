@@ -51,11 +51,9 @@ describe("claims about the manager's overall mark", () => {
     expect(hits).toEqual([]);
   });
 
-  it("the appraiser map says a chosen appraiser is the only one", () => {
+  it("the appraiser map claims nothing about how much a chosen appraiser counts for", () => {
     const map = read("app/(app)/performance/appraiser-map.tsx");
-    /* A pick on a row is a set of one at the whole weight, and the toast says so. */
-    expect(map).toContain("as the only appraiser");
-    expect(map).not.toMatch(/the whole mark/);
+    expect(map).not.toMatch(/the whole (mark|score)/);
   });
 });
 

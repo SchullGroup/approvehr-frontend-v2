@@ -37,7 +37,7 @@ import { MyObjectivesCard } from "./my-objectives-card";
 import { QuickActions } from "./quick-actions";
 import { useDepartments } from "@/lib/store/departments";
 import { useEmployeeDirectory } from "@/lib/store/employees-api";
-import { formatKobo } from "@/lib/api/payroll";
+import { formatKobo, paidPeopleLabel } from "@/lib/api/payroll";
 import {
   employmentTypeLabel,
   naira,
@@ -247,7 +247,13 @@ const WhoIsIn: WidgetComponent = ({ dashboard }) => {
           { label: "On time", value: today.clockedIn },
           { label: "Late", value: today.late },
           { label: "On leave", value: today.onLeave },
-          { label: "Not accounted for", value: today.unaccountedFor },
+          {
+            label: "Not accounted for",
+            value: today.unaccountedFor,
+            /* The part nobody has answered for yet, so it is the track and not
+               a colour: a ring filled in blue at 9am said everybody was in. */
+            color: "var(--color-line-strong)",
+          },
         ]}
         caption={`Of ${String(today.expected)} expected today: ${String(today.clockedIn)} on time, ${String(today.late)} late, ${String(today.onLeave)} on leave, ${String(today.unaccountedFor)} not accounted for.`}
       />
@@ -300,8 +306,7 @@ const PayrollMonth: WidgetComponent = ({ dashboard }) => {
             </Badge>
           </div>
           <p className="text-body-sm text-muted">
-            Net pay for {payroll.employeeCount}{" "}
-            {payroll.employeeCount === 1 ? "person" : "people"}
+            Net pay for {paidPeopleLabel(payroll)}
           </p>
           <div
             role="progressbar"
@@ -498,7 +503,7 @@ const HeadcountByDepartment: WidgetComponent = ({
     const id = departments.find((one) => one.name === name)?.id;
     return directory.people
       .filter((person) => id !== undefined && person.departmentId === id)
-      .map((person) => person.fullName);
+      .map((person) => ({ id: person.id, name: person.fullName }));
   };
   return (
     <Panel title="Headcount by department">

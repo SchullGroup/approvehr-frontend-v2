@@ -95,7 +95,21 @@ vi.mock("@/lib/api/performance", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+  PageHeader: ({
+    title,
+    action,
+    tabs,
+  }: {
+    title: string;
+    action?: React.ReactNode;
+    tabs?: React.ReactNode;
+  }) => (
+    <div>
+      <h1>{title}</h1>
+      {action}
+      {tabs}
+    </div>
+  ),
   PageBody: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
@@ -195,5 +209,40 @@ describe("objectives", () => {
     lists.rules = waiting();
     render(<ConnectionScreen id="c1" />);
     expect(screen.getByRole("tab", { name: "Objectives" })).toBeInTheDocument();
+  });
+});
+
+describe("removing", () => {
+  it("asks before a rule goes, and says what stays", async () => {
+    lists.rules = answered([
+      {
+        id: "r1",
+        matchType: "PROJECT",
+        matchValue: "PAY",
+        goalId: "g1",
+        goal: { id: "g1", title: "Ship payroll on time" },
+        createdAt: "2026-10-01T09:00:00.000Z",
+      },
+    ] as never[]);
+    await open(/Objectives/);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "More for PAY" }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "New work there stops counting towards Ship payroll on time. What was already added as evidence stays.",
+    );
+  });
+
+  it("says what disconnecting deletes, and what it keeps", async () => {
+    const user = userEvent.setup();
+    render(<ConnectionScreen id="c1" />);
+    await user.click(screen.getByRole("button", { name: "More for Jira" }));
+    await user.click(screen.getByRole("menuitem", { name: "Disconnect" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("the stored access is deleted");
+    expect(dialog).toHaveTextContent("already confirmed stay");
+    expect(
+      screen.getByRole("checkbox", { name: /delete the imported tickets/ }),
+    ).not.toBeChecked();
   });
 });

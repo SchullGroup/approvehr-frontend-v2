@@ -44,7 +44,7 @@ const review = (over: Partial<ApiReviewDetail> = {}) =>
   }) as unknown as ApiReviewDetail;
 
 const intro = (over: Partial<ApiReviewDetail> = {}) =>
-  render(<IntroStep review={review(over)} onShowWork={null} />);
+  render(<IntroStep review={review(over)} />);
 
 const preview = (over: Partial<ApiReviewDetail> = {}) =>
   render(

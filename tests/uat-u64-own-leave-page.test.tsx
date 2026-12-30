@@ -37,6 +37,9 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("@/components/portal/shell", () => ({
+  LedgerPage: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
   PageHeader: ({ action }: { action?: React.ReactNode }) => (
     <header>{action}</header>
   ),
@@ -121,11 +124,10 @@ describe("an employee's own Leave page", () => {
     state.held = new Set();
     state.manager = false;
     render(<LeaveScreen />);
-    const left = screen.getByText("Days left").parentElement!.parentElement!;
-    expect(left).toHaveTextContent("8");
-    expect(
-      screen.getByText("Booked").parentElement!.parentElement!,
-    ).toHaveTextContent("12");
+    const lead = screen.getByText("Annual leave left").parentElement!;
+    expect(lead).toHaveTextContent("8 days of 20");
+    expect(lead).toHaveTextContent("12 days booked this year");
+    expect(lead).toHaveTextContent("1 day waiting for a decision");
     expect(screen.queryByText("Days taken this year")).toBeNull();
     expect(screen.queryByText("Annual leave used")).toBeNull();
   });
@@ -134,9 +136,9 @@ describe("an employee's own Leave page", () => {
     state.held = new Set();
     state.manager = false;
     render(<LeaveScreen />);
-    expect(screen.queryByRole("link", { name: "Approvals inbox" })).toBeNull();
-    expect(screen.queryByRole("columnheader", { name: "Employee" })).toBeNull();
-    expect(screen.queryByRole("columnheader", { name: "Decision" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "My approvals" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Person" })).toBeNull();
+    expect(screen.queryByText("Waiting for a decision")).toBeNull();
     expect(screen.queryByRole("link", { name: "Chidi Nwosu" })).toBeNull();
   });
 
@@ -150,12 +152,13 @@ describe("an employee's own Leave page", () => {
     expect(screen.getAllByText("Declined").length).toBeGreaterThan(0);
   });
 
-  it("keeps the Approvals inbox for a manager, who decides from there", () => {
+  it("keeps the way to My approvals for a manager, who decides from there", () => {
     state.held = new Set();
     state.manager = true;
     render(<LeaveScreen />);
-    expect(
-      screen.getByRole("link", { name: "Approvals inbox" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "My approvals" })).toHaveAttribute(
+      "href",
+      "/approvals",
+    );
   });
 });

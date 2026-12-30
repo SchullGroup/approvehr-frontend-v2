@@ -1,4 +1,5 @@
 import {
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -180,6 +181,8 @@ function renderDrawer(
       <IssueDrawer issue={issue} onClose={vi.fn()} />
     </ProjectProvider>,
   );
+  /* The link sits under More: opened first, so "offered nothing" is not just "not opened". */
+  fireEvent.click(screen.getByRole("button", { name: /^More(?! for)/ }));
   return { ctx, actions };
 }
 
@@ -195,8 +198,8 @@ function renderSettings(overrides: Partial<ProjectContextValue> = {}) {
       <SettingsView />
     </ProjectProvider>,
   );
-  /* Advanced starts closed; these tests are about what is inside it. */
-  fireEvent.click(screen.getByRole("button", { name: /^Advanced/ }));
+  const change = screen.queryByRole("button", { name: "Change objective" });
+  if (change) fireEvent.click(change);
   return { ctx, actions };
 }
 
@@ -232,7 +235,7 @@ beforeEach(() => {
   reload.mockClear();
 });
 
-const LABEL = "Link to an objective (optional)";
+const LABEL = "Objective";
 
 describe("link to an objective, on a task", () => {
   it("offers every objective the person can see, grouped by level, and No link", () => {
@@ -359,11 +362,12 @@ describe("link to an objective, on a task", () => {
     expect(optionNames(select)).toContain("A linked objective");
   });
 
-  it("reads one neutral line when linked, and nothing when not", () => {
+  it("names what it is linked to in the field itself, and not a second time", () => {
     renderDrawer({ ...chidis(sampleData()), goalId: "g-checkout" });
     expect(
-      screen.getByText("Linked to Lift checkout conversion"),
+      screen.getByText("Lift checkout conversion", { selector: "span" }),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/^Linked to/)).not.toBeInTheDocument();
   });
 
   it("says nothing at all for a task that is not linked, and no alert, warning or red", () => {
@@ -483,6 +487,7 @@ describe("link to an objective, on a task", () => {
       };
       renderDrawer(epic, {}, data);
       expect(screen.queryByText(LABEL)).not.toBeInTheDocument();
+      cleanup();
       const sub = {
         ...find(data, (i) => i.type === "SUBTASK"),
         assigneeId: "p-03",
@@ -495,7 +500,9 @@ describe("link to an objective, on a task", () => {
 });
 
 describe("link to an objective, in settings", () => {
-  const FIELD = /Link to an objective/;
+  const FIELD = "Counts towards";
+  const save = () =>
+    userEvent.click(screen.getByRole("button", { name: "Save" }));
 
   it("offers every objective, grouped, and No link", () => {
     renderSettings();
@@ -505,13 +512,11 @@ describe("link to an objective, in settings", () => {
     expect(optionNames(select)).toContain("Grow online revenue (Company)");
   });
 
-  it("says it is optional", () => {
-    renderSettings();
-    expect(
-      screen.getByRole("combobox", {
-        name: /Link to an objective\s*\(optional\)/,
-      }),
-    ).toBeInTheDocument();
+  it("is never required: a project with none says so, and saves as it is", async () => {
+    const { actions } = renderSettings();
+    expect(screen.getByText("Not linked to one")).toBeInTheDocument();
+    await save();
+    expect(actions.updateProject).not.toHaveBeenCalled();
   });
 
   it("links the project to the one chosen", async () => {
@@ -520,8 +525,12 @@ describe("link to an objective, in settings", () => {
       screen.getByRole("combobox", { name: FIELD }),
       "Grow online revenue (Company)",
     );
+    await save();
     expect(actions.updateProject).toHaveBeenCalledTimes(1);
-    expect(actions.updateProject).toHaveBeenCalledWith({ goalId: "g-company" });
+    expect(actions.updateProject).toHaveBeenCalledWith(
+      { goalId: "g-company" },
+      expect.anything(),
+    );
   });
 
   it("unlinks with null", async () => {
@@ -535,13 +544,14 @@ describe("link to an objective, in settings", () => {
         <SettingsView />
       </ProjectProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Advanced/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Change objective" }));
     const select = screen.getByRole("combobox", { name: FIELD });
     expect(select).toHaveValue("g-company");
     await userEvent.selectOptions(select, "No link");
+    await save();
     expect(
       (ctx.actions as unknown as ReturnType<typeof fakeActions>).updateProject,
-    ).toHaveBeenCalledWith({ goalId: null });
+    ).toHaveBeenCalledWith({ goalId: null }, expect.anything());
   });
 
   it("explains it in one plain sentence, with no talk of weekly tasks or grading", () => {
@@ -561,7 +571,8 @@ describe("link to an objective, in settings", () => {
   it("is absent for somebody who may not manage the project", () => {
     renderSettings({ canManage: false });
     expect(
-      screen.queryByRole("combobox", { name: FIELD }),
+      screen.queryByRole("button", { name: "Change objective" }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText("Objective")).not.toBeInTheDocument();
   });
 });

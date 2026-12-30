@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as steps from "@/app/(focus)/performance/reviews/[id]/answer/focus-steps";
-import { ReviewFormCard } from "@/app/(app)/performance/reviews/[id]/review-form-card";
+import { ReviewAnswers } from "@/app/(app)/performance/reviews/[id]/review-answers";
 import type {
   ApiFormQuestion,
   ApiPlacement,
@@ -100,7 +100,7 @@ describe("the page-by-page flow", () => {
     render(
       <steps.QuestionStep
         question={text("q", "What did you deliver?", 1, placement)}
-        position={2}
+        progress="Question 2 of 4"
         held={{}}
         reviewId="r-1"
         scale={scale}
@@ -114,12 +114,14 @@ describe("the page-by-page flow", () => {
   it("names the section above a question, and the subsection after it", () => {
     step(place(core, teamwork));
     expect(
-      screen.getByText("Core competencies · Teamwork"),
+      screen.getByText("Question 2 of 4 · Core competencies · Teamwork"),
     ).toBeInTheDocument();
   });
   it("names only the section where the question sits directly under it", () => {
     step(place(core));
-    expect(screen.getByText("Core competencies")).toBeInTheDocument();
+    expect(
+      screen.getByText("Question 2 of 4 · Core competencies"),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/Teamwork/)).toBeNull();
   });
   it("says nothing above a question that sits in no section, or whose server sends no placement", () => {
@@ -155,7 +157,7 @@ describe("the preview", () => {
     ]);
     const headings = screen.getAllByRole("heading").map((h) => h.textContent);
     expect(headings).toEqual([
-      "Preview",
+      "Check your answers",
       "Core competencies",
       "Teamwork",
       "Leadership",
@@ -164,7 +166,7 @@ describe("the preview", () => {
   it("has no heading for a form with no placement, and the same list as ever", () => {
     preview([text("a", "First?", 1), text("b", "Second?", 2)]);
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
-      "Preview",
+      "Check your answers",
     ]);
   });
 });
@@ -172,7 +174,7 @@ describe("the preview", () => {
 describe("the record", () => {
   const mount = (subsections: boolean | undefined, form = review(grouped)) =>
     render(
-      <ReviewFormCard
+      <ReviewAnswers
         review={form}
         selfReview={null}
         selfLoading={false}
@@ -221,9 +223,10 @@ describe("the record", () => {
   it("draws no headings, and keeps the list as it was, when the server sends no placement", () => {
     mount(true, review([text("a", "First?", 1), text("b", "Second?", 2)]));
     expect(screen.queryAllByRole("heading")).toHaveLength(0);
-    const card = screen.getByText("First?").closest("div") as HTMLElement;
     expect(
-      within(card.parentElement as HTMLElement).getByText("Second?"),
+      within(screen.getByText("First?").closest("ul") as HTMLElement).getByText(
+        "Second?",
+      ),
     ).toBeInTheDocument();
   });
 });

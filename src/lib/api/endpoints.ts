@@ -236,8 +236,17 @@ export const auth = {
       { method: "POST" },
     ),
 
-  disableTwoFactor: () =>
-    request<{ enabled: false }>("/auth/two-factor", { method: "DELETE" }),
+  /**
+   * Turn it off, with the account's own password, so a computer left unlocked
+   * cannot do it in one press. A wrong password is a 401 about the password,
+   * not the session (`codeCheck`).
+   */
+  disableTwoFactor: (password: string) =>
+    request<{ enabled: false }>("/auth/two-factor", {
+      method: "DELETE",
+      body: { password },
+      codeCheck: true,
+    }),
 
   async signOut(): Promise<void> {
     const refreshToken = tokens.refresh();
@@ -1448,6 +1457,7 @@ export function toEmployee(api: ApiEmployee): Employee {
     jobTitle: api.jobTitle,
     department: api.department ?? "—",
     managerId: api.managerId,
+    managerName: api.managerName,
     location: api.workLocation ?? api.taxState,
     employmentType: api.employmentType as Employee["employmentType"],
     startDate: api.startDate,

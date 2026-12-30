@@ -126,16 +126,13 @@ describe("what the drawer shows", () => {
     expect(details.getByLabelText("Priority")).toHaveValue("HIGHEST");
     expect(details.getByLabelText("Effort")).toHaveValue(8);
     expect(screen.getByText("1 of 3 done")).toBeInTheDocument();
-    expect(
-      screen.getByRole("progressbar", { name: "Progress" }),
-    ).toHaveAttribute("aria-valuenow", "1");
   });
 
   it("places the issue under its epic in the breadcrumb", () => {
     renderDrawer();
     expect(
       screen.getByRole("navigation", { name: "Where this task sits" }),
-    ).toHaveTextContent("CHK-1");
+    ).toHaveTextContent("Payments API v2");
   });
 
   it("shows an epic's stories instead of sub-tasks, with dates and no points", () => {
@@ -272,61 +269,89 @@ describe("saving as you go", () => {
     ).not.toBeInTheDocument();
   });
 
+  const who = () => screen.getByRole("button", { name: /^Assignees: / });
+  const choice = (name: RegExp) =>
+    screen.getByRole("menuitemcheckbox", { name });
+
   it("offers only the project's members as assignees, adds them, and takes them off", async () => {
     const { actions, issue } = renderDrawer("CHK-14");
-    await userEvent.click(
-      screen.getByRole("combobox", { name: "Add an assignee" }),
-    );
-    const options = screen.getAllByRole("option").map((o) => o.textContent);
-    expect(options.some((o) => o?.includes("Amara"))).toBe(false);
-    /* Whoever is on it already is not offered again. */
-    expect(options.some((o) => o?.includes("Adaeze"))).toBe(false);
-    await userEvent.click(screen.getByRole("option", { name: /Chidi/ }));
+    await userEvent.click(who());
+    expect(
+      screen.queryByRole("menuitemcheckbox", { name: /Amara/ }),
+    ).not.toBeInTheDocument();
+    /* Whoever is on it already is ticked. */
+    expect(choice(/Adaeze/)).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(choice(/Chidi/));
     expect(actions.patchIssue).toHaveBeenCalledWith(issue, {
       assigneeIds: ["p-01", "p-03"],
     });
     actions.patchIssue.mockClear();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Take Adaeze Okonkwo off this task" }),
-    );
+    await userEvent.click(choice(/Adaeze/));
     expect(actions.patchIssue).toHaveBeenCalledWith(issue, { assigneeIds: [] });
   });
 
-  it("shows everybody on a shared task, the lead marked", () => {
+  /** CHK-14 with these people on it, the lead first. */
+  const sharedBy = (...assigneeIds: string[]) => {
     const data = sampleData();
-    const shared = find(data, "CHK-14");
     data.issues = data.issues.map((i) =>
-      i.id === shared.id ? { ...i, assigneeIds: ["p-01", "p-03"] } : i,
+      i.key === "CHK-14" ? { ...i, assigneeIds } : i,
     );
-    renderDrawer("CHK-14", {}, data);
-    const list = screen.getByRole("list", { name: "Assignees" });
-    expect(list).toHaveTextContent("Adaeze Okonkwo");
-    expect(list).toHaveTextContent("Lead");
-    expect(list).toHaveTextContent("Chidi Nwosu");
+    return data;
+  };
+
+  it("shows everybody on a shared task, the lead marked", async () => {
+    renderDrawer("CHK-14", {}, sharedBy("p-01", "p-03"));
+    expect(who()).toHaveTextContent("Adaeze Okonkwo and 1 more");
+    await userEvent.click(who());
+    expect(choice(/Adaeze Okonkwo/)).toHaveTextContent("Lead");
+    expect(choice(/Chidi Nwosu/)).toHaveAttribute("aria-checked", "true");
+    expect(choice(/Chidi Nwosu/)).not.toHaveTextContent("Lead");
+  });
+
+  it("names each of them to somebody who can only read", () => {
+    renderDrawer("CHK-14", { canWork: false }, sharedBy("p-01", "p-03"));
+    expect(screen.getByText("Adaeze Okonkwo, Chidi Nwosu")).toBeInTheDocument();
+  });
+
+  it("still takes off somebody who has left the project", async () => {
+    const data = sharedBy("p-01", "p-06");
+    expect(data.project.memberIds).not.toContain("p-06");
+    const { actions, ctx } = renderDrawer("CHK-14", {}, data);
+    await userEvent.click(who());
+    await userEvent.click(choice(new RegExp(ctx.people.nameOf("p-06"))));
+    expect(actions.patchIssue).toHaveBeenCalledWith(expect.anything(), {
+      assigneeIds: ["p-01"],
+    });
   });
 });
 
 describe("sub-tasks and an epic's stories", () => {
   it("ticks a sub-task into Done and back", async () => {
     const { actions, data } = renderDrawer();
-    await userEvent.click(
-      screen.getByRole("checkbox", { name: "Mark done CHK-24" }),
-    );
+    const tick = (key: string) => {
+      const { title } = find(data, key);
+      return screen
+        .getAllByRole("checkbox")
+        .find((box) =>
+          box.getAttribute("aria-label")?.endsWith(`one: ${title}`),
+        )!;
+    };
+    expect(tick("CHK-24")).not.toBeChecked();
+    await userEvent.click(tick("CHK-24"));
     expect(actions.patchIssue).toHaveBeenCalledWith(
       expect.objectContaining({ key: "CHK-24" }),
       { statusId: status(data, "Done").id },
     );
     actions.patchIssue.mockClear();
-    await userEvent.click(
-      screen.getByRole("checkbox", { name: "Reopen CHK-23" }),
-    );
+    expect(tick("CHK-23")).toBeChecked();
+    await userEvent.click(tick("CHK-23"));
     expect(actions.patchIssue).toHaveBeenCalledWith(
       expect.objectContaining({ key: "CHK-23" }),
       { statusId: status(data, "To Do").id },
     );
   });
 
-  it("adds sub-tasks one after another, with people, a date and a priority", async () => {
+  it("adds sub-tasks one after another, with people and a date", async () => {
     const { actions, issue } = renderDrawer();
     await userEvent.click(screen.getByRole("button", { name: "Add subtask" }));
     const name = screen.getByLabelText("Name of the new subtask");
@@ -340,20 +365,15 @@ describe("sub-tasks and an epic's stories", () => {
     await userEvent.click(
       screen.getByRole("menuitemcheckbox", { name: /Emeka Anyanwu/ }),
     );
-    await userEvent.selectOptions(
-      screen.getByLabelText("Priority for the new subtask"),
-      "HIGH",
-    );
     await userEvent.type(
       screen.getByLabelText("Due date for the new subtask"),
       "2026-11-14",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
     expect(actions.createIssue).toHaveBeenCalledWith({
       type: "SUBTASK",
       parentId: issue.id,
       title: "Cover the timeout",
-      priority: "HIGH",
       assigneeIds: ["p-03", "p-09"],
       dueDate: "2026-11-14",
     });
@@ -368,7 +388,7 @@ describe("sub-tasks and an epic's stories", () => {
       }),
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(
       screen.queryByLabelText("Name of the new subtask"),
     ).not.toBeInTheDocument();
@@ -385,7 +405,6 @@ describe("sub-tasks and an epic's stories", () => {
       type: "TASK",
       epicId: issue.id,
       title: "Refund flow",
-      priority: "MEDIUM",
       assigneeIds: [],
     });
   });
@@ -503,7 +522,7 @@ describe("Escape", () => {
 
   it("closes an open dropdown first, and the drawer only on the next press", async () => {
     const { onClose } = renderDrawer();
-    const assignee = screen.getByRole("combobox", { name: "Add an assignee" });
+    const assignee = screen.getByRole("button", { name: /^Assignees: / });
     await userEvent.click(assignee);
     expect(assignee).toHaveAttribute("aria-expanded", "true");
     await userEvent.keyboard("{Escape}");
@@ -752,7 +771,7 @@ describe("the objective line", () => {
     expect(screen.queryByText(/weekly task/i)).not.toBeInTheDocument();
   });
 
-  it("reads one neutral line when the task is linked", () => {
+  it("names the objective when the task is linked", () => {
     renderDrawer(
       "CHK-13",
       {},
@@ -762,8 +781,10 @@ describe("the objective line", () => {
       }),
     );
     expect(
-      screen.getByText("Linked to Cut support tickets"),
-    ).toBeInTheDocument();
+      within(
+        screen.getByRole("complementary", { name: "Details" }),
+      ).getAllByText("Cut support tickets").length,
+    ).toBeGreaterThan(0);
   });
 
   it("says the objective is closed in plain words when it has", () => {

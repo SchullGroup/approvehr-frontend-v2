@@ -45,9 +45,18 @@ vi.mock("@/lib/store/features", async (original) => ({
 }));
 
 vi.mock("@/components/portal/shell", () => ({
-  PageHeader: ({ title, tabs }: { title: string; tabs?: React.ReactNode }) => (
+  PageHeader: ({
+    title,
+    tabs,
+    action,
+  }: {
+    title: string;
+    tabs?: React.ReactNode;
+    action?: React.ReactNode;
+  }) => (
     <header>
       <h1>{title}</h1>
+      {action}
       {tabs}
     </header>
   ),
@@ -68,27 +77,47 @@ beforeEach(() => {
 });
 
 describe("the privacy floor", () => {
+  const row = () =>
+    screen.findByRole("button", { name: /Smallest group shown/ });
   const field = async () => {
     render(<SettingsScreen />);
-    return screen.findByLabelText(/People/);
+    await userEvent.click(await row());
+    return screen.findByLabelText("People");
   };
+  const save = () =>
+    userEvent.click(screen.getByRole("button", { name: "Save" }));
 
   it("shows the number in force and the limits the API reads out", async () => {
-    const input = await field();
-    expect(input).toHaveValue("3");
-    expect(screen.getByText("In force now, 3")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    render(<SettingsScreen />);
+    expect(await row()).toHaveTextContent("3 people");
+
+    await userEvent.click(await row());
+    expect(await screen.findByLabelText("People")).toHaveValue("3");
+    expect(
+      screen.getByText(/Never lower than 3, and at most 50\./),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/never anybody's own figure/)).toBeInTheDocument();
+  });
+
+  it("sends nothing when the number was not changed", async () => {
+    await field();
+    await save();
+    expect(api.setPrivacyFloor).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
   });
 
   it("will not let a number under the minimum be sent", async () => {
     const input = await field();
     await userEvent.clear(input);
     await userEvent.type(input, "2");
+    await save();
 
     expect(
       await screen.findByText("Use a whole number from 3 to 50."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(input).toHaveAttribute("aria-invalid", "true");
     expect(api.setPrivacyFloor).not.toHaveBeenCalled();
   });
 
@@ -96,11 +125,14 @@ describe("the privacy floor", () => {
     const input = await field();
     await userEvent.clear(input);
     await userEvent.type(input, "51");
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await save();
+    expect(input).toHaveAttribute("aria-invalid", "true");
 
     await userEvent.clear(input);
     await userEvent.type(input, "five");
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await save();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(api.setPrivacyFloor).not.toHaveBeenCalled();
   });
 
   it("raises it, and asks again for the figure in force", async () => {
@@ -115,7 +147,9 @@ describe("the privacy floor", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(api.setPrivacyFloor).toHaveBeenCalledWith(5);
-    expect(await screen.findByText("In force now, 5")).toBeInTheDocument();
+    await waitFor(async () =>
+      expect(await row()).toHaveTextContent("5 people"),
+    );
   });
 
   it("raises it without asking first", async () => {
@@ -125,7 +159,7 @@ describe("the privacy floor", () => {
     await userEvent.type(input, "5");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText("Show groups of 5?")).not.toBeInTheDocument();
     await waitFor(() => expect(api.setPrivacyFloor).toHaveBeenCalledWith(5));
   });
 
@@ -138,16 +172,13 @@ describe("the privacy floor", () => {
       const input = await field();
       await userEvent.clear(input);
       await userEvent.type(input, to);
-      await userEvent.click(screen.getByRole("button", { name: "Save" }));
-      return screen.findByRole("dialog");
+      await save();
+      return screen.findByRole("dialog", { name: `Show groups of ${to}?` });
     };
 
     it("asks first, in plain words, and sends nothing yet", async () => {
       const confirm = await lowerTo("4");
 
-      expect(
-        within(confirm).getByText("Lower the floor to 4?"),
-      ).toBeInTheDocument();
       expect(
         within(confirm).getByText(
           /Fewer people will be needed before a team result is shown/,
@@ -172,7 +203,9 @@ describe("the privacy floor", () => {
 
       expect(api.setPrivacyFloor).toHaveBeenCalledTimes(1);
       expect(api.setPrivacyFloor).toHaveBeenCalledWith(4);
-      expect(await screen.findByText("In force now, 4")).toBeInTheDocument();
+      await waitFor(async () =>
+        expect(await row()).toHaveTextContent("4 people"),
+      );
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
@@ -183,17 +216,13 @@ describe("the privacy floor", () => {
       );
 
       expect(api.setPrivacyFloor).not.toHaveBeenCalled();
-      expect(screen.getByText("In force now, 6")).toBeInTheDocument();
-      /* And the number typed is still there to change or to save again. */
-      expect(screen.getByLabelText(/People/)).toHaveValue("4");
+      /* The number typed is still there to change or to save again. */
+      expect(await screen.findByLabelText("People")).toHaveValue("4");
     });
 
     it("goes down to the minimum the same way, and no further", async () => {
       api.setPrivacyFloor.mockResolvedValue(settings({ privacyFloor: 3 }));
       const confirm = await lowerTo("3");
-      expect(
-        within(confirm).getByText("Lower the floor to 3?"),
-      ).toBeInTheDocument();
       await userEvent.click(
         within(confirm).getByRole("button", { name: "Lower to 3" }),
       );
@@ -204,9 +233,10 @@ describe("the privacy floor", () => {
       const input = await field();
       await userEvent.clear(input);
       await userEvent.type(input, "2");
+      await save();
 
-      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Show groups of/)).not.toBeInTheDocument();
+      expect(api.setPrivacyFloor).not.toHaveBeenCalled();
     });
 
     it("shows the API's refusal after it was agreed, in the form and not the dialog", async () => {
@@ -222,10 +252,11 @@ describe("the privacy floor", () => {
         within(confirm).getByRole("button", { name: "Lower to 4" }),
       );
 
-      expect(
-        await screen.findByText(/do not have permission/),
-      ).toBeInTheDocument();
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /do not have permission/,
+      );
+      expect(screen.queryByText("Show groups of 4?")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("People")).toHaveValue("4");
     });
 
     it("also asks when the form is submitted with Enter", async () => {
@@ -233,7 +264,7 @@ describe("the privacy floor", () => {
       await userEvent.clear(input);
       await userEvent.type(input, "5{Enter}");
 
-      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+      expect(await screen.findByText("Show groups of 5?")).toBeInTheDocument();
       expect(api.setPrivacyFloor).not.toHaveBeenCalled();
     });
   });
@@ -263,7 +294,7 @@ describe("the privacy floor", () => {
     expect(
       await screen.findByText("You cannot change these"),
     ).toBeInTheDocument();
-    expect(screen.queryByLabelText(/People/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Smallest group shown")).not.toBeInTheDocument();
     expect(api.settings).not.toHaveBeenCalled();
   });
 });
@@ -377,9 +408,8 @@ describe("the frame", () => {
       </WellnessShell>,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Your data" }));
     await userEvent.click(
-      screen.getByRole("menuitem", { name: "Delete everything I logged" }),
+      screen.getByRole("button", { name: "Delete everything I logged" }),
     );
     await userEvent.click(
       await screen.findByRole("button", { name: "Delete everything" }),

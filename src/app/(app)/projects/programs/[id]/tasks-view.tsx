@@ -34,25 +34,24 @@ export function TasksView() {
     router.replace(text ? `${pathname}?${text}` : pathname, { scroll: false });
   }
 
-  return (
-    <div className="space-y-4">
-      <SegmentedControl<Layout>
-        label="Show tasks as"
-        value={layout}
-        onChange={choose}
-        options={[
-          { value: "list", label: "List" },
-          { value: "board", label: "Board" },
-        ]}
-      />
-      {layout === "board" ? (
-        <WorkBoardView />
-      ) : (
-        <WorkTasks
-          scope={unassigned ? { unassigned: true } : { programId: program.id }}
-          showProgram={false}
-        />
-      )}
-    </div>
+  const layouts = (
+    <SegmentedControl<Layout>
+      label="Show tasks as"
+      value={layout}
+      onChange={choose}
+      options={[
+        { value: "list", label: "List" },
+        { value: "board", label: "Board" },
+      ]}
+    />
+  );
+  return layout === "board" ? (
+    <WorkBoardView actions={layouts} />
+  ) : (
+    <WorkTasks
+      scope={unassigned ? { unassigned: true } : { programId: program.id }}
+      showProgram={false}
+      actions={layouts}
+    />
   );
 }

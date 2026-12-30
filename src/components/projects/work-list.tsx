@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ListChecks } from "lucide-react";
 import {
-  Badge,
   Button,
   EmptyState,
   Field,
@@ -13,19 +12,27 @@ import {
   Picker,
   Select,
   Skeleton,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+  TableWrap,
+  rowClick,
 } from "@/components/ui";
 import { LoadMore } from "@/components/portal/load-more";
 import { FinishTag } from "@/components/projects/finish-tag";
-import { StatusPill } from "@/components/projects/glyphs";
+import { ProjectDot, StatusPill } from "@/components/projects/glyphs";
+import { DueText } from "@/components/projects/task-parts";
 import { ApiError } from "@/lib/api/client";
-import { dueLabel } from "@/lib/projects/due";
+import { cn } from "@/lib/cn";
 import {
   ARCHIVE_REASONS,
   ARCHIVE_REASON_LABEL,
   type WorkQuery,
   type WorkRow,
 } from "@/lib/projects/programs";
-import { LIST_CAPPED, TASK } from "@/lib/projects/terms";
+import { LIST_CAPPED, STAGE, TASK } from "@/lib/projects/terms";
 import { STATUS_FILTER_LABEL } from "@/lib/projects/filters";
 import {
   DUE_CHOICES,
@@ -63,36 +70,29 @@ import { useCan } from "@/lib/permissions";
  * is loaded "all" and filtered here, because a project holds up to 5,000 tasks
  * and a company holds many projects.
  *
- * The layout is one list that is a table from `md` up and a stack of cards below
- * it, so a phone never scrolls sideways. Opening a task goes to its project with
- * the task open (`?issue=KEY&from=work`); closing it comes back here.
+ * On a phone a row is the task with its project, stage and date under it, so the
+ * page never scrolls sideways. Opening a task goes to its project with the task
+ * open (`?issue=KEY&from=work`); closing it comes back here.
  */
 
 export type WorkScope = { programId?: string; unassigned?: true };
-
-const GRID =
-  "md:grid md:grid-cols-[minmax(0,3fr)_minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_7rem] md:items-center md:gap-4";
-const GRID_WITH_PROGRAM =
-  "md:grid md:grid-cols-[minmax(0,3fr)_minmax(0,1.6fr)_minmax(0,1.3fr)_minmax(0,1.2fr)_minmax(0,1.6fr)_7rem] md:items-center md:gap-4";
 
 /** Where a task opens: its project, with the task open and a way back here. */
 export function taskHref(row: Pick<WorkRow, "projectId" | "key">): string {
   return `/projects/${row.projectId}?issue=${row.key}&from=work`;
 }
 
-/** A column's label, written into the cell on a phone, where the header row is not drawn. */
-function Inline({ children }: { children: React.ReactNode }) {
-  return <span className="text-meta text-faint md:hidden">{children}</span>;
-}
-
 export function WorkTasks({
   scope = {},
   showProgram,
   archive = false,
+  actions,
 }: {
   scope?: WorkScope;
-  /** A column naming the program, and a filter for it: the Master view's. */
+  /** Offers a filter by program: the Master view's and the Archive's. */
   showProgram: boolean;
+  /** At the end of the filter row: how the tasks are laid out. */
+  actions?: React.ReactNode;
   /**
    * The Archive's tasks rather than the live ones: in an archived project or
    * program, or finished more than 14 days ago. "Why" replaces "Due", as a filter
@@ -238,6 +238,7 @@ export function WorkTasks({
         noun={["task", "tasks"]}
         applied={applied}
         onClearAll={clearAll}
+        actions={actions}
       >
         {showProgram && (
           <Field label="Program">
@@ -345,7 +346,6 @@ export function WorkTasks({
 
       <Results
         list={list}
-        showProgram={showProgram}
         narrowed={narrowed}
         onClear={clearAll}
         archive={archive}
@@ -385,22 +385,22 @@ function useProjectChoices(
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+const SM = "hidden sm:table-cell";
+const MD = "hidden md:table-cell";
+
 function Results({
   list,
-  showProgram,
   narrowed,
   onClear,
   archive,
 }: {
   list: ReturnType<typeof useWorkList>;
-  showProgram: boolean;
   narrowed: boolean;
   onClear: () => void;
   archive: boolean;
 }) {
   const timeZone = useOrgTimezone();
   const today = todayIn(timeZone);
-  const grid = showProgram ? GRID_WITH_PROGRAM : GRID;
   const hasRows = list.rows.length > 0;
   return (
     <LoadState
@@ -412,33 +412,27 @@ function Results({
       skeleton={
         <div className="space-y-2">
           {[0, 1, 2, 3, 4].map((n) => (
-            <Skeleton key={n} className="h-14" />
+            <Skeleton key={n} className="h-11" />
           ))}
         </div>
       }
     >
       {!hasRows ? (
         <EmptyState
+          compact
           mood={narrowed ? "search" : "nothing"}
           icon={<ListChecks />}
           title={
             narrowed
-              ? `No ${TASK.many} match these filters`
+              ? `No ${TASK.many} match`
               : archive
-                ? `Nothing archived yet`
+                ? `No ${TASK.many} here yet`
                 : `No ${TASK.many} yet`
-          }
-          description={
-            narrowed
-              ? "Try another person or stage, or clear the filters."
-              : archive
-                ? `Tasks in archived work, or finished over 14 days ago, appear here.`
-                : `${TASK.Many} you can open will be listed here.`
           }
           {...(narrowed
             ? {
                 action: (
-                  <Button variant="secondary" onClick={onClear}>
+                  <Button variant="outline" onClick={onClear}>
                     Clear filters
                   </Button>
                 ),
@@ -447,133 +441,20 @@ function Results({
         />
       ) : (
         <div className="space-y-3">
-          <div
-            role="table"
-            aria-label="Tasks"
-            className="rounded-lg border border-line bg-surface"
-          >
-            <div
-              role="row"
-              className={`hidden border-b border-line px-4 py-2.5 text-meta font-semibold text-muted ${grid}`}
-            >
-              <span role="columnheader">Task</span>
-              <span role="columnheader">Project</span>
-              {showProgram && <span role="columnheader">Program</span>}
-              <span role="columnheader">Stage</span>
-              <span role="columnheader">Assignees</span>
-              <span role="columnheader">{archive ? "Why" : "Due"}</span>
-            </div>
-            <ul className="divide-y divide-line">
+          <TableWrap caption={TASK.Many}>
+            <THead>
+              <TH>{TASK.One}</TH>
+              <TH className={MD}>Project</TH>
+              <TH className={SM}>{STAGE.One}</TH>
+              <TH className={SM}>Who</TH>
+              <TH className={SM}>{archive ? "Why" : "Due"}</TH>
+            </THead>
+            <TBody>
               {list.rows.map((row) => (
-                <li
-                  key={row.id}
-                  role="row"
-                  className={`relative flex flex-col gap-2 px-4 py-3 ${grid}`}
-                >
-                  <span role="cell" className="min-w-0">
-                    <Link
-                      href={taskHref(row)}
-                      className="block min-w-0 text-body-sm font-medium text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text after:absolute after:inset-0 after:content-['']"
-                    >
-                      <span className="tabular mr-2 text-meta font-semibold text-muted">
-                        {row.key}
-                      </span>
-                      <span className="break-words">{row.title}</span>
-                    </Link>
-                  </span>
-                  <span
-                    role="cell"
-                    className="flex min-w-0 items-center gap-2 text-body-sm text-muted"
-                  >
-                    <Inline>Project</Inline>
-                    <span
-                      aria-hidden="true"
-                      style={{ backgroundColor: row.projectColor }}
-                      className="inline-block size-2.5 shrink-0 rounded-sm"
-                    />
-                    <span className="truncate" title={row.projectName}>
-                      {row.projectName}
-                    </span>
-                  </span>
-                  {showProgram && (
-                    <span
-                      role="cell"
-                      className="flex min-w-0 items-center gap-2 text-body-sm text-muted"
-                    >
-                      <Inline>Program</Inline>
-                      {row.programName ? (
-                        <span className="truncate">{row.programName}</span>
-                      ) : (
-                        <span className="text-faint">Unassigned</span>
-                      )}
-                    </span>
-                  )}
-                  <span
-                    role="cell"
-                    className="flex flex-wrap items-center gap-x-2"
-                  >
-                    <Inline>Stage</Inline>
-                    <StatusPill
-                      status={{
-                        name:
-                          row.statusName || CATEGORY_LABEL[row.statusCategory],
-                        category: row.statusCategory,
-                      }}
-                    />
-                    {/* In a Done column and not finished: said, so it is not read as work done. */}
-                    <FinishTag wontDo={row.wontDo} />
-                  </span>
-                  <span
-                    role="cell"
-                    className="min-w-0 truncate text-body-sm text-muted"
-                  >
-                    <Inline>Assignees </Inline>
-                    {row.assignees.length === 0
-                      ? "Nobody"
-                      : row.assignees.length === 1
-                        ? row.assignees[0]!.name
-                        : `${row.assignees[0]!.name} and ${row.assignees.length - 1} more`}
-                  </span>
-                  {archive ? (
-                    <span role="cell" className="text-body-sm text-muted">
-                      <Inline>Why </Inline>
-                      {row.archivedBecause === "done" && row.wontDo
-                        ? "Closed as won't do"
-                        : row.archivedBecause === "done" && row.doneAt
-                          ? `Finished ${formatDateShort(row.doneAt, timeZone)}`
-                          : row.archivedBecause
-                            ? ARCHIVE_REASON_LABEL[row.archivedBecause]
-                            : ""}
-                    </span>
-                  ) : (
-                    <span role="cell" className="tabular text-body-sm">
-                      <Inline>Due </Inline>
-                      {row.dueDate ? (
-                        <span
-                          className={
-                            row.overdue ? "text-warning-text" : "text-muted"
-                          }
-                        >
-                          {dueLabel(
-                            { dueDate: row.dueDate, dueTime: row.dueTime },
-                            today,
-                            "card",
-                          )}
-                          {row.overdue && (
-                            <Badge tone="neutral" size="sm" className="ml-1.5">
-                              Overdue
-                            </Badge>
-                          )}
-                        </span>
-                      ) : (
-                        <span className="text-faint">No date</span>
-                      )}
-                    </span>
-                  )}
-                </li>
+                <Row key={row.id} row={row} today={today} archive={archive} />
               ))}
-            </ul>
-          </div>
+            </TBody>
+          </TableWrap>
           <LoadMore
             shown={list.rows.length}
             total={list.total}
@@ -592,6 +473,107 @@ function Results({
       )}
     </LoadState>
   );
+}
+
+/** One task. The whole row opens it, in its own project. */
+function Row({
+  row,
+  today,
+  archive,
+}: {
+  row: WorkRow;
+  today: string;
+  archive: boolean;
+}) {
+  const router = useRouter();
+  const done = row.statusCategory === "DONE";
+  const stage = (
+    <StatusPill
+      status={{
+        name: row.statusName || CATEGORY_LABEL[row.statusCategory],
+        category: row.statusCategory,
+      }}
+    />
+  );
+  const last = archive ? (
+    <Why row={row} />
+  ) : done ? null : (
+    <DueText task={row} today={today} late={row.overdue} />
+  );
+  return (
+    <TR interactive onClick={rowClick(() => router.push(taskHref(row)))}>
+      <TD className="w-full max-w-0">
+        <Link
+          href={taskHref(row)}
+          className={cn(
+            "block rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text sm:truncate",
+            done ? "text-muted" : "font-medium text-ink",
+          )}
+        >
+          {row.title}
+        </Link>
+        <span className="mt-0.5 flex min-w-0 items-center gap-2 text-meta text-muted md:hidden">
+          <ProjectDot color={row.projectColor} />
+          <span className="truncate">{row.projectName}</span>
+        </span>
+        <span className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted sm:hidden">
+          {stage}
+          <FinishTag wontDo={row.wontDo} />
+          {last}
+          <span>
+            <Who row={row} />
+          </span>
+        </span>
+      </TD>
+      <TD className={MD}>
+        <span className="flex max-w-56 min-w-0 items-center gap-2 text-muted">
+          <ProjectDot color={row.projectColor} />
+          <span className="truncate" title={row.projectName}>
+            {row.projectName}
+          </span>
+        </span>
+      </TD>
+      <TD className={SM}>
+        {/* In a Done column and not finished: said, so it is not read as work done. */}
+        <span className="inline-flex items-center gap-3 whitespace-nowrap">
+          {stage}
+          <FinishTag wontDo={row.wontDo} />
+        </span>
+      </TD>
+      <TD className={`${SM} whitespace-nowrap`}>
+        <Who row={row} />
+      </TD>
+      <TD className={`${SM} whitespace-nowrap`}>{last}</TD>
+    </TR>
+  );
+}
+
+/** The person it is with, and how many more. Nobody is said by saying nothing. */
+function Who({ row }: { row: Pick<WorkRow, "assignees"> }) {
+  const [first, ...others] = row.assignees;
+  if (!first) return null;
+  return (
+    <span title={row.assignees.map((a) => a.name).join(", ")}>
+      {first.name}
+      {others.length > 0 && (
+        <span className="text-meta text-muted"> +{others.length}</span>
+      )}
+    </span>
+  );
+}
+
+/** Why a task is in the Archive. */
+function Why({ row }: { row: WorkRow }) {
+  const timeZone = useOrgTimezone();
+  const text =
+    row.archivedBecause === "done" && row.wontDo
+      ? "Closed as won't do"
+      : row.archivedBecause === "done" && row.doneAt
+        ? `Finished ${formatDateShort(row.doneAt, timeZone)}`
+        : row.archivedBecause
+          ? ARCHIVE_REASON_LABEL[row.archivedBecause]
+          : "";
+  return <span className="text-meta text-muted">{text}</span>;
 }
 
 export type { WorkQuery };

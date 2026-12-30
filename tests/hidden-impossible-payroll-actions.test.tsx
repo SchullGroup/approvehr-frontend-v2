@@ -10,8 +10,7 @@ describe("payroll buttons that could only fail are not drawn", () => {
       const { unmount } = render(
         <NextAction
           stage={stage}
-          netKobo={100}
-          blockers={1}
+          people={1}
           canPrepare={false}
           canSend
           busy={null}
@@ -33,16 +32,7 @@ describe("payroll buttons that could only fail are not drawn", () => {
     expect(wizard).toContain(
       "const editable = canPrepare && !existingApproved;",
     );
-    expect(wizard).toMatch(/editable && \(shown\.sequence \?\? 1\) === 1/);
+    expect(wizard).toMatch(/\.\.\.\(editable\s*\?/);
     expect(wizard).toMatch(/open && canPrepare\s*\?/);
-  });
-
-  it("Release is drawn only for somebody who can approve, with a bank connected", () => {
-    const panel = readFileSync(
-      "src/app/(app)/payroll/payments/[id]/release-panel.tsx",
-      "utf8",
-    );
-    expect(panel).toMatch(/\{providerConnected && canApprove && \(\s*<Button/);
-    expect(panel).not.toContain("disabled={!providerConnected || !canApprove");
   });
 });

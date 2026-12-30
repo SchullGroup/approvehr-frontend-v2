@@ -44,6 +44,8 @@ export type LocalDraft = {
   potential: string;
   /** What was said for "ready for a bigger role". Only ever sent beside that answer. */
   potentialReason: string;
+  /** Why they kept a mark the evidence did not point to. Goes with the send, for HR. */
+  markReason: string;
 };
 
 const EMPTY: LocalDraft = {
@@ -52,6 +54,7 @@ const EMPTY: LocalDraft = {
   step: 0,
   potential: "",
   potentialReason: "",
+  markReason: "",
 };
 
 const keyFor = (reviewId: string) => `ahr:review-draft:${reviewId}`;
@@ -75,6 +78,8 @@ export function readLocalDraft(reviewId: string): LocalDraft {
         typeof parsed?.potentialReason === "string"
           ? parsed.potentialReason
           : "",
+      markReason:
+        typeof parsed?.markReason === "string" ? parsed.markReason : "",
     };
   } catch {
     return EMPTY;
@@ -88,6 +93,7 @@ export function writeLocalDraft(reviewId: string, draft: LocalDraft): void {
       !draft.summary.trim() &&
       !draft.potential &&
       !draft.potentialReason.trim() &&
+      !draft.markReason.trim() &&
       draft.step <= 0
     ) {
       window.localStorage.removeItem(keyFor(reviewId));

@@ -665,9 +665,7 @@ function demoExceptions(
         "WARNING",
         "exit_final_pay",
         person.id,
-        `${person.name} leaves this period. This is their last payslip. Check ` +
-          `the final figure and any loan balance before you approve, because ` +
-          `there is no next month to correct it in.`,
+        `${person.name} leaves this month. This is their last payslip.`,
       );
     }
   }
@@ -1398,6 +1396,7 @@ export function usePayrollActions() {
       payDate: string;
       label?: string;
       offCycle?: boolean;
+      employeeIds?: string[];
       runSequence?: number;
     }): Promise<PreparedRun> => {
       if (isConnected) return payrollApi.prepare(input);
@@ -1469,8 +1468,11 @@ export function usePayrollActions() {
   );
 
   const approve = useCallback(
-    async (runId: string): Promise<ApprovedRun> => {
-      if (isConnected) return payrollApi.approve(runId);
+    async (
+      runId: string,
+      seen: { netKobo?: number } = {},
+    ): Promise<ApprovedRun> => {
+      if (isConnected) return payrollApi.approve(runId, seen);
 
       const state = demoStore.current();
       const record = state.runs.find((r) => demoRunId(r.period) === runId);

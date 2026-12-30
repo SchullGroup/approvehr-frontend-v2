@@ -1,21 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Cpu, KeyRound, Plus, Power, RotateCcw, Users } from "lucide-react";
+import { Cpu } from "lucide-react";
 import {
-  Badge,
   Button,
   ButtonLink,
-  Callout,
-  Card,
-  CardBody,
-  CardHeader,
   ConfirmDialog,
   EmptyState,
-  Spinner,
-  Stat,
-  StatGrid,
-  Switch,
+  LEDGER_TABLE,
+  LoadState,
+  Modal,
+  Skeleton,
   TBody,
   TD,
   TDPrimary,
@@ -23,12 +18,12 @@ import {
   THead,
   TR,
   TableWrap,
-  useToast,
-  ToggleFilter,
-  LoadState,
+  rowClick,
 } from "@/components/ui";
+import { useOpened } from "@/components/payroll/use-opened";
+import { NoAccess } from "@/components/portal/require-permission";
 import { PageBody, PageHeader } from "@/components/portal/shell";
-import { ApiError } from "@/lib/api/client";
+import { Refusal, reasonOf } from "@/components/settings/setting-rows";
 import type {
   ApiAttendanceDevice,
   ApiDeviceSecret,
@@ -39,830 +34,425 @@ import {
   useAttendanceDevices,
   useDeviceMutations,
 } from "@/lib/store/attendance-devices";
-import { useWorkLocationList } from "@/lib/store/work-locations";
 import { useOrgTimezone } from "@/lib/store/session";
-import { formatDateTimeShort } from "@/lib/time";
+import { useWorkLocationList } from "@/lib/store/work-locations";
+import { PageMenu, RowMenu } from "../../people/attendance/page-menu";
 import { DeviceForm, type DeviceDraft } from "./device-form";
+import { DeviceStatus, useNow } from "./device-status";
 import { EnrolmentsDrawer } from "./enrolments-drawer";
 import { SecretPanel } from "./secret-panel";
 
-/**
- * Biometric terminals — the machines on the wall that clock people in.
- *
- * ## Why this screen had to exist
- *
- * The whole ingestion contract shipped without one: the registry, the signing
- * secret and the enrolment mapping were reachable only over the API, so a
- * company that bought a terminal had no way to tell us it existed. That is the
- * fifth time in this codebase — the company logo, the assistant, the manual tax
- * override and `Payslip.emailedAt` were the others — and the rule it keeps
- * proving is that **a thing you cannot find is a thing you do not have.**
- *
- * ## What a terminal is *for*, and why it is not a nicer clock-in button
- *
- * `attendance/geofence.ts` argues against its own sufficiency: a browser's
- * position "is not proof of presence. Presence needs something the employee does
- * not control." A device is that. Which is also why a punch supersedes somebody's
- * own clock-in — and why it never supersedes a correction a person signed their
- * name to. Both facts are on this screen, because the second one is the surprise.
- *
- * ## Three states, kept apart on the row
- *
- * - **Never seen.** Registered and nothing has arrived. Rendered as "Nothing
- *   yet", never as a date.
- * - **Not accepting.** `active` off — a unit away for repair. Deliveries are
- *   refused and the agent is told so.
- * - **Switched off.** Archived. Also refused, and this is the deliberate one:
- *   it is what somebody does about a stolen terminal, and it erases nothing the
- *   device reported while it was trusted.
- *
- * ## Absent is absent, twice
- *
- * `secret` is null in demo mode — no fabricated credential — and
- * `unmappedPunches` is null there too, because no tap can reach a browser. Both
- * render as an em-dash with the reason stated once in the callout, never as a
- * confident zero.
- */
+const HEADING = {
+  title: "Biometric terminals",
+  breadcrumb: [{ href: "/settings", label: "Settings" }],
+};
 
 /**
- * Where a terminal stands.
+ * Biometric terminals: the machines on the wall that clock people in.
  *
- * `workLocationName` is resolved by the API and is **null offline**, where
- * nothing joins an id to a name — so this falls back to the location list the
- * screen already holds for the form's picker. Without it a device registered at
- * Lagos HQ rendered "Not set", which is not a blank: it is a wrong claim about a
- * choice somebody made, and it reads as the form having dropped it.
+ * A list, with when each was last heard from, and a row opens the terminal: who
+ * its numbers mean, and what it is. Adding one goes name and serial number, then
+ * its secret, which is shown once, then who uses it.
  *
- * The remaining gap is an office that has been switched off, which the list
- * excludes. Said out loud rather than falling through to "Not set", because an
- * archived office is a real state with a real fix and "nothing is set" is not
- * what happened.
+ * Reading the list needs the same permission as adding to it, so somebody
+ * without it is told so and nothing is asked for on their behalf.
  */
-function DeviceOffice({
-  row,
-  locations,
-}: {
-  row: ApiAttendanceDevice;
-  locations: ApiWorkLocation[];
-}) {
-  if (row.workLocationId === null) {
-    return <span className="text-body-sm text-muted">Not set</span>;
-  }
-  const name =
-    row.workLocationName ??
-    locations.find((location) => location.id === row.workLocationId)?.name ??
-    null;
-  return name === null ? (
-    <span className="text-body-sm text-muted">
-      An office that is switched off
-    </span>
-  ) : (
-    <span className="text-body-sm text-body">{name}</span>
-  );
-}
-
-function UnattributedCount({ row }: { row: ApiAttendanceDevice }) {
-  if (row.unmappedPunches === null) {
-    return <span className="text-body-sm text-muted">—</span>;
-  }
-  if (row.unmappedPunches === 0) {
-    return <span className="tabular text-body-sm text-muted">0</span>;
-  }
-  return (
-    <Badge tone="warning" size="sm">
-      {row.unmappedPunches}
-    </Badge>
-  );
-}
-
-/**
- * What a Smart Life door adds to a row: its name for itself, the entry-only
- * switch, and a warning when its sync has gone quiet. Nothing renders for an
- * agent terminal, which has none of these.
- */
-function SmartLifeNotes({
-  row,
-  busy,
-  onEntryOnly,
-}: {
-  row: ApiAttendanceDevice;
-  busy: boolean;
-  onEntryOnly: (next: boolean) => void;
-}) {
-  if (row.provider !== "TUYA") return null;
-  return (
-    <div className="mt-1.5 flex flex-col gap-1.5">
-      <span>
-        <Badge tone="info" size="sm">
-          Smart Life
-        </Badge>
-      </span>
-      {row.syncStale && (
-        <p className="text-meta text-warning-text">
-          Not synced for 5 days — scans older than 7 days are lost
-        </p>
-      )}
-      {row.archivedAt === null && (
-        <Switch
-          label="Door entry only"
-          description="Every scan is an arrival, never a clock-out."
-          checked={row.entryOnly}
-          disabled={busy}
-          onChange={(e) => onEntryOnly(e.target.checked)}
-        />
-      )}
-    </div>
-  );
-}
-
-/** "Turn back on" for a switched-off terminal, or the four working actions —
-    one copy shared by the desktop row and the mobile card. */
-function DeviceRowActions({
-  off,
-  busy,
-  onRestore,
-  onEnrol,
-  onEdit,
-  onRotate,
-  onArchive,
-  hasSecret,
-}: {
-  off: boolean;
-  /** A Smart Life door has no secret to rotate. */
-  hasSecret: boolean;
-  busy: boolean;
-  onRestore: () => void;
-  onEnrol: () => void;
-  onEdit: () => void;
-  onRotate: () => void;
-  onArchive: () => void;
-}) {
-  if (off) {
-    return (
-      <Button variant="secondary" size="sm" disabled={busy} onClick={onRestore}>
-        <RotateCcw aria-hidden="true" className="size-3.5" />
-        Turn back on
-      </Button>
-    );
-  }
+export function DevicesScreen() {
+  const { can, loading } = usePermissions();
+  if (!loading && can("MANAGE_SETTINGS")) return <Terminals />;
   return (
     <>
-      <Button variant="ghost" size="sm" onClick={onEnrol}>
-        <Users aria-hidden="true" className="size-3.5" />
-        Who it knows
-      </Button>
-      <Button variant="ghost" size="sm" onClick={onEdit}>
-        Edit
-      </Button>
-      {hasSecret && (
-        <Button variant="ghost" size="sm" onClick={onRotate}>
-          <KeyRound aria-hidden="true" className="size-3.5" />
-          New secret
-        </Button>
-      )}
-      <Button variant="ghost" size="sm" onClick={onArchive}>
-        <Power aria-hidden="true" className="size-3.5" />
-        Switch off
-      </Button>
+      <PageHeader {...HEADING} />
+      <PageBody>
+        {loading ? (
+          <Skeleton className="h-40 w-full" />
+        ) : (
+          <NoAccess
+            title="You cannot change terminals"
+            what="Adding a terminal that can record attendance"
+            permission="MANAGE_SETTINGS"
+          />
+        )}
+      </PageBody>
     </>
   );
 }
 
-const seenAt = (iso: string, timeZone: string): string =>
-  formatDateTimeShort(iso, timeZone);
+/**
+ * The office, in words. The API names it; offline nothing does, so the list the
+ * form picks from is asked. An office switched off since is said as that, and
+ * never as "Not set", which would be a wrong claim about a choice somebody made.
+ */
+function officeName(
+  row: ApiAttendanceDevice,
+  locations: ApiWorkLocation[],
+): string | null {
+  if (row.workLocationId === null) return null;
+  return (
+    row.workLocationName ??
+    locations.find((location) => location.id === row.workLocationId)?.name ??
+    "An office that is switched off"
+  );
+}
 
-export function DevicesScreen() {
-  const { can, loading: permissionsLoading } = usePermissions();
-  const canManage = can("MANAGE_SETTINGS");
-  const [showArchived, setShowArchived] = useState(false);
-  /* Gated: reading the registry needs the same permission registering a
-     terminal needs, so without it this is a guaranteed 403. */
-  const list = useAttendanceDevices(showArchived, canManage);
-  /* The three figures are drawn from the list, which is empty both before it
-     has answered and after it failed: a dash in each case, not a 0. */
-  const listAnswered = !list.loading && !list.error;
-  const locations = useWorkLocationList(false);
+function Terminals() {
+  const [showOff, setShowOff] = useState(false);
+  const list = useAttendanceDevices(showOff, true);
+  const { locations } = useWorkLocationList(false);
   const mutations = useDeviceMutations();
-  const toast = useToast();
   const timeZone = useOrgTimezone();
+  const now = useNow();
 
-  const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<ApiAttendanceDevice | null>(null);
-  const [archiving, setArchiving] = useState<ApiAttendanceDevice | null>(null);
-  const [rotating, setRotating] = useState<ApiAttendanceDevice | null>(null);
-  const [enrolling, setEnrolling] = useState<ApiAttendanceDevice | null>(null);
-  const [secret, setSecret] = useState<{
-    result: ApiDeviceSecret;
-    rotated: boolean;
-  } | null>(null);
+  const form = useOpened<ApiAttendanceDevice | "new">();
+  const people = useOpened<string>();
+  const secret = useOpened<{ result: ApiDeviceSecret; rotated: boolean }>();
+  const renewing = useOpened<ApiAttendanceDevice>();
+  const switchingOff = useOpened<ApiAttendanceDevice>();
+  const [explaining, setExplaining] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
-  if (permissionsLoading) {
-    return (
-      <PageBody className="flex items-center justify-center py-24">
-        <Spinner />
-      </PageBody>
-    );
+  /* The drawer reads the row out of the list, so its switch and its facts are
+     what the server last said. A new terminal may not be listed yet. */
+  const opened =
+    list.devices.find((row) => row.id === people.about) ??
+    (secret.about?.result.id === people.about ? secret.about?.result : null);
+
+  async function save(draft: DeviceDraft) {
+    if (form.about === "new") {
+      const result = await mutations.register({
+        serialNumber: draft.serialNumber,
+        label: draft.label,
+        ...(draft.workLocationId === null
+          ? {}
+          : { workLocationId: draft.workLocationId }),
+      });
+      list.reload();
+      form.close();
+      /* The only time the plaintext exists anywhere a person can read it. */
+      secret.show({ result, rotated: false });
+      return;
+    }
+    if (!form.about) return;
+    await mutations.update(form.about.id, {
+      label: draft.label,
+      workLocationId: draft.workLocationId,
+      active: draft.active,
+    });
+    list.reload();
+    form.close();
   }
 
-  /**
-   * One answer, not four.
-   *
-   * This screen used to render the refusal *and* an info callout saying "You
-   * can see these, not change them" *and* "Terminals 0 — None registered yet"
-   * *and* an empty state reading "No terminals registered" — two of which
-   * contradict each other, and two of which are claims about a list this
-   * reader had just been refused. `GET /attendance/devices` needs
-   * MANAGE_SETTINGS, the same permission changing one needs, so the
-   * see-but-not-change reader the callout addressed does not exist.
-   *
-   * Same shape as `settings/bank-accounts`, which gates on the same
-   * permission.
-   */
-  if (!canManage) {
-    return (
-      <>
-        <PageHeader
-          title="Biometric terminals"
-          breadcrumb={[{ href: "/settings", label: "Settings" }]}
-        />
-        <PageBody>
-          <Card>
-            <EmptyState
-              plain
-              icon={<Cpu aria-hidden="true" />}
-              title="Biometric terminals are not part of your access"
-              description="Registering a machine that may write attendance is the same kind of decision as drawing the fence people clock in inside, so it needs the settings permission. Ask whoever manages settings."
-              action={
-                <ButtonLink href="/settings">Back to settings</ButtonLink>
-              }
-            />
-          </Card>
-        </PageBody>
-      </>
-    );
-  }
-
-  async function run(action: () => Promise<unknown>, success: string) {
+  async function run(action: () => Promise<void>) {
     setBusy(true);
+    setRefused(null);
     try {
       await action();
       list.reload();
-      toast.push({ title: success, tone: "success" });
-      return true;
-    } catch (error) {
-      toast.push({
-        title: "That did not work",
-        tone: "danger",
-        detail:
-          error instanceof ApiError
-            ? error.message
-            : "Something went wrong. Try again.",
-      });
-      return false;
+    } catch (caught) {
+      setRefused(reasonOf(caught));
     } finally {
       setBusy(false);
     }
   }
 
-  const live = list.devices.filter((row) => row.archivedAt === null);
-  const listening = live.filter((row) => row.active);
-  const unmapped = live.reduce(
-    (total, row) => total + (row.unmappedPunches ?? 0),
-    0,
+  const add = () => form.show("new");
+  const ask = (
+    about: ApiAttendanceDevice,
+    dialog: { show: (row: ApiAttendanceDevice) => void },
+  ) => {
+    setRefused(null);
+    dialog.show(about);
+  };
+  const asking = renewing.open || switchingOff.open;
+  /* Only the ones still in use: a terminal switched off is on the list because
+     somebody asked to see it. */
+  const waiting = list.devices.filter(
+    (row) => row.archivedAt === null && (row.unmappedPunches ?? 0) > 0,
   );
-  /* Whether the figure is knowable is a property of the source, not of whether
-     any row happens to carry one. Read off the rows, a company with no terminal
-     registered yet answered `false` — so a connected screen told somebody a tap
-     "needs a server" while it was talking to one. The two stats beside this one
-     both special-case an empty list rather than letting it fall through; this
-     one did not. */
-  const unmappedKnown = list.source === "api";
-  /* Over every registered terminal, not only the ones currently accepting.
-     Counted over `listening` this read "Every terminal has delivered at least
-     once" while the only terminal in the company had delivered nothing — it had
-     merely been switched to not-accepting, which took it out of the numerator
-     and left the sentence false. "Registered and nothing has arrived" is true of
-     a paused unit too. */
-  const neverSeen = live.filter((row) => row.lastSeenAt === null);
 
   return (
     <>
       <PageHeader
-        title="Biometric terminals"
-        breadcrumb={[{ href: "/settings", label: "Settings" }]}
+        {...HEADING}
         action={
-          canManage ? (
-            <Button variant="accent" onClick={() => setAdding(true)}>
-              <Plus aria-hidden="true" className="size-4" />
-              Register a terminal
-            </Button>
-          ) : undefined
+          <>
+            {list.devices.length > 0 && (
+              <Button variant="accent" onClick={add}>
+                Add a terminal
+              </Button>
+            )}
+            <PageMenu
+              label="More for terminals"
+              items={[
+                {
+                  label: showOff
+                    ? "Hide switched-off terminals"
+                    : "Show switched-off terminals",
+                  onSelect: () => setShowOff((was) => !was),
+                },
+                {
+                  label: "How taps are counted",
+                  onSelect: () => setExplaining(true),
+                },
+              ]}
+            />
+          </>
         }
       />
 
-      <PageBody className="flex flex-col gap-6">
-        {/* The honest gap, stated rather than left to be discovered by
-            registering a device and waiting for a tap that cannot come. */}
-        {DEMO_ENABLED && list.source === "demo" && (
-          <Callout tone="warning" title="Demo terminals, this browser only">
-            Registering, naming and mapping enrolment numbers all work and
-            persist in this browser. Two things do not.{" "}
-            <strong>No tap can arrive</strong>, because the thing that delivers
-            one is an endpoint on the server, so nothing here reaches a
-            timesheet. And <strong>no signing secret is issued</strong>: one
-            made up in a browser would look exactly like a real credential and
-            would sign deliveries nothing would accept.
-          </Callout>
-        )}
-
-        {listAnswered && live.length > 0 && (
-          <StatGrid columns={3}>
-            <Stat
-              label="Terminals"
-              value={String(live.length)}
-              /* A sentence under a number has to be true of the number. Said
-                 only when something is wrong: all accepting is the ordinary
-                 state. */
-              {...(listening.length < live.length
-                ? {
-                    hint: `${live.length - listening.length} of them ${live.length - listening.length === 1 ? "is" : "are"} not accepting deliveries.`,
-                  }
-                : {})}
+      <PageBody>
+        <LoadState
+          loading={list.loading}
+          error={list.error}
+          subject="your terminals"
+          onRetry={list.reload}
+          hasData={list.devices.length > 0}
+          skeleton="table"
+        >
+          {list.devices.length === 0 ? (
+            <EmptyState
+              icon={<Cpu aria-hidden="true" />}
+              title="No terminals yet"
+              action={
+                <Button variant="accent" onClick={add}>
+                  Add a terminal
+                </Button>
+              }
             />
-            <Stat
-              label="Nothing yet"
-              value={String(neverSeen.length)}
-              {...(neverSeen.length > 0
-                ? {
-                    hint: "Registered, and nothing has arrived. Usually the agent has not been given the secret yet.",
-                  }
-                : {})}
-            />
-            <Stat
-              label="Taps nobody is mapped to"
-              /* Absent, not zero: no tap can reach a browser, so a confident 0
-                 would read as "everybody is mapped". */
-              value={!unmappedKnown ? "—" : String(unmapped)}
-              {...(!unmappedKnown
-                ? /* True wherever it renders, rather than a sentence naming a
-                     mode — `verify-demo` only checks this file mentions
-                     DEMO_ENABLED somewhere, so the guard is the wording. */
-                  {
-                    hint: "A tap is delivered over the network, so this needs a server.",
-                  }
-                : unmapped > 0
-                  ? {
-                      hint: "Stored and waiting for somebody to say whose they are. Nothing is lost.",
-                    }
-                  : {})}
-            />
-          </StatGrid>
-        )}
-
-        <Card>
-          <CardHeader
-            className="flex-wrap"
-            level={2}
-            title="Registered terminals"
-            action={
-              <ToggleFilter
-                label="Show switched-off terminals"
-                checked={showArchived}
-                onChange={setShowArchived}
-              />
-            }
-          />
-
-          <LoadState
-            loading={list.loading}
-            error={list.error}
-            subject="your terminals"
-            onRetry={list.reload}
-            hasData={list.devices.length > 0}
-            skeleton="table"
-          >
-            {list.devices.length === 0 ? (
-              <EmptyState
-                icon={<Cpu aria-hidden="true" />}
-                title="No terminals registered"
-                action={
-                  canManage ? (
-                    <Button variant="accent" onClick={() => setAdding(true)}>
-                      <Plus aria-hidden="true" className="size-4" />
-                      Register a terminal
-                    </Button>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <>
-                <div className="hidden sm:block">
-                  <TableWrap
-                    className="rounded-none border-0"
-                    caption="Registered biometric terminals, with what each one has delivered"
+          ) : (
+            <div className="flex flex-col gap-4">
+              {/* One line and one button, for the first of them. */}
+              {waiting[0] && (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-body-sm text-body">
+                    {waiting.length === 1
+                      ? `Some taps on ${waiting[0].label} belong to nobody yet.`
+                      : `Some taps on ${String(waiting.length)} terminals belong to nobody yet.`}
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => people.show(waiting[0]!.id)}
                   >
-                    <THead>
-                      <TH>Terminal</TH>
-                      <TH>Where</TH>
-                      <TH>Last delivery</TH>
-                      <TH align="right">Mapped</TH>
-                      <TH align="right">Unattributed</TH>
-                      {canManage && (
-                        <TH align="right">
-                          <span className="sr-only">Actions</span>
-                        </TH>
-                      )}
-                    </THead>
-                    <TBody>
-                      {list.devices.map((row) => {
-                        const off = row.archivedAt !== null;
-                        return (
-                          <TR key={row.id}>
-                            <TDPrimary
-                              title={
-                                <span className="flex flex-wrap items-center gap-2">
-                                  {row.label}
-                                  {off && (
-                                    <Badge tone="neutral" size="sm">
-                                      Switched off
-                                    </Badge>
-                                  )}
-                                  {!off && !row.active && (
-                                    <Badge tone="warning" size="sm">
-                                      Not accepting
-                                    </Badge>
-                                  )}
-                                </span>
-                              }
-                              subtitle={
-                                <>
-                                  {row.serialNumber}
-                                  <SmartLifeNotes
-                                    row={row}
-                                    busy={busy}
-                                    onEntryOnly={(next) =>
-                                      void run(
-                                        () =>
-                                          mutations.update(row.id, {
-                                            entryOnly: next,
-                                          }),
-                                        next
-                                          ? `${row.label} is door entry only`
-                                          : `${row.label} now counts exits too`,
-                                      )
-                                    }
-                                  />
-                                </>
-                              }
-                            />
-                            <TD>
-                              <DeviceOffice
-                                row={row}
-                                locations={locations.locations}
-                              />
-                            </TD>
-                            <TD>
-                              {row.lastSeenAt === null ? (
-                                /* Absent, not a date. */
-                                <span className="text-body-sm text-muted">
-                                  Nothing yet
-                                </span>
-                              ) : (
-                                <span className="tabular text-body-sm text-ink">
-                                  {seenAt(row.lastSeenAt, timeZone)}
-                                </span>
-                              )}
-                            </TD>
-                            <TD align="right">
-                              <span className="tabular text-body-sm text-ink">
-                                {row.enrolments}
-                              </span>
-                            </TD>
-                            <TD align="right">
-                              <UnattributedCount row={row} />
-                            </TD>
-                            {canManage && (
-                              <TD align="right">
-                                <div className="flex flex-wrap justify-end gap-1.5">
-                                  <DeviceRowActions
-                                    off={off}
-                                    hasSecret={row.provider !== "TUYA"}
-                                    busy={busy}
-                                    onRestore={() =>
-                                      void run(
-                                        () => mutations.restore(row.id),
-                                        `${row.label} is back on`,
-                                      )
-                                    }
-                                    onEnrol={() => setEnrolling(row)}
-                                    onEdit={() => setEditing(row)}
-                                    onRotate={() => setRotating(row)}
-                                    onArchive={() => setArchiving(row)}
-                                  />
-                                </div>
-                              </TD>
-                            )}
-                          </TR>
-                        );
-                      })}
-                    </TBody>
-                  </TableWrap>
+                    Say whose they are
+                  </Button>
                 </div>
-
-                <ul className="divide-y divide-line sm:hidden">
+              )}
+              <TableWrap caption="Biometric terminals" className={LEDGER_TABLE}>
+                <THead>
+                  <TH>Terminal</TH>
+                  <TH className="max-md:hidden">Office</TH>
+                  <TH align="right" className="max-md:hidden">
+                    People
+                  </TH>
+                  <TH className="max-sm:hidden">Status</TH>
+                  <TH align="right">
+                    <span className="sr-only">Actions</span>
+                  </TH>
+                </THead>
+                <TBody>
                   {list.devices.map((row) => {
                     const off = row.archivedAt !== null;
+                    const office = officeName(row, locations);
+                    const status = (
+                      <DeviceStatus
+                        device={row}
+                        now={now}
+                        timeZone={timeZone}
+                      />
+                    );
                     return (
-                      <li key={row.id} className="flex flex-col gap-2 p-4">
-                        <div className="min-w-0">
-                          <p className="flex flex-wrap items-center gap-2 text-body-sm font-medium text-ink">
-                            {row.label}
-                            {off && (
-                              <Badge tone="neutral" size="sm">
-                                Switched off
-                              </Badge>
-                            )}
-                            {!off && !row.active && (
-                              <Badge tone="warning" size="sm">
-                                Not accepting
-                              </Badge>
-                            )}
-                          </p>
-                          <p className="mt-0.5 text-meta text-muted">
-                            {row.serialNumber}
-                          </p>
-                          <SmartLifeNotes
-                            row={row}
-                            busy={busy}
-                            onEntryOnly={(next) =>
-                              void run(
-                                () =>
-                                  mutations.update(row.id, { entryOnly: next }),
-                                next
-                                  ? `${row.label} is door entry only`
-                                  : `${row.label} now counts exits too`,
-                              )
-                            }
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-body-sm text-muted">Where</span>
-                          <DeviceOffice
-                            row={row}
-                            locations={locations.locations}
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-body-sm text-muted">
-                            Last delivery
-                          </span>
-                          {row.lastSeenAt === null ? (
-                            <span className="text-body-sm text-muted">
-                              Nothing yet
-                            </span>
-                          ) : (
-                            <span className="tabular text-body-sm text-ink">
-                              {formatDateTimeShort(row.lastSeenAt, timeZone)}
-                            </span>
+                      <TR
+                        key={row.id}
+                        interactive
+                        onClick={rowClick(() => people.show(row.id))}
+                      >
+                        <TDPrimary
+                          title={
+                            <button
+                              type="button"
+                              onClick={() => people.show(row.id)}
+                              className="text-left"
+                            >
+                              {row.label}
+                            </button>
+                          }
+                          subtitle={
+                            <>
+                              <span className="block">
+                                {row.provider === "TUYA"
+                                  ? row.entryOnly
+                                    ? "Smart Life, door entry only"
+                                    : "Smart Life"
+                                  : row.serialNumber}
+                              </span>
+                              <span className="mt-1 block sm:hidden">
+                                {status}
+                              </span>
+                            </>
+                          }
+                        />
+                        <TD className="max-md:hidden">
+                          {office ?? (
+                            <span className="text-muted">Not set</span>
                           )}
-                        </div>
-
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-body-sm text-muted">
-                            Mapped
-                          </span>
-                          <span className="tabular text-body-sm text-ink">
-                            {row.enrolments}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-body-sm text-muted">
-                            Unattributed
-                          </span>
-                          <UnattributedCount row={row} />
-                        </div>
-
-                        {canManage && (
-                          <div className="flex flex-wrap gap-1.5">
-                            <DeviceRowActions
-                              off={off}
-                              hasSecret={row.provider !== "TUYA"}
-                              busy={busy}
-                              onRestore={() =>
-                                void run(
-                                  () => mutations.restore(row.id),
-                                  `${row.label} is back on`,
-                                )
-                              }
-                              onEnrol={() => setEnrolling(row)}
-                              onEdit={() => setEditing(row)}
-                              onRotate={() => setRotating(row)}
-                              onArchive={() => setArchiving(row)}
-                            />
-                          </div>
-                        )}
-                      </li>
+                        </TD>
+                        <TD align="right" className="max-md:hidden">
+                          {row.enrolments}
+                        </TD>
+                        <TD className="max-sm:hidden">{status}</TD>
+                        <TD align="right">
+                          <RowMenu
+                            label={`More actions for ${row.label}`}
+                            items={[
+                              {
+                                label: "Edit",
+                                onSelect: () => form.show(row),
+                                available: !off,
+                              },
+                              /* A Smart Life door has no secret to renew. */
+                              {
+                                label: "New secret",
+                                onSelect: () => ask(row, renewing),
+                                available: !off && row.provider !== "TUYA",
+                              },
+                              {
+                                label: "Switch off",
+                                tone: "danger",
+                                onSelect: () => ask(row, switchingOff),
+                                available: !off,
+                              },
+                              {
+                                label: "Turn back on",
+                                onSelect: () =>
+                                  void run(async () => {
+                                    await mutations.restore(row.id);
+                                  }),
+                                available: off,
+                              },
+                            ]}
+                          />
+                        </TD>
+                      </TR>
                     );
                   })}
-                </ul>
-              </>
-            )}
-          </LoadState>
-        </Card>
-
-        <Card>
-          <CardHeader level={2} title="How a tap becomes a working day" />
-          <CardBody className="flex flex-col gap-2.5 text-body-sm text-body">
-            <p>
-              <strong className="text-ink">
-                Every tap is kept, then read.
-              </strong>{" "}
-              Taps are recorded exactly as they arrive, and a separate pass
-              decides what the day meant, first tap in, last tap out. A single
-              tap is an open shift, never a zero-length day.
-            </p>
-            <p>
-              <strong className="text-ink">
-                A tap beats somebody&rsquo;s own clock-in.
-              </strong>{" "}
-              That is what the machine is for: a clock-in from a browser is
-              somebody saying where they are, and a terminal is not.
-            </p>
-            <p>
-              <strong className="text-ink">
-                It never beats a correction somebody made.
-              </strong>{" "}
-              A correction carries a note and a name, and payroll pays against
-              it. A late tap is recorded with its reason and the day is left
-              alone, rather than a decision being quietly undone.
-            </p>
-            <p>
-              <strong className="text-ink">Late taps are normal.</strong> A
-              terminal that loses its network keeps its own record and delivers
-              the lot when it comes back, a fortnight arrives in one go and
-              lands on the right days. Sending the same taps twice changes
-              nothing, which is what makes an unreliable link safe.
-            </p>
-            <p className="text-muted">
-              Where a tap counts as having happened comes from the terminal,
-              which is why the office matters, set it in{" "}
-              <ButtonLink href="/settings/locations" variant="ghost" size="sm">
-                work locations
-              </ButtonLink>{" "}
-              first, then choose it here.
-            </p>
-          </CardBody>
-        </Card>
+                </TBody>
+              </TableWrap>
+              {!asking && <Refusal>{refused}</Refusal>}
+            </div>
+          )}
+        </LoadState>
       </PageBody>
 
-      <DeviceForm
-        open={adding}
-        locations={locations.locations}
-        onClose={() => setAdding(false)}
-        onSave={async (draft: DeviceDraft) => {
-          setBusy(true);
-          try {
-            const result = await mutations.register({
-              serialNumber: draft.serialNumber,
-              label: draft.label,
-              ...(draft.workLocationId === null
-                ? {}
-                : { workLocationId: draft.workLocationId }),
-            });
-            list.reload();
-            setAdding(false);
-            /* Straight into the secret panel rather than a toast: this is the
-               only time the plaintext exists anywhere a person can read it. */
-            setSecret({ result, rotated: false });
-          } catch (error) {
-            toast.push({
-              title: "That did not work",
-              tone: "danger",
-              detail:
-                error instanceof ApiError
-                  ? error.message
-                  : "Something went wrong. Try again.",
-            });
-          } finally {
-            setBusy(false);
-          }
-        }}
-      />
+      {form.about && (
+        <DeviceForm
+          key={form.key}
+          open={form.open}
+          device={form.about === "new" ? null : form.about}
+          locations={locations}
+          onClose={form.close}
+          onSave={save}
+        />
+      )}
 
-      <DeviceForm
-        open={editing !== null}
-        device={editing ?? undefined}
-        locations={locations.locations}
-        onClose={() => setEditing(null)}
-        onSave={async (draft: DeviceDraft) => {
-          const target = editing;
-          if (!target) return;
-          const ok = await run(
-            () =>
-              mutations.update(target.id, {
-                label: draft.label,
-                workLocationId: draft.workLocationId,
-                active: draft.active,
-              }),
-            `${draft.label} saved`,
-          );
-          if (ok) setEditing(null);
-        }}
-      />
+      {opened && (
+        <EnrolmentsDrawer
+          key={people.key}
+          open={people.open}
+          device={opened}
+          office={officeName(opened, locations) ?? "Not set"}
+          canManage={opened.archivedAt === null}
+          onClose={people.close}
+          onChanged={list.reload}
+        />
+      )}
 
-      <EnrolmentsDrawer
-        open={enrolling !== null}
-        device={enrolling}
-        canManage={canManage}
-        onClose={() => setEnrolling(null)}
-        onChanged={list.reload}
-      />
+      {secret.about && (
+        <SecretPanel
+          key={secret.key}
+          open={secret.open}
+          result={secret.about.result}
+          rotated={secret.about.rotated}
+          onClose={() => {
+            secret.close();
+            /* The last step of adding one: who uses it. */
+            if (!secret.about?.rotated && secret.about)
+              people.show(secret.about.result.id);
+          }}
+        />
+      )}
 
-      <SecretPanel
-        open={secret !== null}
-        result={secret?.result ?? null}
-        rotated={secret?.rotated ?? false}
-        onClose={() => setSecret(null)}
-      />
+      <Modal
+        open={explaining}
+        onClose={() => setExplaining(false)}
+        size="md"
+        title="How taps are counted"
+        footer={
+          <Button variant="accent" onClick={() => setExplaining(false)}>
+            Done
+          </Button>
+        }
+      >
+        <ul className="flex flex-col gap-3 text-body-sm text-body">
+          <li>
+            The first tap of the day is in and the last is out. One tap alone is
+            a day still open.
+          </li>
+          <li>A tap beats somebody&rsquo;s own clock-in.</li>
+          <li>
+            It never beats a correction somebody made. A late tap is kept with
+            its reason, and the day is left alone.
+          </li>
+          <li>
+            A terminal that loses its network keeps its own record and sends it
+            all later. The taps land on the right days, and sending them twice
+            changes nothing.
+          </li>
+          <li>
+            A tap counts at the terminal&rsquo;s office.{" "}
+            <ButtonLink href="/settings/locations" variant="ghost" size="sm">
+              See your offices
+            </ButtonLink>
+          </li>
+        </ul>
+      </Modal>
 
       <ConfirmDialog
-        open={rotating !== null}
-        onClose={() => setRotating(null)}
+        open={renewing.open}
+        onClose={renewing.close}
         loading={busy}
+        notice={renewing.open ? refused : null}
         tone="danger"
-        title={`Issue a new secret for ${rotating?.label ?? "this terminal"}?`}
+        title={`New secret for ${renewing.about?.label ?? "this terminal"}?`}
         confirmLabel="Issue a new one"
-        onConfirm={async () => {
-          if (!rotating) return;
-          setBusy(true);
-          try {
-            const result = await mutations.rotateSecret(rotating.id);
-            list.reload();
-            setRotating(null);
-            setSecret({ result, rotated: true });
-          } catch (error) {
-            toast.push({
-              title: "That did not work",
-              tone: "danger",
-              detail:
-                error instanceof ApiError
-                  ? error.message
-                  : "Something went wrong. Try again.",
-            });
-          } finally {
-            setBusy(false);
-          }
-        }}
-        body={
-          <span className="flex flex-col gap-2.5">
-            <span>
-              The current secret stops working immediately, there is no grace
-              period, because a rotation is what you do when one has leaked.
-            </span>
-            <span>
-              Until you update the agent on site, its deliveries are refused.
-              Nothing is lost: it keeps its own record and everything it buffers
-              meanwhile arrives once the new secret is in.
-            </span>
-            <span>The new one is shown once, on the next screen.</span>
-          </span>
+        onConfirm={() =>
+          void run(async () => {
+            if (!renewing.about) return;
+            const result = await mutations.rotateSecret(renewing.about.id);
+            renewing.close();
+            secret.show({ result, rotated: true });
+          })
         }
+        body="The current secret stops working at once, and everything the terminal sends is refused until the agent beside it has the new one. Nothing is lost: it keeps its own record and sends it then. The new secret is shown once."
       />
 
       <ConfirmDialog
-        open={archiving !== null}
-        onClose={() => setArchiving(null)}
+        open={switchingOff.open}
+        onClose={switchingOff.close}
         loading={busy}
+        notice={switchingOff.open ? refused : null}
         tone="danger"
-        title={`Switch off ${archiving?.label ?? "this terminal"}?`}
+        title={`Switch off ${switchingOff.about?.label ?? "this terminal"}?`}
         confirmLabel="Switch it off"
-        onConfirm={async () => {
-          if (!archiving) return;
-          const ok = await run(
-            () => mutations.archive(archiving.id),
-            `${archiving.label} switched off`,
-          );
-          if (ok) setArchiving(null);
-        }}
-        body={
-          <span className="flex flex-col gap-2.5">
-            <span>
-              Deliveries from it are refused from now on, and the agent is told
-              why rather than left retrying. This is what to do about a terminal
-              that has been stolen.
-            </span>
-            <span>
-              Nothing is deleted. Every tap it has already sent stays on file,
-              and the attendance those taps produced keeps reading correctly —
-              which matters, because a payslip was prorated against it.
-            </span>
-            <span>You can turn it back on at any time.</span>
-          </span>
+        onConfirm={() =>
+          void run(async () => {
+            if (!switchingOff.about) return;
+            await mutations.archive(switchingOff.about.id);
+            switchingOff.close();
+          })
         }
+        body="Everything it sends from now on is refused, which is what to do about a stolen terminal. Every tap already sent stays, and so does the attendance it produced. You can turn it back on at any time."
       />
     </>
   );

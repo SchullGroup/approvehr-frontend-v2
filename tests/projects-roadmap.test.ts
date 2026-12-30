@@ -258,8 +258,8 @@ describe("where things sit on it", () => {
       width: barGeometry(range, "2026-10-01", addDays("2026-10-01", days - 1))
         .width,
     });
-    expect(row(13).width >= LABEL_INSIDE_PX).toBe(false);
-    expect(row(14).width >= LABEL_INSIDE_PX).toBe(true);
+    expect(row(6).width >= LABEL_INSIDE_PX).toBe(false);
+    expect(row(7).width >= LABEL_INSIDE_PX).toBe(true);
   });
 
   it("agrees with the day count between the two ends", () => {
@@ -299,14 +299,14 @@ describe("the sample project's roadmap", () => {
     const [one, two, three] = model.rows;
     expect(one!.progress).toEqual({ done: 4, total: 8, ratio: 14 / 30 });
     expect(one!.percent).toBe(47);
-    expect(one!.label).toBe("CHK-1 · 47%");
+    expect(one!.label).toBe("47%");
     expect(one!.summary).toBe("4 of 8 done");
     /* CHK-2: 5+8+2+5+1+5+2 = 28, 5+8+5+1 = 19 done. */
     expect(two!.progress).toEqual({ done: 4, total: 7, ratio: 19 / 28 });
     expect(two!.percent).toBe(68);
     /* CHK-3: nothing done. */
     expect(three!.percent).toBe(0);
-    expect(three!.label).toBe("CHK-3 · 0%");
+    expect(three!.label).toBe("0%");
   });
 
   it("puts the bars at the pixel their dates give", () => {
@@ -334,15 +334,15 @@ describe("the sample project's roadmap", () => {
       today: TODAY,
     });
     expect(alone.rows[0]!.percent).toBeNull();
-    expect(alone.rows[0]!.label).toBe("X-" + lone.number + " · No tasks");
+    expect(alone.rows[0]!.label).toBe("");
     expect(alone.rows[0]!.summary).toBe("No tasks yet");
   });
 
   it("words the summary and the label", () => {
     expect(epicSummary({ done: 0, total: 0 })).toBe("No tasks yet");
     expect(epicSummary({ done: 1, total: 3 })).toBe("1 of 3 done");
-    expect(epicBarLabel("CHK-9", 1)).toBe("CHK-9 · 100%");
-    expect(epicBarLabel("CHK-9", null)).toBe("CHK-9 · No tasks");
+    expect(epicBarLabel(1)).toBe("100%");
+    expect(epicBarLabel(null)).toBe("");
   });
 });
 

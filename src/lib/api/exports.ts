@@ -109,6 +109,28 @@ export const payslipPdf = (
   fetchBinary(`/payroll/payslips/${payslipId}/pdf`, stem ?? "payslip");
 
 /**
+ * Everything answered in an appraisal period, as an Excel workbook: a sheet of scores
+ * and a sheet with a row for each answer. `departmentId` narrows it, and `"none"` is the
+ * people with no department.
+ *
+ * Made on the server, unlike the two tables below, because it holds far more than is on
+ * any screen. Colleagues are never named in it, and an appraisal nobody has sent is not
+ * in it: the server decides both.
+ */
+export const appraisalAnswers = (
+  cycleId: string,
+  departmentId?: string,
+): Promise<BinaryDownload> =>
+  fetchBinary(
+    `/exports/appraisal-answers.xlsx?${new URLSearchParams({
+      cycleId,
+      ...(departmentId ? { departmentId } : {}),
+    }).toString()}`,
+    "appraisal-answers",
+    "xlsx",
+  );
+
+/**
  * Which table of an appraisal period is being saved as a file.
  *
  * `people` is everybody in the period (the People tab's table) and `appraisers`

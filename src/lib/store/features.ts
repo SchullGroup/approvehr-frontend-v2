@@ -195,6 +195,8 @@ type State = {
    * on a guess is worse than one that shows it a moment early.
    */
   earnedWage: boolean | null;
+  /** On, and there is a wallet to pay it from. Null until the server has said. */
+  earnedWageOffered: boolean | null;
   /**
    * Whether ApproveHR lets this company offer lender loans. Like `earlyPay`, not a
    * company setting: it follows a switch only we move, so it is not in `flags`.
@@ -291,6 +293,10 @@ const BASE_FLAGS: FeatureFlags = {
   /* Off, matching the schema. A company that has not switched the text digest on
      is texting nobody, and nobody has been asked. */
   smsDigest: false,
+  /* Off for every company until it is asked. */
+  aiSuggestions: false,
+  aiAssistant: false,
+  aiAppraisals: false,
   /* Off, matching the schema: nobody finds queries in a sidebar they have not asked for. */
   queries: false,
   twoFactor: false,
@@ -336,6 +342,7 @@ const LOADING: State = {
      one that vanishes under somebody's pointer. */
   earlyPay: false,
   earnedWage: null,
+  earnedWageOffered: null,
   lending: false,
   lendingOn: false,
   loading: true,
@@ -486,27 +493,20 @@ export const FEATURE_COPY: Record<
     label: "Queries",
     line: "Write to one person asking them to explain something by a stated time, and keep their one written reply and the outcome on the same record. A query changes no pay, no employment record and no exit.",
   },
-};
-
-/**
- * The one sentence a person needs before they skip a group on the form.
- *
- * Deliberately harsher than `FEATURE_COPY.line`: that one describes a setting,
- * this one is read at the moment somebody is deciding not to fill something in,
- * and the consequence lands on a payslip somebody else receives. Kept here
- * rather than in the form so the Settings page and the form cannot describe the
- * same choice differently.
- */
-export const SKIP_CONSEQUENCE: Record<
-  (typeof RECORD_FIELD_KEYS)[number],
-  string
-> = {
-  taxSetup:
-    "PAYE is still deducted, using the company's state. Their tax filing is incomplete until you add a TIN.",
-  pensionSetup:
-    "Pension is still deducted. Their pension schedule is incomplete until you add an RSA PIN, but it does not hold back their pay.",
-  bankDetails:
-    "Skip this and payroll has nowhere to send the money: you can add the account before the run.",
+  /* Rendered on `/settings/ai`. Each line says what it does and what it sends, because what
+     it sends is the decision. */
+  aiSuggestions: {
+    label: "Writing suggestions",
+    line: "Drafts objectives, progress notes and work plans. Sends goals and what you type, not names or pay.",
+  },
+  aiAssistant: {
+    label: "Assistant",
+    line: "Answers questions about your records. Sends the names and pay an answer needs, and only what the person asking may see.",
+  },
+  aiAppraisals: {
+    label: "Appraisal help",
+    line: "Sums up appraisal results, explains scores that do not match the evidence and suggests development areas. Sends appraisal comments with names hidden.",
+  },
 };
 
 /** Every band, with the wording the wizard uses, for the settings page select. */
@@ -926,6 +926,7 @@ function fromApi(features: ApiFeatures): State {
     earlyPay: features.earlyPay ?? true,
     /* Only the read carries it; a save's answer must not erase what was known. */
     earnedWage: features.earnedWage ?? cache.earnedWage,
+    earnedWageOffered: features.earnedWageOffered ?? cache.earnedWageOffered,
     /* Only the read carries them, for the same reason. */
     lending: features.lending ?? cache.lending,
     lendingOn: features.lendingOn ?? cache.lendingOn,
@@ -960,6 +961,9 @@ function fromApi(features: ApiFeatures): State {
       birthdayGreetings: features.birthdayGreetings ?? false,
       /* Optional on the wire, and a company that was never asked is a company without it. */
       queries: features.queries ?? false,
+      aiSuggestions: features.aiSuggestions ?? false,
+      aiAssistant: features.aiAssistant ?? false,
+      aiAppraisals: features.aiAppraisals ?? false,
     },
     /* Whether the server said. Absent is not off: that server has no such switch, so none is
        offered for it. */
@@ -1015,6 +1019,7 @@ function fromDemo(demo: DemoState): State {
     /* Nobody switches a demo company off. */
     earlyPay: true,
     earnedWage: null,
+    earnedWageOffered: null,
     /* There is no lender in a demo, and a demo that offered one would be
        offering somebody money that does not exist. */
     lending: false,
@@ -1118,6 +1123,8 @@ export function useFeatures(): FeatureFlags & {
   setupCompletedAt: string | null;
   /** See `State.earnedWage`. */
   earnedWage: boolean | null;
+  /** See `State.earnedWageOffered`. */
+  earnedWageOffered: boolean | null;
   /** See `State.lending`. */
   lending: boolean;
   /** See `State.lendingOn`. */
@@ -1158,6 +1165,7 @@ export function useFeatures(): FeatureFlags & {
     totalSteps: state.totalSteps,
     setupCompletedAt: state.setupCompletedAt,
     earnedWage: state.earnedWage,
+    earnedWageOffered: state.earnedWageOffered,
     lending: state.lending,
     lendingOn: state.lendingOn,
     loading: state.loading,
@@ -1242,6 +1250,9 @@ export function useFeatureSettings() {
           smsDigest: features.smsDigest ?? false,
           birthdayGreetings: features.birthdayGreetings ?? false,
           queries: features.queries ?? false,
+          aiSuggestions: features.aiSuggestions ?? false,
+          aiAssistant: features.aiAssistant ?? false,
+          aiAppraisals: features.aiAppraisals ?? false,
           headcountBand: features.headcountBand,
         };
       } finally {

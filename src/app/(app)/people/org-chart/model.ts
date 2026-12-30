@@ -189,11 +189,6 @@ export function pruneNode(node: ChartNode, needle: string): ChartNode | null {
   };
 }
 
-/** `0` is a department, `1+` a sub-department. The word people read, not the number. */
-export function depthLabel(depth: number): string {
-  return depth === 0 ? "Department" : "Sub-department";
-}
-
 /** Every id in this node's subtree, including its own. */
 export function subtreeIds(node: ChartNode): Set<string> {
   const ids = new Set<string>([node.department.id]);

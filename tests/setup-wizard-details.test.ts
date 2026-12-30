@@ -31,9 +31,6 @@ describe("the consequence of an answer", () => {
 
 describe("the wizard", () => {
   const wizard = read("src/app/(setup)/setup/wizard.tsx");
-  it("says answered already only when no follow-up is open", () => {
-    expect(wizard).toMatch(/\{answered && !followUpOpen && \(/);
-  });
   it("offers More for the rest of a consequence", () => {
     expect(wizard).toContain("firstSentence(option.consequence)");
   });

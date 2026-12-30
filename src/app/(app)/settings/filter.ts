@@ -5,10 +5,9 @@ import { tokensOf } from "@/components/portal/sidebar-model";
  *
  * ## What it is for
  *
- * Settings is one checklist of seven rows and a list of about twenty pages, and
- * nothing on it could be searched. The sidebar's Find box only reaches pages
- * that are in the sidebar, and Settings has two entries there, so typing
- * "overtime" or "pension" found nothing on the one screen that holds them. People
+ * Settings is a list of about twenty-five pages. The sidebar's Find box only
+ * reaches pages that are in the sidebar, and Settings has two entries there, so
+ * typing "overtime" or "pension" found nothing on the one screen that holds them. People
  * arrive with a word and not a page name: "where do I change the pension rate",
  * "where are the holidays". This narrows what is on screen to the entries that
  * mention that word.
@@ -216,93 +215,31 @@ export const PAGE_WORDS: Readonly<Record<string, readonly string[]>> = {
     "vacation",
     "balance",
   ],
-  "/settings/payroll": [
+  "/settings/bank-accounts": ["bank", "salary account", "payout"],
+  "/payroll/pay-setup": [
+    "payroll settings",
+    "allowances",
+    "bonuses",
+    "deductions",
+    "grades",
+    "salary bands",
     "pension",
     "nhf",
     "paye",
     "tax",
-    "salary",
-    "deductions",
     "payslip",
     "working days",
   ],
-  "/settings/bank-accounts": ["bank", "salary account", "payout"],
-  "/payroll/pay-setup": ["allowances", "deductions", "grades", "salary bands"],
   "/settings/roles": ["permissions", "roles", "admin", "approver", "who can"],
   "/people/departments": ["department", "teams", "org structure", "head"],
 };
 
-/**
- * Other words for each checklist row, keyed by its id. Rows are keyed by id and
- * not by where they link: the "Payroll checks" row links to the new-employee
- * form when somebody is missing a detail, and to Pay setup when the checks are
- * clear, so its address is not what the row is about.
- */
-export const ROW_WORDS: Readonly<Record<string, readonly string[]>> = {
-  company: [
-    "logo",
-    "rc number",
-    "registration",
-    "address",
-    "tin",
-    "tax state",
-    "paye state",
-    "entity",
-    "entities",
-    "profile",
-  ],
-  locations: [
-    "office",
-    "offices",
-    "branch",
-    "branches",
-    "geofence",
-    "clock in",
-    "remote",
-  ],
-  "record-fields": [
-    "fields",
-    "pension pin",
-    "tin",
-    "nhf",
-    "bank details",
-    "employee record",
-  ],
-  leave: [
-    "holidays",
-    "annual",
-    "sick",
-    "entitlement",
-    "carry over",
-    "accrual",
-    "time off",
-    "vacation",
-    "balance",
-  ],
-  pay: [
-    "pension",
-    "nhf",
-    "paye",
-    "tax",
-    "salary",
-    "deductions",
-    "bank",
-    "payslip",
-    "working days",
-  ],
-  roles: ["permissions", "access", "admin", "approver", "who can"],
-  "payroll-checks": ["blockers", "warnings", "bank account", "pension pin"],
-};
-
-/** Billing is a card and not a row, so its words live here. */
+/** Billing is not a settings page of its own, so its words live here. */
 export const BILLING: Searchable = {
   title: "Billing",
   description: "Your plan, free trial, subscription and renewal.",
   words: ["plan", "trial", "subscribe", "subscription", "renew", "invoice"],
 };
-
-/** Billing sits in the Pay group. */
-export const BILLING_MODULE = "Pay";
 
 /** The first sentence, so a result carries a small description and not a paragraph. */
 export function firstSentence(text: string): string {
@@ -322,7 +259,7 @@ export const SETTINGS_GROUPS = [
   { id: "people", title: "People" },
   { id: "time", title: "Time and leave" },
   { id: "pay", title: "Pay" },
-  { id: "access", title: "Access" },
+  { id: "access", title: "Access and security" },
   { id: "system", title: "System" },
 ] as const;
 
@@ -341,8 +278,6 @@ export type SettingsPage = {
   title: string;
   description: string;
   group: SettingsGroupId;
-  /** The setup checklist row this page answers, whose state is shown beside it. */
-  row?: string;
   /** Hidden while the company has this switched off. */
   feature?: "departments" | "appraisals";
   needs?: SettingsNeeds;
@@ -359,7 +294,6 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     description:
       "Legal entities, RC numbers, registered addresses, tax states and the logo on every payslip.",
     group: "company",
-    row: "company",
   },
   {
     href: "/settings/locations",
@@ -367,7 +301,6 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     description:
       "The offices, branches and sites people clock in at, and the area around each one.",
     group: "company",
-    row: "locations",
   },
   {
     href: "/people/departments",
@@ -379,7 +312,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   },
   {
     href: "/settings/features",
-    title: "Turn on more features",
+    title: "Features",
     description:
       "Switch modules on and off: loans, expenses, hiring, shifts, attendance. A module switched off leaves the menu, and its data is kept.",
     group: "company",
@@ -446,7 +379,6 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     description:
       "Leave types, entitlements, carry-over and the public holidays.",
     group: "time",
-    row: "leave",
   },
   {
     href: "/settings/attendance",
@@ -470,14 +402,6 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     group: "time",
   },
   {
-    href: "/settings/payroll",
-    title: "Payroll settings",
-    description:
-      "Working month, salary structure, statutory rates and the checks that stop payroll.",
-    group: "pay",
-    row: "pay",
-  },
-  {
     href: "/settings/bank-accounts",
     title: "Bank accounts",
     description:
@@ -488,7 +412,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     href: "/payroll/pay-setup",
     title: "Pay setup",
     description:
-      "Allowances, bonuses and deductions, with what each one does to tax, pension and take-home pay.",
+      "Salary structure, allowances, deductions, statutory rates, the working month and the checks that stop payroll.",
     group: "pay",
   },
   {
@@ -497,7 +421,6 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     description:
       "Who can see salaries, approve payroll, change settings or export staff data.",
     group: "access",
-    row: "roles",
   },
   {
     href: "/settings/security",
@@ -528,9 +451,8 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   },
   {
     href: "/settings/ai",
-    title: "Assistant settings",
-    description:
-      "Suggested objectives, drafted progress notes and development areas, and what is sent to the assistant.",
+    title: "AI",
+    description: "What AI may help with, and what is sent to it.",
     group: "system",
     needs: "assistant",
   },

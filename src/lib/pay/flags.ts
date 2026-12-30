@@ -197,7 +197,7 @@ export function assignmentLine(assignment: {
   if (assignment.amountKobo !== null) {
     return `${money(assignment.amountKobo)} ${amountPeriod(assignment.schedule)}${suffix}`;
   }
-  return "From the component default";
+  return "The usual amount";
 }
 
 /* ------------------------------------------------------ the two kind labels */
@@ -276,14 +276,5 @@ export function preTaxSwitch(on: boolean): SwitchCopy {
     why: on
       ? "Before tax: it lowers the PAYE bill too. Only for schemes the tax law recognises, like NHIS."
       : "After tax: PAYE is worked out first, then this comes off take-home pay.",
-  };
-}
-
-export function applyModeSwitch(on: boolean): SwitchCopy {
-  return {
-    label: "Charge every employee automatically",
-    why: on
-      ? "Permanent: every active employee carries it on every run, at the amount or rate above. Nobody needs assigning."
-      : "Optional: applies to nobody until you assign it, to one person or several at once.",
   };
 }

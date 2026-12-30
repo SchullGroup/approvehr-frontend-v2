@@ -29,7 +29,6 @@ const check = (toInvite: number | null): CheckOutcome => ({
   duplicates: { undecided: 0, skipping: 0, updating: 0 },
   flagged: 0,
   missingOrgTaxState: false,
-  fixCount: 0,
   authoritative: true,
   toInvite,
 });
@@ -45,7 +44,6 @@ function renderReport(toInvite: number | null) {
       onBack={vi.fn()}
       onDownload={vi.fn()}
       fixes={{}}
-      fixCount={0}
       onFix={vi.fn()}
       onRecheck={vi.fn()}
       rechecking={false}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { EMPLOYEES } from "@/lib/mock/people";
 import { todayDate } from "@/lib/today";
 import type { Employee } from "@/lib/types";
@@ -156,11 +156,14 @@ export function useEmployeeStore() {
   /* Seed records plus anything created here, with edits applied. Archived
      records are filtered out of the directory but still resolvable by id, so
      a payslip or an approval that points at one does not break. */
-  const all = [
-    ...EMPLOYEES.map((e) => applyOverrides(e, overrides)),
-    ...created.map((e) => applyOverrides(e, overrides)),
-  ];
-  const directory = all.filter((e) => !archived.includes(e.id));
+  const all = useMemo(
+    () => [...EMPLOYEES, ...created].map((e) => applyOverrides(e, overrides)),
+    [created, overrides],
+  );
+  const directory = useMemo(
+    () => all.filter((e) => !archived.includes(e.id)),
+    [all, archived],
+  );
 
   /* `get` is a render read — `useEmployeeDetail` calls it while rendering — so
      it takes the subscribed snapshot and not the store. It used to call `read()`

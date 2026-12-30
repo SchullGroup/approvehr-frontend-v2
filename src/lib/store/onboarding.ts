@@ -106,6 +106,20 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
     owner: "manager",
     dueOffsetDays: 14,
   },
+  /* The two the API gives every new starter. Ticked by hand here, because this browser
+     holds no list of required details to read the first one from. */
+  {
+    id: "o9",
+    label: "Complete your profile",
+    owner: "employee",
+    dueOffsetDays: 5,
+  },
+  {
+    id: "o10",
+    label: "Check their profile",
+    owner: "hr",
+    dueOffsetDays: 7,
+  },
 ];
 
 type State = {

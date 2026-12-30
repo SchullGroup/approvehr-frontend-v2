@@ -12,14 +12,15 @@ import { ApiError } from "@/lib/api/client";
  */
 
 describe("the /offline page", () => {
-  it("says the real reason and keeps the promises it can keep: nothing is cached, nothing is half-saved", () => {
+  it("says what happened and what to try, and never suggests a saved copy exists", () => {
     const { container } = render(<OfflinePage />);
     expect(
       screen.getByRole("heading", { level: 1, name: "No connection" }),
     ).toBeTruthy();
     const text = container.textContent ?? "";
-    expect(text).toMatch(/kept there rather than on this device/);
-    expect(text).toMatch(/Nothing is half-saved/);
+    expect(text).toMatch(/can.t be reached right now/);
+    expect(text).toMatch(/Check that mobile data or Wi-Fi is switched on/);
+    expect(text).toMatch(/opens by itself once you are back online/);
     // It never implies a saved copy exists: the service worker caches this one page and nothing else.
     expect(text).not.toMatch(
       /saved copy|cached|available offline|offline mode/i,

@@ -120,14 +120,7 @@ describe("a line manager", () => {
     expect(screen.queryByText("Show archived")).toBeNull();
     expect(screen.queryByText("Counts")).toBeNull();
     expect(screen.queryByText("Drafted by managers")).toBeNull();
-    /* One line, and the rest behind its help icon. */
-    expect(screen.getByText(/HR reviews and issues it\./)).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "About your drafts" }),
-    );
-    expect(
-      await screen.findByText(/never a query once it has been issued/),
-    ).toBeInTheDocument();
+    /* What becomes of a draft once it is issued is said on the draft, beside the button. */
   });
 
   it("is shown the letters addressed to them above their drafts, only when there is one", () => {

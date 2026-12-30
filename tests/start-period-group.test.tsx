@@ -94,7 +94,6 @@ const finish = async () => {
   await press("Continue");
   await press("No");
   await press("No");
-  await press("Continue");
   await press("Create period");
   await waitFor(() => expect(createCycle).toHaveBeenCalledTimes(1));
 };
@@ -153,7 +152,7 @@ describe("where the server sends the group", () => {
     mount();
     await toTheScope();
     await press("No, only some people");
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    await press("Continue");
     expect(
       screen.getByText(/Choose who it is for, or switch to the whole company/),
     ).toBeInTheDocument();
@@ -196,7 +195,6 @@ describe("where the server sends the group", () => {
     await press("Yes"); // the whole company, which moves on by itself
     await press("No");
     await press("No");
-    await press("Continue");
     await press("Create period");
     await waitFor(() => expect(createCycle).toHaveBeenCalledTimes(1));
     expect(lastOptions()).not.toHaveProperty("appraiseManagersOnly");
@@ -298,12 +296,16 @@ describe("the HR manager and the Owner, who a period leaves out unless told othe
     expect(lastOptions()).not.toHaveProperty("appraiseHrManager");
   });
 
-  it("is not a limit of its own: with only a switch ticked, Continue stays off", async () => {
+  it("is not a limit of its own: with only a switch ticked, Continue goes nowhere", async () => {
     mount();
     await toTheScope();
     await press("No, only some people");
     await tick("Appraise the HR manager in this period");
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    await press("Continue");
+    expect(screen.getByRole("alert")).toHaveTextContent(/Choose who it is for/);
+    expect(
+      screen.getByRole("heading", { name: "Is this for the whole company?" }),
+    ).toBeInTheDocument();
   });
 
   it("starts from nothing again when 'No' is chosen after the whole company was", async () => {
@@ -329,7 +331,6 @@ describe("the HR manager and the Owner, who a period leaves out unless told othe
     await press("Yes");
     await press("No");
     await press("No");
-    await press("Continue");
     await press("Create period");
     await waitFor(() => expect(createCycle).toHaveBeenCalledTimes(1));
     expect(lastOptions()).not.toHaveProperty("appraiseHrManager");

@@ -15,6 +15,7 @@ import {
   uploadFailure,
 } from "@/lib/projects/files";
 import type { AttachmentRef, IssueAttachment } from "@/lib/projects/types";
+import { PanelHeading, QUIET_ADD } from "./panel-parts";
 
 /**
  * Files on a task: the drawer's Files section, and the pieces the comment box
@@ -189,7 +190,10 @@ export function AttachButton({
   iconOnly = false,
   disabled = false,
   size = "sm",
+  look = "button",
 }: {
+  /** `quiet`: words only, for the panel's row of things that can be added. */
+  look?: "button" | "quiet";
   onFiles: (files: File[]) => void;
   /** Names both the button and the input. */
   label?: string;
@@ -210,6 +214,16 @@ export function AttachButton({
         >
           <Paperclip className="size-4" />
         </IconButton>
+      ) : look === "quiet" ? (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => input.current?.click()}
+          className={QUIET_ADD}
+        >
+          <Paperclip aria-hidden="true" className="size-4" />
+          {label}
+        </button>
       ) : (
         <Button
           type="button"
@@ -244,27 +258,22 @@ export function AttachButton({
 export function StagedList({
   items,
   onRemove,
+  onRetry,
   label,
   busy = false,
 }: {
   items: readonly Staged[];
   onRemove: (id: string) => void;
+  /** Offered beside a file that failed on the way, where trying again can help. */
+  onRetry?: (item: Staged) => void;
   label: string;
   busy?: boolean;
 }) {
   if (items.length === 0) return null;
   return (
-    <ul aria-label={label} className="space-y-1.5">
+    <ul aria-label={label} className="divide-y divide-line">
       {items.map((item) => (
-        <li
-          key={item.id}
-          className={cn(
-            "rounded-md border px-3 py-2",
-            item.error
-              ? "border-danger-line bg-danger-soft"
-              : "border-line bg-surface",
-          )}
-        >
+        <li key={item.id} className="py-1.5">
           <div className="flex items-center gap-2.5">
             <FileText
               aria-hidden="true"
@@ -293,7 +302,7 @@ export function StagedList({
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(item.progress * 100)}
-              className="mt-1.5 h-1 overflow-hidden rounded-full bg-sunken"
+              className="mt-1.5 ml-6.5 h-1 overflow-hidden rounded-full bg-sunken"
             >
               <div
                 className="h-full rounded-full bg-accent transition-[width] duration-150 motion-reduce:transition-none"
@@ -301,8 +310,23 @@ export function StagedList({
               />
             </div>
           )}
-          <p aria-live="polite" className="text-meta text-danger-text">
-            {item.error && <span className="mt-1 block">{item.error}</span>}
+          {/* A file that did not go is one quiet line under its name, in the words
+              that say what to do about it. */}
+          <p aria-live="polite" className="pl-6.5 text-meta text-ink">
+            {item.error && (
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span>{item.error}</span>
+                {onRetry && !item.refused && item.progress === null && (
+                  <button
+                    type="button"
+                    onClick={() => onRetry(item)}
+                    className="font-medium text-accent-text underline-offset-4 hover:underline"
+                  >
+                    Try again
+                  </button>
+                )}
+              </span>
+            )}
           </p>
         </li>
       ))}
@@ -431,14 +455,11 @@ export function AttachmentList({
         </ul>
       )}
       {others.length > 0 && (
-        <ul
-          aria-label={label}
-          className="divide-y divide-line overflow-hidden rounded-md border border-line"
-        >
+        <ul aria-label={label} className="divide-y divide-line">
           {others.map((attachment) => (
             <li
               key={attachment.id}
-              className="flex items-center gap-2 px-3 py-1.5"
+              className="flex min-h-10 items-center gap-2 py-1"
             >
               <button
                 type="button"
@@ -466,8 +487,10 @@ export function AttachmentList({
 }
 
 /**
- * The drawer's Files section: what is attached, "Attach files", and files
- * dropped onto it, each uploaded and recorded on its own.
+ * The panel's files: what is attached, a way to add one, and files dropped onto
+ * it, each uploaded and recorded on its own. With nothing attached it is only
+ * the way to add one, drawn beside the panel's other "add" buttons, and nothing
+ * at all for somebody who may not.
  */
 export function TaskFiles({
   issueId,
@@ -500,14 +523,16 @@ export function TaskFiles({
   );
 
   async function take(files: File[]) {
-    const added = staged.add(files);
+    await send(staged.add(files));
+  }
+
+  async function send(added: Staged[]) {
     const failed = await attachStaged(
       { id: issueId, key: issueKey },
       added,
       staged,
       (attachment) => {
         setList((prev) => [...prev, attachment]);
-        toast.push({ tone: "success", title: "File attached" });
       },
     );
     if (failed < added.filter((i) => !i.refused).length) onChanged();
@@ -517,7 +542,6 @@ export function TaskFiles({
     try {
       await projectsApi.removeAttachment(attachment.id);
       setList((prev) => prev.filter((a) => a.id !== attachment.id));
-      toast.push({ tone: "success", title: "File removed" });
       onChanged();
     } catch (error) {
       toast.push({
@@ -530,42 +554,41 @@ export function TaskFiles({
 
   const drop = useDropTarget((files) => void take(files), canAttach);
   const nothing = list.length === 0 && staged.items.length === 0;
+  const add = canAttach && (
+    <AttachButton look="quiet" onFiles={(f) => void take(f)} />
+  );
+
+  if (nothing) {
+    return canAttach ? (
+      <div {...drop.handlers} className={cn("order-2", drop.over && DROPPING)}>
+        {add}
+      </div>
+    ) : null;
+  }
 
   return (
     <section
       aria-labelledby={heading}
       {...drop.handlers}
-      className={cn(
-        "rounded-md",
-        drop.over && "outline-2 outline-offset-4 outline-dashed outline-accent",
-      )}
+      className={cn("order-1 w-full rounded-md", drop.over && DROPPING)}
     >
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <h3 id={heading} className="text-meta font-semibold text-muted">
-          Files
-        </h3>
-        {canAttach && <AttachButton onFiles={(f) => void take(f)} />}
-      </div>
-      {nothing ? (
-        <p className="text-body-sm text-muted">
-          {canAttach
-            ? "No files yet. Drop files here to attach them."
-            : "No files"}
-        </p>
-      ) : (
-        <div className="space-y-2">
-          <AttachmentList
-            attachments={list}
-            canRemove={canRemove}
-            onRemove={(attachment) => void remove(attachment)}
-          />
-          <StagedList
-            items={staged.items}
-            onRemove={staged.remove}
-            label="Files being attached"
-          />
-        </div>
-      )}
+      <PanelHeading id={heading} action={add}>
+        Files
+      </PanelHeading>
+      <AttachmentList
+        attachments={list}
+        canRemove={canRemove}
+        onRemove={(attachment) => void remove(attachment)}
+      />
+      <StagedList
+        items={staged.items}
+        onRemove={staged.remove}
+        onRetry={(item) => void send([item])}
+        label="Files being attached"
+      />
     </section>
   );
 }
+
+const DROPPING =
+  "rounded-md outline-2 outline-offset-4 outline-dashed outline-accent";

@@ -110,6 +110,7 @@ import { useOpenSession } from "@/lib/use-open-session";
 import { useDebounced } from "@/lib/use-debounced";
 import { useFetched } from "@/lib/use-fetched";
 import { actionMessage } from "@/lib/use-action";
+import { appraisalWords } from "@/lib/performance/stage-words";
 
 /** How long a pause in typing is before the draft is asked about. */
 const SETTLE_MS = 450;
@@ -381,7 +382,7 @@ function AdvancedSettingsForm({
       toast.push({
         tone: "success",
         title: RESET_DONE,
-        detail: info.label,
+        detail: appraisalWords(info.label),
       });
     } catch (caught) {
       setSaveError(actionMessage(caught, "the change"));
@@ -433,7 +434,7 @@ function AdvancedSettingsForm({
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       {/* Capped, so a long server sentence cannot take a phone's whole screen from the rows above it. */}
       <div className="mr-auto flex max-h-[30dvh] min-w-0 flex-col gap-1 overflow-y-auto">
-        {tab === "settings" && status && (
+        {tab === "settings" && dirty && status && (
           <p role="status" className="text-body-sm text-muted">
             {status}
           </p>
@@ -448,16 +449,17 @@ function AdvancedSettingsForm({
           </p>
         )}
         {saveError && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {saveError}
           </p>
         )}
       </div>
-      {editable && tab === "settings" && (
+      {/* Nothing to save and nothing to discard until something is changed, so neither is drawn. */}
+      {editable && tab === "settings" && dirty && (
         <>
           <Button
-            variant="secondary"
-            disabled={!dirty || busy}
+            variant="outline"
+            disabled={busy}
             onClick={() => {
               setAdv(EMPTY_ADVANCED_DRAFT);
               setSaveError(null);
@@ -475,7 +477,7 @@ function AdvancedSettingsForm({
           </Button>
         </>
       )}
-      <Button variant="secondary" disabled={busy} onClick={requestClose}>
+      <Button variant="outline" disabled={busy} onClick={requestClose}>
         Close
       </Button>
     </div>
@@ -486,6 +488,7 @@ function AdvancedSettingsForm({
       <Modal
         open={open}
         onClose={requestClose}
+        unsaved={false}
         title={ADVANCED_TITLE}
         description={periodName}
         size="xl"
@@ -560,6 +563,7 @@ function AdvancedSettingsForm({
         body="The changes you have made here and not saved will be lost."
         confirmLabel="Close without saving"
         cancelLabel="Keep editing"
+        tone="primary"
       />
     </>
   );
@@ -789,7 +793,7 @@ function KeyBlock({
           size="sm"
           loading={resetting}
           disabled={busy}
-          aria-label={`${RESET_LABEL}, ${info.label}`}
+          aria-label={`${RESET_LABEL}, ${appraisalWords(info.label)}`}
           onClick={onReset}
         >
           <RotateCcw aria-hidden="true" className="size-3.5" />
@@ -827,7 +831,9 @@ function KeyBlock({
           open={wrong || (chosen ?? true)}
           onToggle={() => setChosen(!(wrong || (chosen ?? true)))}
           title={
-            <span className="text-body-sm font-semibold">{info.label}</span>
+            <span className="text-body-sm font-semibold">
+              {appraisalWords(info.label)}
+            </span>
           }
           aside={
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -849,7 +855,7 @@ function KeyBlock({
     <li className="flex flex-col gap-3 px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h4 className="min-w-0 flex-1 basis-80 text-body-sm font-semibold text-ink">
-          {info.label}
+          {appraisalWords(info.label)}
         </h4>
         {state}
       </div>

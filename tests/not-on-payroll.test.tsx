@@ -19,7 +19,6 @@ import {
  */
 
 const state = vi.hoisted(() => ({ can: true }));
-const push = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/permissions", () => ({
   useCan: () => state.can,
@@ -27,7 +26,7 @@ vi.mock("@/lib/permissions", () => ({
 }));
 vi.mock("@/components/ui", async (original) => ({
   ...(await original<typeof import("@/components/ui")>()),
-  useToast: () => ({ push }),
+  useToast: () => ({ push: vi.fn() }),
 }));
 
 const { PayrollStatusCard } =
@@ -46,7 +45,6 @@ const person = (over: Partial<Employee> = {}) =>
 
 beforeEach(() => {
   state.can = true;
-  push.mockClear();
 });
 
 describe("what is missing for payroll", () => {
@@ -118,9 +116,6 @@ describe("the card", () => {
       notOnPayroll: true,
       notOnPayrollReason: "Company administrator",
     });
-    expect(push).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Not paid through payroll" }),
-    );
   });
 
   it("works without a reason, which is optional", async () => {
@@ -192,11 +187,12 @@ describe("the card", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Leave off payroll" }),
     );
-    expect(push).toHaveBeenCalledWith(
-      expect.objectContaining({ tone: "danger", title: "That was not saved" }),
+    /* Beside the button that was pressed, with the form still open. */
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That was not saved",
     );
-    expect(push).not.toHaveBeenCalledWith(
-      expect.objectContaining({ tone: "success" }),
-    );
+    expect(
+      screen.getByRole("button", { name: "Leave off payroll" }),
+    ).toBeVisible();
   });
 });

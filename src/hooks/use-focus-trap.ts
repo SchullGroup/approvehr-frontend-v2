@@ -73,6 +73,22 @@ function unlockScroll(): void {
   }
 }
 
+/**
+ * What had the focus before whatever has it now. A layer that opens with a field
+ * already focused cannot otherwise know which button opened it.
+ */
+let cameFrom: HTMLElement | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "focusin",
+    (event) => {
+      if (event.relatedTarget instanceof HTMLElement)
+        cameFrom = event.relatedTarget;
+    },
+    true,
+  );
+}
+
 /** For the check that proves the count returns to zero. Not for components. */
 export const __scrollLockDepth = () => openLayers;
 
@@ -164,6 +180,8 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
 ) {
   const ref = useRef<T>(null);
   const restoreTo = useRef<HTMLElement | null>(null);
+  /* Kept for a doubled effect in development, whose first cleanup moves focus out. */
+  const startedIn = useRef<HTMLElement | null>(null);
 
   const closeRef = useRef(onClose);
 
@@ -177,9 +195,16 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
   useEffect(() => {
     if (!open) return;
 
-    restoreTo.current = document.activeElement as HTMLElement | null;
-
     const node = ref.current;
+    const active = document.activeElement as HTMLElement | null;
+    /* A field marked `autoFocus` has the focus already, by the time this runs. It
+       was put there on purpose, so it keeps it: moving on to the first control put
+       the search box's cursor on its Close button, and typing did nothing. What had
+       the focus before it is what gets it back. */
+    const chosen =
+      node && active && node.contains(active) ? active : startedIn.current;
+    if (!node?.contains(active)) restoreTo.current = active;
+    else if (cameFrom && !node.contains(cameFrom)) restoreTo.current = cameFrom;
     if (!node) return;
 
     // Move focus to the first meaningful control, or the container itself.
@@ -187,8 +212,12 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
     // deferring to requestAnimationFrame is unreliable because browsers throttle
     // frames in background or inactive tabs, which would leave the dialog open
     // with focus stranded on the body.
-    const initial = focusableWithin(node)[0] ?? node;
-    initial.focus();
+    const initial =
+      chosen && node.contains(chosen)
+        ? chosen
+        : (focusableWithin(node)[0] ?? node);
+    if (chosen) startedIn.current = chosen;
+    if (initial !== document.activeElement) initial.focus();
 
     // One per open, so closing takes out this layer and no other.
     const layer = Symbol("focus-trap-layer");

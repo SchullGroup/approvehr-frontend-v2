@@ -268,7 +268,13 @@ export function PeriodWeights({
       <div
         key={component}
         data-weight-row
-        className="grid gap-2 sm:grid-cols-[1fr_9rem] sm:items-start"
+        /* A figure that is only read stays on its label's line on a phone; one
+           that is typed gets the width. */
+        className={
+          readOnly
+            ? "flex items-start justify-between gap-3"
+            : "grid gap-2 sm:grid-cols-[1fr_9rem] sm:items-start"
+        }
       >
         {readOnly ? (
           <>
@@ -276,7 +282,7 @@ export function PeriodWeights({
               {labelOf(component)}
               <Spread id={`spread-${component}`} note={spreadNote(component)} />
             </p>
-            <p className="tabular text-body-sm font-medium text-ink sm:text-right">
+            <p className="tabular shrink-0 text-right text-body-sm font-medium text-ink">
               {weightLabel(Math.round(Number(text) * 100))}
             </p>
           </>
@@ -314,9 +320,9 @@ export function PeriodWeights({
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="weights-heading">
-      <h3
+      <h2
         id="weights-heading"
-        className="inline-flex items-center gap-2 text-body-sm font-medium text-ink"
+        className="flex items-center gap-2 border-b border-line pb-3 text-body-md font-semibold text-ink"
       >
         How the score is made up
         {hint}
@@ -327,7 +333,7 @@ export function PeriodWeights({
             text={basisNote}
           />
         )}
-      </h3>
+      </h2>
       {/* The donut shows what is left to give out while somebody is typing. On a
           period that has started the rows are the whole story. */}
       {!readOnly && (
@@ -373,7 +379,7 @@ export function PeriodWeights({
                   id={headingId}
                   label={section.label}
                   figure={figure}
-                  level={4}
+                  level={3}
                 />
                 {section.items.map((component) =>
                   row(component, parts.indexOf(component)),
@@ -393,7 +399,7 @@ export function PeriodWeights({
         weightsDifferFromCompany(value, companyDefaults, only) && (
           <div>
             <Button
-              variant="secondary"
+              variant="outline"
               size="sm"
               disabled={disabled}
               onClick={reset}

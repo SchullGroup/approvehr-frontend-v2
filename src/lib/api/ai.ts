@@ -40,8 +40,19 @@ export type ApiSuggestOutcome =
     }
   | { available: false; reason: string; groundedIn: ApiGrounding };
 
+/**
+ * What a company can let AI do, each behind its own switch in Settings, AI: draft text,
+ * answer questions about the records, and read what was written in appraisals.
+ */
+export type AiUse = "suggestions" | "assistant" | "appraisals";
+
 export type ApiAssistantStatus = {
+  /** True when anything at all is on. `uses` says which. */
   available: boolean;
+  /** Whether the server has a provider, whatever the company chose. Absent on an API one deploy behind. */
+  connected?: boolean;
+  /** Absent on an API one deploy behind, which has no switches: there `available` is the answer to all three. */
+  uses?: Record<AiUse, boolean>;
   assistant: string | null;
   reason?: string;
 };

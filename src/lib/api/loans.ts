@@ -92,6 +92,8 @@ export type ApiLoan = {
   totalRepayableKobo: number;
   termMonths: number;
   monthlyRepaymentKobo: number;
+  /** The monthly amount was chosen and the months follow from it. Absent from an older API. */
+  fixedInstalment?: boolean;
   /** Recomputed from the schedule on every write, so it cannot drift. */
   outstandingKobo: number;
   /**
@@ -109,8 +111,8 @@ export type ApiLoan = {
   startPeriod: string | null;
 
   /**
-   * For a PENDING application only, and only on the single-loan read: what approving it will
-   * fold in from the borrower's other live loans. Null when there is nothing to fold.
+   * For a PENDING application only: what approving it will fold in from the borrower's other live
+   * loans. Null when there is nothing to fold; absent from lists on an older API.
    */
   combinesWith?: { count: number; owedKobo: number } | null;
 
@@ -153,6 +155,8 @@ export type ApiRepayment = {
    * Absent from an API that does not send it.
    */
   handRecordedFor?: { period: string; payrollClosed: boolean } | null;
+  /** How much of what was paid came to the company directly. Payroll never takes it. */
+  paidOutsideKobo?: number;
   note: string | null;
 };
 
@@ -265,9 +269,11 @@ export type ApproveLoanBody = {
   note?: string;
 };
 
-/** Recording money that came back outside payroll — a transfer, cash, a cheque. */
+/** Recording money paid back by hand: a transfer, cash, or a figure for payroll to take. */
 export type PayRepaymentBody = {
   amountKobo: number;
+  /** True when the company has the money already, so it must not come off pay as well. */
+  outsidePayroll?: boolean;
   paidAt?: string;
   note?: string;
 };
@@ -307,6 +313,12 @@ export const loansApi = {
 
   summary: (signal?: AbortSignal) =>
     request<ApiLoanSummary>("/loans/summary", {
+      ...(signal ? { signal } : {}),
+    }),
+
+  /** `YYYY-MM-01`: the first month whose payroll is still open for a new loan. */
+  startMonth: (signal?: AbortSignal) =>
+    request<{ month: string }>("/loans/start-month", {
       ...(signal ? { signal } : {}),
     }),
 

@@ -237,7 +237,7 @@ function FlagBody({ open, target, onClose, onSave }: Props) {
     >
       <div className="flex flex-col gap-3">
         {failed && (
-          <p role="alert" className="text-body-sm text-danger-text">
+          <p role="alert" className="text-body-sm text-ink">
             {failed}
           </p>
         )}

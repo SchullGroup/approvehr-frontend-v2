@@ -1,21 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  Button,
-  Callout,
-  Checkbox,
-  Disclosure,
-  Field,
-  Input,
-  Modal,
-  Switch,
-} from "@/components/ui";
-import {
-  GEOFENCE_ALL_OR_NOTHING,
-  GEOFENCE_EXPLANATION,
-  type ApiWorkLocation,
-} from "@/lib/api/attendance";
+import { Disclosure, Field, Input, Modal, Switch } from "@/components/ui";
+import type { ApiWorkLocation } from "@/lib/api/attendance";
 import { GeofencePicker } from "@/components/geofence-picker/geofence-picker";
 import {
   distanceMetres,
@@ -26,6 +13,7 @@ import {
   readout,
   type Point,
 } from "@/components/geofence-picker/sync";
+import { DialogActions, refusalText } from "../setting-rows";
 
 /**
  * Adding or editing one work location.
@@ -156,12 +144,14 @@ export function LocationForm({
   location?: ApiWorkLocation;
   open: boolean;
   onClose: () => void;
+  /** Rejects with the reason, which is said beside Save. */
   onSave: (draft: LocationDraft) => Promise<void>;
 }) {
   const editing = location !== undefined;
   const saved = savedFence(location);
   const [draft, setDraft] = useState<Draft>(() => toDraft(location));
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
 
   /* The latest draft, for answers that arrive after a render has moved on. */
   const latest = useRef(draft);
@@ -199,6 +189,7 @@ export function LocationForm({
       setHandOpen(saved !== null);
       setMapFailed(false);
       setAddressFrom(null);
+      setRefused(null);
     }
   }
 
@@ -287,6 +278,7 @@ export function LocationForm({
 
   async function save() {
     setBusy(true);
+    setRefused(null);
     try {
       /* The fence switched off sends nulls rather than omitting the fields: on an
          edit that is what *removes* a fence, and a create has nothing to remove
@@ -301,6 +293,8 @@ export function LocationForm({
         longitude: fence ? longitude : null,
         radiusMetres: fence ? radius : null,
       });
+    } catch (caught) {
+      setRefused(refusalText(caught));
     } finally {
       setBusy(false);
     }
@@ -311,34 +305,20 @@ export function LocationForm({
       open={open}
       onClose={onClose}
       size={draft.fenced ? "lg" : "md"}
-      title={editing ? `Edit ${location.name}` : "Add a work location"}
-      description={
-        editing
-          ? undefined
-          : "One for each place people report to. A company with five branches sets five."
-      }
+      title={editing ? location.name : "Add a location"}
       footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="accent"
-            disabled={!canSave}
-            loading={busy}
-            onClick={() => void save()}
-          >
-            {editing ? "Save" : "Add location"}
-          </Button>
-        </div>
+        <DialogActions
+          refused={refused}
+          busy={busy}
+          disabled={!canSave}
+          label={editing ? "Save" : "Add location"}
+          onCancel={onClose}
+          onSave={() => void save()}
+        />
       }
     >
       <div className="flex flex-col gap-5">
-        <Field
-          label="Name"
-          required
-          help="What people call it. It appears on the clock-in screen and on every timesheet."
-        >
+        <Field label="Name" required>
           <Input
             value={draft.name}
             autoFocus={!editing}
@@ -351,11 +331,7 @@ export function LocationForm({
         </Field>
 
         <div className="flex flex-col gap-1.5">
-          <Field
-            optional
-            label="Address"
-            help="For the record, not for the fence."
-          >
+          <Field optional label="Address">
             <Input
               value={draft.addressLine}
               placeholder="12 Allen Avenue, Ikeja, Lagos"
@@ -366,153 +342,152 @@ export function LocationForm({
               }}
             />
           </Field>
-          {addressFrom !== null &&
-            draft.addressLine === addressFrom.label &&
-            (addressDrifted ? (
-              <p className="text-caption text-warning-text">
-                Address may not match the pin.
-              </p>
-            ) : (
-              <p className="text-caption text-muted">
-                Filled from the map. Edit if needed.
-              </p>
-            ))}
+          {addressFrom !== null && draft.addressLine === addressFrom.label && (
+            <p className="text-meta text-muted">
+              {addressDrifted
+                ? "Address may not match the pin."
+                : "Filled from the map. Edit if needed."}
+            </p>
+          )}
         </div>
 
-        <Checkbox
-          label="Staff may clock in from anywhere"
-          description={
-            draft.remoteAllowed
-              ? "A clock-in is accepted wherever they are. Any geofence below is kept on the record but nothing applies it."
-              : "A clock-in is only accepted inside the geofence, if one is set below."
-          }
-          checked={draft.remoteAllowed}
-          onChange={(e) => {
-            const next = e.target.checked;
-            set("remoteAllowed", next);
-          }}
-        />
+        <div className="divide-y divide-line border-y border-line">
+          <div className="py-3.5">
+            <Switch
+              label="Staff may clock in from anywhere"
+              checked={draft.remoteAllowed}
+              onChange={(e) => {
+                const next = e.target.checked;
+                set("remoteAllowed", next);
+              }}
+            />
+          </div>
+          <div className="py-3.5">
+            <Switch
+              label="Check where the clock-in came from"
+              description={
+                draft.fenced && draft.remoteAllowed
+                  ? "Not used while staff may clock in from anywhere."
+                  : "Somebody too far from the pin is turned down."
+              }
+              checked={draft.fenced}
+              onChange={(e) => {
+                const next = e.target.checked;
+                set("fenced", next);
+              }}
+            />
+          </div>
+        </div>
 
-        <div className="flex flex-col gap-4 rounded-lg border border-line bg-canvas p-4">
-          <Switch
-            label="Check where the clock-in came from"
-            description={GEOFENCE_EXPLANATION}
-            checked={draft.fenced}
-            onChange={(e) => {
-              const next = e.target.checked;
-              set("fenced", next);
-            }}
-          />
+        {removing && (
+          <Notice title="Saving removes this location's fence">
+            Staff here can then clock in from anywhere.
+          </Notice>
+        )}
 
-          {removing && (
-            <Callout
-              tone="warning"
-              title="Saving removes this location's fence"
+        {draft.fenced && (
+          <>
+            {mapFailed && (
+              <Notice title="Map couldn't load">
+                Enter the coordinates below instead.
+              </Notice>
+            )}
+
+            <GeofencePicker
+              key={openedFor ?? "closed"}
+              pin={pin}
+              radiusText={draft.radiusMetres}
+              radiusError={radiusError}
+              onRadiusText={(text) => set("radiusMetres", text)}
+              saved={saved}
+              addressQuery={draft.addressLine}
+              wantsAddress={draft.addressLine.trim() === ""}
+              flyRequest={flyRequest}
+              onPin={placePin}
+              onAddressSuggestion={suggestAddress}
+              onMapFailed={() => {
+                setMapFailed(true);
+                setHandOpen(true);
+              }}
+              onMapRecovered={() => setMapFailed(false)}
+            />
+
+            <Disclosure
+              dense
+              title="Enter coordinates by hand"
+              meta={
+                <span className="text-body-sm tabular-nums text-muted">
+                  {readout(pin, radiusFromField(draft.radiusMetres))}
+                </span>
+              }
+              open={handOpen}
+              onToggle={() => setHandOpen((open) => !open)}
             >
-              Staff here will be able to clock in from anywhere until a fence is
-              set again.
-            </Callout>
-          )}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Latitude" required error={latitudeError}>
+                  <Input
+                    inputMode="decimal"
+                    value={draft.latitude}
+                    placeholder="6.601838"
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (NUMERIC.test(value)) set("latitude", value);
+                    }}
+                    onBlur={finishTyping}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") finishTyping();
+                    }}
+                  />
+                </Field>
+                <Field label="Longitude" required error={longitudeError}>
+                  <Input
+                    inputMode="decimal"
+                    value={draft.longitude}
+                    placeholder="3.350890"
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (NUMERIC.test(value)) set("longitude", value);
+                    }}
+                    onBlur={finishTyping}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") finishTyping();
+                    }}
+                  />
+                </Field>
+              </div>
+            </Disclosure>
 
-          {draft.fenced && (
-            <>
-              {mapFailed && (
-                <Callout tone="warning" title="Map couldn't load">
-                  Enter the coordinates below. They save exactly as a pin on the
-                  map would.
-                </Callout>
-              )}
-
-              <GeofencePicker
-                key={openedFor ?? "closed"}
-                pin={pin}
-                radiusText={draft.radiusMetres}
-                radiusError={radiusError}
-                onRadiusText={(text) => set("radiusMetres", text)}
-                saved={saved}
-                addressQuery={draft.addressLine}
-                wantsAddress={draft.addressLine.trim() === ""}
-                flyRequest={flyRequest}
-                onPin={placePin}
-                onAddressSuggestion={suggestAddress}
-                onMapFailed={() => {
-                  setMapFailed(true);
-                  setHandOpen(true);
-                }}
-                onMapRecovered={() => setMapFailed(false)}
-              />
-
-              <Disclosure
-                dense
-                title="Enter coordinates by hand"
-                meta={
-                  <span className="text-body-sm tabular-nums text-muted">
-                    {readout(pin, radiusFromField(draft.radiusMetres))}
-                  </span>
-                }
-                open={handOpen}
-                onToggle={() => setHandOpen((open) => !open)}
-              >
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Latitude" required error={latitudeError}>
-                    <Input
-                      inputMode="decimal"
-                      value={draft.latitude}
-                      placeholder="6.601838"
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        if (NUMERIC.test(value)) set("latitude", value);
-                      }}
-                      onBlur={finishTyping}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") finishTyping();
-                      }}
-                    />
-                  </Field>
-                  <Field label="Longitude" required error={longitudeError}>
-                    <Input
-                      inputMode="decimal"
-                      value={draft.longitude}
-                      placeholder="3.350890"
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        if (NUMERIC.test(value)) set("longitude", value);
-                      }}
-                      onBlur={finishTyping}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") finishTyping();
-                      }}
-                    />
-                  </Field>
-                </div>
-              </Disclosure>
-
-              {partial && (
-                <Callout tone="warning" title="Finish the fence">
-                  {pin === null
-                    ? "Place the pin on the map or enter the coordinates."
-                    : `${GEOFENCE_ALL_OR_NOTHING} Choose a radius, or switch the check off.`}
-                </Callout>
-              )}
-
-              {moved && !partial && (
-                <Callout tone="warning" title="The fence has moved">
-                  Staff outside the new circle won&rsquo;t be able to clock in
-                  once you save.
-                </Callout>
-              )}
-
-              {draft.remoteAllowed && !partial && (
-                <Callout tone="info" title="This fence will not be applied">
-                  Staff here may clock in from anywhere, so the radius is kept
-                  on the record and nothing checks against it. Turn that off to
-                  make the fence bite.
-                </Callout>
-              )}
-            </>
-          )}
-        </div>
+            {partial && (
+              <Notice>
+                {pin === null
+                  ? "Place the pin on the map or enter the coordinates."
+                  : "Choose a radius, or switch the check off."}
+              </Notice>
+            )}
+            {moved && !partial && (
+              <Notice title="The fence has moved">
+                Staff outside the new circle can&rsquo;t clock in once you save.
+              </Notice>
+            )}
+          </>
+        )}
       </div>
     </Modal>
+  );
+}
+
+/** One plain line about what saving will do, or what is left to do. */
+function Notice({
+  title,
+  children,
+}: {
+  title?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div role="status" className="text-body-sm text-muted">
+      {title && <p className="font-medium text-ink">{title}</p>}
+      <p>{children}</p>
+    </div>
   );
 }

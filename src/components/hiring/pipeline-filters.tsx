@@ -209,7 +209,7 @@ export function PipelineFilters({
         {gateway.supports.board && (
           <Checkbox
             label="Below the pass mark"
-            description="Flagged for a person to look at. Not rejected."
+            description="Flagged for a person to look at. Not turned down."
             checked={Boolean(filters.belowCutoff)}
             onChange={(event) => set("belowCutoff", event.target.checked)}
           />

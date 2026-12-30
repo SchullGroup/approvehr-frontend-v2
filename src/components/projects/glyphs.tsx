@@ -9,11 +9,10 @@ import {
   SquareCheck,
   Zap,
 } from "lucide-react";
-import { Badge, type BadgeTone } from "@/components/ui";
+import { StatusLine, type StatusTone } from "@/components/ui/ledger";
 import { cn } from "@/lib/cn";
 import { EFFORT, TYPE_LABEL } from "@/lib/projects/terms";
 import {
-  CATEGORY_LABEL,
   PRIORITY_LABEL,
   type IssueType,
   type Priority,
@@ -111,16 +110,13 @@ export function PriorityIcon({
   );
 }
 
-const CATEGORY_TONE: Record<StatusCategory, BadgeTone> = {
-  TODO: "neutral",
-  IN_PROGRESS: "accent",
-  DONE: "success",
+const CATEGORY_TONE: Record<StatusCategory, StatusTone> = {
+  TODO: "quiet",
+  IN_PROGRESS: "moving",
+  DONE: "good",
 };
 
-export function categoryTone(category: StatusCategory): BadgeTone {
-  return CATEGORY_TONE[category];
-}
-
+/** The stage a task is in: a dot for how far along it is, and the stage's own name. */
 export function StatusPill({
   status,
   className,
@@ -129,14 +125,12 @@ export function StatusPill({
   className?: string;
 }) {
   return (
-    <Badge
+    <StatusLine
       tone={CATEGORY_TONE[status.category]}
-      size="sm"
-      className={className}
-      title={CATEGORY_LABEL[status.category]}
+      {...(className ? { className } : {})}
     >
       {status.name}
-    </Badge>
+    </StatusLine>
   );
 }
 
@@ -213,31 +207,9 @@ export function EpicChip({
 }
 
 /**
- * White or near-black, whichever reads better on a project's colour.
- *
- * The colour is the project's own (the API picks one, and a person may too), so
- * a pale hue cannot be ruled out. White is the look: it is used whenever it
- * clears 3:1, the bar for bold large-ish text, because the key is three or four
- * bold capitals and dark ink on a mid teal or green looked muddy. Only the
- * genuinely pale hues (yellow, light amber) get the dark ink.
+ * A project's key, with its own colour as a dot. The colour helps somebody find
+ * it in a list; the letters are what they read.
  */
-export function textOnColor(color: string): "#ffffff" | "#1a1815" {
-  const match = /^#?([0-9a-f]{6})$/i.exec(color.trim());
-  if (!match) return "#ffffff";
-  const n = parseInt(match[1]!, 16);
-  const channel = (v: number) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  const luminance =
-    0.2126 * channel((n >> 16) & 255) +
-    0.7152 * channel((n >> 8) & 255) +
-    0.0722 * channel(n & 255);
-  const white = 1.05 / (luminance + 0.05);
-  return white >= 3 ? "#ffffff" : "#1a1815";
-}
-
-/** The project's coloured key, in the colour that reads best on its hue. */
 export function ProjectKeyChip({
   project,
   className,
@@ -247,16 +219,30 @@ export function ProjectKeyChip({
 }) {
   return (
     <span
-      style={{
-        backgroundColor: project.color,
-        color: textOnColor(project.color),
-      }}
       className={cn(
-        "tabular inline-flex h-6 min-w-9 shrink-0 items-center justify-center rounded-sm px-1.5 text-meta font-semibold",
+        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-meta text-muted",
         className,
       )}
     >
+      <ProjectDot color={project.color} />
       {project.key}
     </span>
+  );
+}
+
+/** The project's colour alone, before its name. */
+export function ProjectDot({
+  color,
+  className,
+}: {
+  color: string;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{ backgroundColor: color }}
+      className={cn("size-2 shrink-0 rounded-full", className)}
+    />
   );
 }
