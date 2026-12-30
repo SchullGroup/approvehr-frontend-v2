@@ -148,6 +148,8 @@ type WireApproval = {
    *  was not, which today is every payroll run, loan and expense claim. */
   sentTo?: string;
   leave?: ApprovalLeaveFacts;
+  /** `YYYY-MM-DD`: the day a correction or a holiday is about. */
+  aboutOn?: string | null;
   /** Whether a decision on it can be taken back. Absent on an older server. */
   undoable?: boolean;
 };
@@ -204,6 +206,8 @@ export type ApprovalRow = {
   sentTo?: string;
   /** On a leave row from a server that sends it (U22). */
   leave?: ApprovalLeaveFacts;
+  /** The day a correction or a holiday is about. Absent where nothing says. */
+  aboutOn?: string;
   /** Whether a decision on it can be taken back. Absent on an older server. */
   undoable?: boolean;
 };
@@ -281,6 +285,7 @@ function toRow(wire: WireApproval): ApprovalRow {
     decisionNote: wire.decisionNote,
     ...(wire.sentTo ? { sentTo: wire.sentTo } : {}),
     ...(wire.leave ? { leave: wire.leave } : {}),
+    ...(wire.aboutOn ? { aboutOn: wire.aboutOn } : {}),
     ...(wire.undoable === undefined ? {} : { undoable: wire.undoable }),
   };
 }

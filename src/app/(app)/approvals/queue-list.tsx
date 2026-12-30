@@ -4,7 +4,7 @@ import { Check, Clock, X } from "lucide-react";
 import { Money } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import type { DecidedRow } from "@/lib/store/approvals-api";
-import type { QueueItem } from "@/lib/workflows/queue";
+import { isHoliday, type QueueItem } from "@/lib/workflows/queue";
 import { KindIcon } from "./kind-icon";
 import { sublineOf } from "./words";
 
@@ -23,23 +23,42 @@ function Glance({ amount }: { amount: number }) {
 
 const ROW = "flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left";
 
-/**
- * What is waiting. The order is the server's: a deadline first, then whatever
- * has waited longest.
- */
-export function WaitingList({
-  items,
-  currentId,
-  onOpen,
-  className,
-}: {
+type Rows = {
   items: readonly QueueItem[];
   currentId: string | null;
   onOpen: (item: QueueItem) => void;
-  className?: string;
-}) {
+};
+
+/**
+ * What is waiting. The order is the server's: people's requests, the longest wait
+ * first, then holidays, the nearest first and in a group of their own, because
+ * nobody is waiting to be told about those.
+ */
+export function WaitingList({
+  items,
+  className,
+  ...rest
+}: Rows & { className?: string }) {
+  const holidays = items.filter(isHoliday);
+  const asked = items.filter((item) => !isHoliday(item));
   return (
-    <ul className={cn("flex flex-col gap-0.5", className)}>
+    <div className={cn("flex flex-col gap-6", className)}>
+      {asked.length > 0 && <WaitingRows items={asked} {...rest} />}
+      {holidays.length > 0 && (
+        <section aria-label="Holidays">
+          <h2 className="mb-1.5 px-3 text-body-sm font-semibold text-muted">
+            Holidays
+          </h2>
+          <WaitingRows items={holidays} {...rest} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+function WaitingRows({ items, currentId, onOpen }: Rows) {
+  return (
+    <ul className="flex flex-col gap-0.5">
       {items.map((item) => {
         const current = item.id === currentId;
         return (
@@ -62,10 +81,10 @@ export function WaitingList({
                 {...(current ? { className: "lg:bg-surface" } : {})}
               />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-body-sm font-medium text-ink">
+                <span className="block text-body-sm font-medium break-words text-ink">
                   {item.title}
                 </span>
-                <span className="block truncate text-meta text-muted">
+                <span className="block text-meta break-words text-muted">
                   {sublineOf(item)}
                 </span>
               </span>
@@ -123,7 +142,7 @@ export function DecidedHere({
                 <Mark className="size-4" strokeWidth={2.25} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-body-sm font-medium text-body">
+                <span className="block text-body-sm font-medium break-words text-body">
                   {item.title}
                 </span>
                 <span className="block text-meta text-muted">
