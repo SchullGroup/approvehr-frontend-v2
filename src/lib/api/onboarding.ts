@@ -276,23 +276,18 @@ export const onboardingApi = {
     }),
 
   /**
-   * Close the checklist through the gated door: refuses with a 422 while
-   * anything mandatory is outstanding or either sign-off is missing, naming
-   * it in the message and in `details.blockers`. On success the employee
-   * moves from `ONBOARDING` to `ACTIVE` in the same transaction.
+   * "Finish onboarding". Refuses with a 422 while anything mandatory is
+   * outstanding, naming it in the message and in `details.blockers`. On success
+   * somebody whose status is `ONBOARDING` becomes `ACTIVE` in the same
+   * transaction.
    *
-   * This is **not** what "Finish onboarding" on the screen calls — that
-   * button PATCHes the employee record directly and is deliberately not
-   * gated on the checklist (see its own comment), which the API agrees with:
-   * `employees/service.ts#update` closes the process from that side too, with
-   * no readiness check, whenever a status change moves somebody away from
-   * `ONBOARDING` by any path. This gated endpoint exists for a screen that
-   * wants that rigor, which is not this one yet.
+   * `signOff` because there is no screen for giving HR's and the manager's
+   * sign-offs separately: pressing the button is the sign-off.
    */
   complete: (id: string) =>
     request<ApiOnboardingProcess>(`/onboarding/${id}/complete`, {
       method: "POST",
-      body: {},
+      body: { signOff: true },
     }),
 
   /**
