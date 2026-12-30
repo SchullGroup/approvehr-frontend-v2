@@ -805,38 +805,38 @@ export function EmployeeRecord({
             ]}
           />
 
-          {grades.on && employee.salaryGradeId && (
-            <LedgerSection title="Place in the pay band">
-              <div className="max-w-xl">
-                <BandPosition
-                  key={employee.salaryGradeId}
-                  employeeId={employee.id}
-                  action={
-                    employee.grossMonthly === null &&
-                    employee.dailyRate == null &&
-                    currentGrade ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="self-start"
-                        onClick={() =>
-                          void onSave({
-                            grossMonthly: naira(currentGrade.midGrossKobo),
-                          })
-                        }
-                      >
-                        Set pay to the mid-point,{" "}
-                        <Money
-                          amount={naira(currentGrade.midGrossKobo)}
-                          decimals
-                        />
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              </div>
-            </LedgerSection>
-          )}
+          {grades.on &&
+            employee.salaryGradeId &&
+            employee.dailyRate == null && (
+              <LedgerSection title="Place in the pay band">
+                <div className="max-w-xl">
+                  <BandPosition
+                    key={employee.salaryGradeId}
+                    employeeId={employee.id}
+                    action={
+                      employee.grossMonthly === null && currentGrade ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="self-start"
+                          onClick={() =>
+                            void onSave({
+                              grossMonthly: naira(currentGrade.midGrossKobo),
+                            })
+                          }
+                        >
+                          Set pay to the mid-point,{" "}
+                          <Money
+                            amount={naira(currentGrade.midGrossKobo)}
+                            decimals
+                          />
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                </div>
+              </LedgerSection>
+            )}
 
           {reports.length > 0 && (
             <LedgerSection title="Who reports to them">
@@ -1281,7 +1281,9 @@ function Compensation({
   employee: Employee;
   connected: boolean;
 }) {
-  const preview = usePayPreview(employee.id);
+  /* By the day there is no month to work out until a payroll has their days. */
+  const daily = employee.dailyRate ?? null;
+  const preview = usePayPreview(daily === null ? employee.id : null);
   /* Reading your own pay and being able to change what the company deducts are
      different acts, and this card used to offer the second to anybody who could
      do the first. `MANAGE_PAY_STRUCTURE` is what `PATCH /payroll/settings`
@@ -1331,7 +1333,7 @@ function Compensation({
 
   return (
     <LedgerSection
-      title="Monthly pay"
+      title={daily === null ? "Monthly pay" : "Pay"}
       action={
         canManagePay ? (
           <TextLink href="/settings/payroll" className="text-body-sm">
@@ -1340,7 +1342,11 @@ function Compensation({
         ) : undefined
       }
     >
-      {connected && preview.loading && !live ? (
+      {daily !== null ? (
+        <Facts>
+          <PayLine label="Each day worked" value={daily} strong />
+        </Facts>
+      ) : connected && preview.loading && !live ? (
         <div className="flex flex-col gap-2">
           <Skeleton className="h-5 w-full" />
           <Skeleton className="h-5 w-full" />
