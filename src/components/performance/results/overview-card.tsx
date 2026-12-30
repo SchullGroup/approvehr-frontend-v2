@@ -38,7 +38,11 @@ export function OverviewCard({
 
   if (!overview) return null;
   if (!overview.canWrite) {
-    return connected && uses?.appraisals === false && canSwitch ? (
+    /* Said once, on the company's page, and not again on everybody's. */
+    return what.of === "COMPANY" &&
+      connected &&
+      uses?.appraisals === false &&
+      canSwitch ? (
       <p className="text-body-sm text-muted">
         Want these results summed up in words?{" "}
         <Link
