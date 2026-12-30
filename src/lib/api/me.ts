@@ -239,6 +239,8 @@ export type ClockInToday = {
   /** `HH:MM`, company zone. */
   clockIn: string | null;
   clockOut: string | null;
+  /** The app closed the day; nobody clocked out. Absent on an older server. */
+  clockOutByApp?: boolean;
   /** An earlier day clocked into and never out of. */
   earlierOpen: { date: string; clockIn: string } | null;
   /**

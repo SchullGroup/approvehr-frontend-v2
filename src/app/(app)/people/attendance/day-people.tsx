@@ -11,7 +11,11 @@ import {
   type StatusTone,
 } from "@/components/ui";
 import { timesLabel } from "@/lib/api/shifts";
-import type { ApiAttendancePolicy, ApiRosterRow } from "@/lib/api/attendance";
+import {
+  CLOSED_BY_APP,
+  type ApiAttendancePolicy,
+  type ApiRosterRow,
+} from "@/lib/api/attendance";
 import { formatDay, weekdayIn } from "@/lib/time";
 import { shortDate } from "@/lib/today";
 import {
@@ -255,7 +259,11 @@ function marksFor(row: ApiRosterRow, offOnRota: boolean): string[] {
     offOnRota && row.clockIn
       ? "Worked a rest day on their rota. It may be overtime."
       : "",
-    row.correctionNote ? `Corrected: ${row.correctionNote}` : "",
+    /* The app's own note on a day it closed. Nobody corrected anything, and the
+       line below says who closed it. */
+    row.correctionNote && !row.clockOutByApp
+      ? `Corrected: ${row.correctionNote}`
+      : "",
   ].filter(Boolean);
 }
 
@@ -309,6 +317,7 @@ function PersonFact({
         <>
           {" to "}
           <span className="tabular">{row.clockOut}</span>
+          {row.clockOutByApp && `, ${CLOSED_BY_APP.toLowerCase()}`}
         </>
       ) : over ? (
         ", no clock-out"

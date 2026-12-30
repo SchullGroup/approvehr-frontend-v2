@@ -24,10 +24,11 @@ import {
   type AppliedFilter,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
-import type {
-  ApiCorrectionRequest,
-  ApiHistoryRow,
-  HistoryStatusFilter,
+import {
+  CLOSED_BY_APP,
+  type ApiCorrectionRequest,
+  type ApiHistoryRow,
+  type HistoryStatusFilter,
 } from "@/lib/api/attendance";
 import {
   STATUS_LABEL,
@@ -296,6 +297,11 @@ export function MyAttendanceHistoryPanel() {
                       </TD>
                       <TD align="right" className="tabular text-ink">
                         {row.clockOut}
+                        {row.clockOutByApp && (
+                          <span className="block text-meta text-muted">
+                            {CLOSED_BY_APP}
+                          </span>
+                        )}
                       </TD>
                       <TD align="right" className="w-16 py-1">
                         {dayActions(row)}
@@ -317,6 +323,11 @@ export function MyAttendanceHistoryPanel() {
                       {dayLabel(row.date)}
                     </p>
                     <div className="mt-0.5">{dayStatus(row)}</div>
+                    {row.clockOutByApp && (
+                      <p className="mt-0.5 text-meta text-muted">
+                        {CLOSED_BY_APP}
+                      </p>
+                    )}
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <span className="tabular text-body-sm text-body">
