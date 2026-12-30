@@ -16,6 +16,7 @@ import {
   Download,
   FileUp,
   KeyRound,
+  ListChecks,
   Plus,
   RotateCcw,
   Search,
@@ -58,6 +59,7 @@ import {
 import { useDepartments } from "@/lib/store/departments";
 import { useWorkLocations } from "@/lib/store/work-locations";
 import { locationColumnUseful } from "@/lib/location-column";
+import { TidyLine } from "./tidy/tidy-line";
 import { useListQuery } from "@/lib/use-list-query";
 import { fullName, missingForPayroll, type Employee } from "@/lib/types";
 import { employmentDot, employmentStatusLook } from "@/lib/employment-status";
@@ -385,6 +387,11 @@ export function Directory({
                   available: invite.offered,
                 },
                 {
+                  label: "Tidy records",
+                  icon: <ListChecks />,
+                  href: "/people/tidy",
+                },
+                {
                   /* The screen's own filters, so the file covers exactly the
                      people the list is showing, every page of them. */
                   label: "Download this list",
@@ -502,6 +509,8 @@ export function Directory({
             </Select>
           </Field>
         </FilterBar>
+
+        {view === "incomplete" && <TidyLine />}
 
         {/* The table is the part that says who is on the payroll, so it is not
           said until the directory has answered. After a failure the old page

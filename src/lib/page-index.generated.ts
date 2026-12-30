@@ -239,7 +239,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/people/incomplete",
     "title": "Incomplete records",
-    "description": "Everybody missing a bank account, pension PIN or TIN."
+    "description": "Everybody whose record is missing something payroll needs."
   },
   {
     "href": "/people/leave",
