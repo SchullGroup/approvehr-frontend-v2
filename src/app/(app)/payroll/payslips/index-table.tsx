@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { payslipsZip } from "@/lib/api/exports";
 import { useCan } from "@/lib/permissions";
@@ -46,6 +46,7 @@ import {
   usePayrollRuns,
   useRunPayslips,
 } from "@/lib/store/payroll";
+import { mainFirst } from "@/lib/payroll/run-stage";
 import { formatDay } from "@/lib/time";
 import { useListQuery } from "@/lib/use-list-query";
 import { SendPayslips } from "./send-panel";
@@ -112,7 +113,8 @@ export function PayslipRoute() {
 function PayslipIndex() {
   const router = useRouter();
   const runsState = usePayrollRuns();
-  const { runs, loading, error, connected } = runsState;
+  const { loading, error, connected } = runsState;
+  const runs = useMemo(() => mainFirst(runsState.runs), [runsState.runs]);
   /* Both, matching the API's own gate exactly. `EXPORT_DATA` alone gets the
      staff register; a payslip file is money and needs the money permission
      too. */
@@ -131,8 +133,8 @@ function PayslipIndex() {
     pageSize: 25,
   });
 
-  /* Derived rather than stored: the newest run until somebody picks another,
-     which needs no effect and cannot go stale when the list reloads. */
+  /* Derived rather than stored: the newest month's main payroll until somebody
+     picks another, which needs no effect and cannot go stale when the list reloads. */
   /* `?run=` is where a payslip sends you back to: the month you were looking at, not the newest. Ignored
      if it names a run this company does not have. */
   const fromAddress = useSearchParams().get("run");
@@ -250,7 +252,9 @@ function PayslipIndex() {
 
       {run && (
         <LedgerHead
-          title={`${periodLabel(run.period)} payslips`}
+          title={`${periodLabel(run.period)} payslips${
+            extraRunLabel(run) ? ` (${extraRunLabel(run)!})` : ""
+          }`}
           figure={
             sent === undefined || inRun === undefined ? (
               <Skeleton className="h-10 w-48" />

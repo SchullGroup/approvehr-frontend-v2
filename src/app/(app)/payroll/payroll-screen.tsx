@@ -44,8 +44,11 @@ import {
   type PayrollRun,
 } from "@/lib/api/payroll";
 import {
+  extrasBeside,
   focusOf,
+  isMainRun,
   isOpenRun,
+  mainFirst,
   nextPeriod,
   runStage,
 } from "@/lib/payroll/run-stage";
@@ -70,7 +73,8 @@ import { useStartPayroll } from "./runs/new/use-start-payroll";
  *
  * `focusOf` picks it, and the card at the top says how much, whose turn it is
  * and what to press, with the same words and the same rule as the page it opens
- * (`runStage`).
+ * (`runStage`). It is a month's main payroll; the extra ones beside it, a bonus or
+ * a settlement for a few people, are listed straight under it.
  *
  * `GET /payroll/runs` requires `VIEW_SALARIES`, so this asks for it first. The
  * demo has no API to refuse anybody, and this is what gates it there.
@@ -79,7 +83,9 @@ export function PayrollScreen() {
   const router = useRouter();
   const canView = useCan("VIEW_SALARIES");
   const canPrepare = useCan("RUN_PAYROLL");
-  const { runs, loading, error, connected, reload } = usePayrollRuns();
+  const list = usePayrollRuns();
+  const { loading, error, connected, reload } = list;
+  const runs = useMemo(() => mainFirst(list.runs), [list.runs]);
   const today = workingToday(connected, useOrgTimezone());
   const toast = useToast();
   const actions = usePayrollActions();
@@ -114,13 +120,16 @@ export function PayrollScreen() {
   }
 
   const focus = useMemo(() => focusOf(runs, today.slice(0, 7)), [runs, today]);
+  const extras = useMemo(
+    () => (focus.run ? extrasBeside(focus.run, runs) : []),
+    [focus, runs],
+  );
+  const shownAbove = new Set([focus.run?.id, ...extras.map((run) => run.id)]);
   const others = runs.filter(
     (run) =>
-      run.id !== focus.run?.id && (isOpenRun(run) || run.status === "APPROVED"),
+      !shownAbove.has(run.id) && (isOpenRun(run) || run.status === "APPROVED"),
   );
-  const past = runs.filter(
-    (run) => run.id !== focus.run?.id && !isOpenRun(run),
-  );
+  const past = runs.filter((run) => !shownAbove.has(run.id) && !isOpenRun(run));
   const months = useMemo(() => netByMonth(runs), [runs]);
   /* What the last finished month cost, extra payrolls included. One still open can change. */
   const latest = useMemo(() => lastFinishedMonth(runs), [runs]);
@@ -172,13 +181,26 @@ export function PayrollScreen() {
             <span className="sr-only">Loading payroll</span>
           </>
         ) : error && runs.length === 0 ? null : focus.run ? (
-          <FocusCard run={focus.run} />
+          <FocusCard run={focus.run} extras={extras} />
         ) : (
           <NextMonthCard period={focus.period} canPrepare={canPrepare} />
         )}
 
+        {focus.run && extras.length > 0 && (
+          <RunRows
+            title={`Extra payrolls for ${periodLabel(focus.run.period)}`}
+            sameMonth
+            runs={extras}
+            /* Nothing is left to do on the main one, so this is the thing to do. */
+            lead={focus.run.status === "PAID"}
+            canPrepare={canPrepare}
+            onCancel={setCancelling}
+          />
+        )}
+
         {others.length > 0 && (
-          <OtherRuns
+          <RunRows
+            title="Not finished"
             runs={others}
             canPrepare={canPrepare}
             onCancel={setCancelling}
@@ -231,23 +253,34 @@ export function PayrollScreen() {
 /** How many unfinished payrolls get a row before the rest are only counted. */
 const OTHERS_SHOWN = 3;
 
-/** Everything else that still needs somebody, beside the card above. */
-function OtherRuns({
+/** Payrolls listed under the card above, each with the way into it. */
+function RunRows({
+  title,
   runs: rows,
+  sameMonth = false,
+  lead = false,
   canPrepare,
   onCancel,
 }: {
+  title: string;
   runs: readonly PayrollRun[];
+  /** The heading names their month, so a row is only what it was for. */
+  sameMonth?: boolean;
+  /** Whether the first one that needs somebody has the page's main button. */
+  lead?: boolean;
   canPrepare: boolean;
   onCancel: (run: PayrollRun) => void;
 }) {
   const shown = rows.slice(0, OTHERS_SHOWN);
   const hidden = rows.length - shown.length;
+  const leading = lead ? shown.find((run) => run.status !== "PAID") : undefined;
   return (
-    <LedgerSection title="Not finished">
+    <LedgerSection title={title}>
       <ul className="divide-y divide-line border-y border-line">
         {shown.map((run) => {
-          const extra = extraRunLabel(run);
+          const month = periodLabel(run.period);
+          const extra =
+            extraRunLabel(run) ?? (isMainRun(run) ? null : "Extra payroll");
           return (
             <li
               key={run.id}
@@ -255,20 +288,23 @@ function OtherRuns({
             >
               <div className="min-w-0 flex-1">
                 <p className="text-body-sm font-medium text-ink">
-                  {periodLabel(run.period)}
-                  {extra ? ` (${extra})` : ""}
+                  {!extra ? month : sameMonth ? extra : `${month} (${extra})`}
                 </p>
                 <p className="tabular text-meta text-muted">
                   {formatKobo(run.netKobo)}, {paidPeopleLabel(run)}
                 </p>
               </div>
               <RunStatusBadge status={run.status} />
-              <ButtonLink href={runHref(run)} size="sm" variant="secondary">
+              <ButtonLink
+                href={runHref(run)}
+                size="sm"
+                variant={run === leading ? "accent" : "secondary"}
+              >
                 {run.status === "APPROVED" ? "Pay" : "Open"}
               </ButtonLink>
               {canPrepare && isOpenRun(run) && (
                 <OverflowMenu
-                  label={`More actions for ${periodLabel(run.period)}`}
+                  label={`More actions for ${sameMonth && extra ? extra : month}`}
                   items={[
                     {
                       key: "cancel",
@@ -292,7 +328,14 @@ function OtherRuns({
 }
 
 /** The payroll that needs somebody now, and the one button for this reader. */
-function FocusCard({ run }: { run: PayrollRun }) {
+function FocusCard({
+  run,
+  extras,
+}: {
+  run: PayrollRun;
+  /** The month's extra payrolls, listed under this one. */
+  extras: readonly PayrollRun[];
+}) {
   const timeZone = useOrgTimezone();
   const canPrepare = useCan("RUN_PAYROLL");
   const canApprove = useCan("APPROVE_PAYROLL");
@@ -311,6 +354,7 @@ function FocusCard({ run }: { run: PayrollRun }) {
   const extra = extraRunLabel(run);
   const { start, starting } = useStartPayroll();
   const next = nextPeriod(run.period);
+  const extraWaiting = extras.some((other) => other.status !== "PAID");
 
   const button = {
     fix: { label: "Review", main: true },
@@ -360,8 +404,9 @@ function FocusCard({ run }: { run: PayrollRun }) {
               >
                 {button.label}
               </ButtonLink>
-              {/* Paid is not the end of the road: the next month is one press away. */}
-              {stage === "paid" && canPrepare && (
+              {/* Paid is not the end of the road: the next month is one press away,
+                  once the month's extra payrolls are paid too. */}
+              {stage === "paid" && canPrepare && !extraWaiting && (
                 <Button
                   variant="accent"
                   disabled={starting !== null}
