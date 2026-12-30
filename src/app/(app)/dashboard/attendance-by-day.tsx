@@ -50,7 +50,8 @@ export function AttendanceByDay() {
     )
     .slice(-10);
   /* Nobody clocks in here, so ten empty columns would say nothing. */
-  if (month.error || days.every((day) => day.present + day.late === 0)) return null;
+  if (month.error || days.every((day) => day.present + day.late === 0))
+    return null;
 
   return (
     <Card as="article" className="h-full">
