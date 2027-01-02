@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "@/lib/api/client";
 import {
   signaturesApi,
+  type ApiSentDocument,
+  type ApiSentDocumentDetail,
   type ApiSignature,
   type ApiSignatureStatus,
 } from "@/lib/api/signatures";
@@ -134,6 +136,26 @@ export function useSignatures(
   return read;
 }
 
+/** Everything sent, one row a document. Only for whoever may send. */
+export function useSentDocuments(enabled: boolean): Read<ApiSentDocument[]> {
+  const { isConnected } = useSession();
+  const load = useCallback(
+    (signal: AbortSignal) => signaturesApi.sent(signal),
+    [],
+  );
+  return useRead("sent", isConnected && enabled, load);
+}
+
+/** One of them, with everybody it was sent to. */
+export function useSentDocument(id: string): Read<ApiSentDocumentDetail> {
+  const { isConnected } = useSession();
+  const load = useCallback(
+    (signal: AbortSignal) => signaturesApi.sentDocument(id, signal),
+    [id],
+  );
+  return useRead(`sent|${id}`, isConnected, load);
+}
+
 /**
  * Whether this person has any signature at all — one fact about them, cached
  * for the session.
@@ -256,6 +278,22 @@ export function useSignatureMutations() {
       async (id: string) => {
         guard();
         return signaturesApi.cancel(id);
+      },
+      [guard],
+    ),
+
+    remind: useCallback(
+      async (documentId: string) => {
+        guard();
+        return signaturesApi.remind(documentId);
+      },
+      [guard],
+    ),
+
+    takeBack: useCallback(
+      async (documentId: string) => {
+        guard();
+        return signaturesApi.takeBack(documentId);
       },
       [guard],
     ),

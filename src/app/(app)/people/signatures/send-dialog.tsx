@@ -1,18 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Send, X } from "lucide-react";
+import { Send } from "lucide-react";
 import {
   Button,
-  Checkbox,
   Field,
+  FieldSet,
   FileField,
   Input,
   Modal,
-  SearchPicker,
   Textarea,
   useToast,
-  type PickerOption,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -20,11 +18,18 @@ import {
   SIGNABLE_ACCEPT,
   SIGNABLE_CONTENT_TYPE,
   SIGNATURE_KIND,
+  type ApiSentToMany,
 } from "@/lib/api/signatures";
 import type { InlineFile } from "@/lib/api/uploads";
-import { useEmployeeSearch } from "@/lib/store/employees-api";
 import { useSignatureMutations } from "@/lib/store/signatures";
 import { useOpenSession } from "@/lib/use-open-session";
+import {
+  NOBODY,
+  SignerPicker,
+  hasSigners,
+  sendLabel,
+  type Signers,
+} from "./signer-picker";
 
 /**
  * Send a document for signature.
@@ -55,12 +60,11 @@ import { useOpenSession } from "@/lib/use-open-session";
  * not a permission at all. An administrator holding everything can put a
  * contract in front of anybody and cannot sign one on their behalf.
  *
- * ## The picker is the whole directory, and here that is right
+ * ## One person, a department, or everybody
  *
- * Unlike a one-to-one, which follows the reporting line, HR sends a contract to
- * whoever the contract is with. The API's only constraint is that the person
- * exists and is not archived. `Picker` searches, which a `<select>` of two
- * hundred people does not.
+ * A contract goes to one person; a Code of Conduct goes to the whole company, and
+ * used to mean opening this sixty times. Each person still gets their own request
+ * and signs for themselves: what is shared is the document.
  *
  * ## It is a new form every time it is opened
  *
@@ -81,7 +85,8 @@ import { useOpenSession } from "@/lib/use-open-session";
 type SendDialogProps = {
   open: boolean;
   onClose: () => void;
-  onSent: () => void;
+  /** What came of it, for the screen to show. */
+  onSent: (sent: ApiSentToMany) => void;
 };
 
 export function SendDialog(props: SendDialogProps) {
@@ -91,25 +96,9 @@ export function SendDialog(props: SendDialogProps) {
 
 function SendForm({ open, onClose, onSent }: SendDialogProps) {
   const mutations = useSignatureMutations();
-  /* Found by typing. This was the first two hundred people, which is the API's
-     page ceiling, so the two hundred and first could not be sent a contract. */
-  const search = useEmployeeSearch();
   const toast = useToast();
 
-  /* Everybody chosen so far, in the order they were picked. */
-  const [signers, setSigners] = useState<PickerOption[]>([]);
-  /* The whole directory, resolved on the server, instead of a list. */
-  const [everyone, setEveryone] = useState(false);
-  const chosen = new Set(signers.map((signer) => signer.value));
-
-  const addSigner = (option: PickerOption) =>
-    setSigners((current) =>
-      current.some((signer) => signer.value === option.value)
-        ? current
-        : [...current, option],
-    );
-  const removeSigner = (value: string) =>
-    setSigners((current) => current.filter((signer) => signer.value !== value));
+  const [signers, setSigners] = useState<Signers>(NOBODY);
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [dueDate, setDueDate] = useState("");
@@ -132,7 +121,7 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
       : null;
 
   const ready =
-    (everyone || signers.length > 0) &&
+    hasSigners(signers) &&
     title.trim() !== "" &&
     file !== null &&
     wrongType === null &&
@@ -142,32 +131,33 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
     if (!file) return;
     setBusy(true);
     setFailure(null);
-    const recipients = everyone
-      ? { everyone: true as const }
-      : { signerIds: signers.map((signer) => signer.value) };
     try {
       const sent = await mutations.send({
         title: title.trim(),
         message: message.trim() === "" ? null : message.trim(),
+        audience: signers.audience,
+        departmentIds:
+          signers.audience === "DEPARTMENTS" ? signers.departmentIds : [],
+        employeeIds:
+          signers.audience === "PEOPLE" ? [...signers.people.keys()] : [],
         dueDate: dueDate === "" ? null : dueDate,
         documentBase64: file.contentBase64,
         contentType: file.mimeType,
-        ...recipients,
       });
-      /* Who, by name, when it is a few. A toast that says "12 people" after a
-         list of twelve names is the confirmation somebody asked for; for the
-         whole directory the count is the only honest thing to show. */
-      const only = signers.length === 1 ? signers[0] : undefined;
-      toast.push({
-        tone: "success",
-        title: "Sent for signature",
-        detail: everyone
-          ? `Everyone on the directory (${String(sent.length)} people) will see it under Signatures.`
-          : only
-            ? `${only.label} will see it under Signatures.`
-            : `${String(sent.length)} people will see it under Signatures.`,
-      });
-      onSent();
+      /* To one person, who, by name: that is the thing somebody wants confirmed.
+         To several, the screen says how many it reached. */
+      if (sent.sent === 1) {
+        const name = [...signers.people.values()][0];
+        toast.push({
+          tone: "success",
+          title: "Sent for signature",
+          detail:
+            signers.audience === "PEOPLE" && signers.people.size === 1 && name
+              ? `${name} will see it under Signatures.`
+              : "It will appear under Signatures.",
+        });
+      }
+      onSent(sent);
     } catch (error) {
       setFailure(
         error instanceof ApiError
@@ -193,11 +183,7 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
             onClick={() => void send()}
           >
             <Send aria-hidden="true" className="size-4" />
-            {everyone
-              ? "Send to everyone"
-              : signers.length > 1
-                ? `Send to ${String(signers.length)} people`
-                : "Send it"}
+            {sendLabel(signers)}
           </Button>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
@@ -206,52 +192,9 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
       }
     >
       <div className="flex flex-col gap-4">
-        <Field label="Who signs it" required>
-          <div className="flex flex-col gap-3">
-            {!everyone && (
-              <SearchPicker
-                selected={null}
-                onSelect={addSigner}
-                onQueryChange={search.search}
-                options={search.options.filter(
-                  (option) => !chosen.has(option.value),
-                )}
-                pending={search.pending}
-                failed={search.failed}
-                onRetry={search.retry}
-                more={search.more}
-                placeholder="Search for somebody, then add them"
-                aria-label="Who signs it"
-              />
-            )}
-            {!everyone && signers.length > 0 && (
-              <ul aria-label="Chosen to sign" className="flex flex-wrap gap-2">
-                {signers.map((signer) => (
-                  <li
-                    key={signer.value}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-line bg-sunken py-1 pl-3 pr-1.5 text-body-sm text-ink"
-                  >
-                    {signer.label}
-                    <button
-                      type="button"
-                      aria-label={`Take ${signer.label} off`}
-                      onClick={() => removeSigner(signer.value)}
-                      className="grid size-5 place-items-center rounded-full text-faint hover:text-ink"
-                    >
-                      <X aria-hidden="true" className="size-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <Checkbox
-              checked={everyone}
-              onChange={(event) => setEveryone(event.target.checked)}
-              label="Everyone on the directory"
-              description="Each active employee gets their own copy. People who have left are skipped."
-            />
-          </div>
-        </Field>
+        <FieldSet legend="Who signs it">
+          <SignerPicker value={signers} onChange={setSigners} />
+        </FieldSet>
 
         <Field label="What it is" required>
           <Input

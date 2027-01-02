@@ -4,7 +4,12 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { CURRENT_USER, EMPLOYEES, employeeById } from "@/lib/mock/people";
 import { seedRolesFor } from "@/lib/mock/roles";
 import type { Employee } from "@/lib/types";
-import { SessionExpiredError, onAuthChange, tokens } from "@/lib/api/client";
+import {
+  ApiError,
+  SessionExpiredError,
+  onAuthChange,
+  tokens,
+} from "@/lib/api/client";
 import { auth, type ApiUser } from "@/lib/api/endpoints";
 import { clearSharedResources } from "@/lib/shared-resource";
 
@@ -44,7 +49,12 @@ import { clearSharedResources } from "@/lib/shared-resource";
  * for the general form.
  */
 
-export type SessionStatus = "loading" | "signed_in" | "signed_out";
+/**
+ * `unreachable` is a stored session nobody could answer for: the server was restarting, the network
+ * was down, or it said "too many requests". The person is still signed in and is told so.
+ */
+export type SessionStatus =
+  "loading" | "signed_in" | "signed_out" | "unreachable";
 export type SessionMode = "api" | "offline";
 
 type State = {
@@ -83,9 +93,12 @@ function set(next: State) {
  * their first request failed.
  */
 async function restore() {
+  if (reconnect) clearTimeout(reconnect);
+  reconnect = null;
   if (tokens.has()) {
     try {
       const me = await auth.me();
+      tries = 0;
       set({
         status: "signed_in",
         mode: "api",
@@ -99,10 +112,14 @@ async function restore() {
            genuinely dead. `client.ts` has already cleared it; clearing again
            here is just belt-and-suspenders. */
         tokens.clear();
+      } else if (isNoAnswer(error)) {
+        /* The API being unreachable, not a bad token. This used to fall through
+           to the sign-in page, which is what "it keeps logging me out" was: a
+           reload that was refused as one request too many asked for a password
+           the session did not need. */
+        askAgain(error);
+        return;
       }
-      /* Anything else — a plain `ApiError` from a network failure or a 5xx —
-         is the API being unreachable, not a bad token. Keep it and fall
-         through to offline mode. */
     }
   }
 
@@ -123,6 +140,45 @@ async function restore() {
   }
 
   set({ status: "signed_out", mode: "api", user: null, employeeId: null });
+}
+
+/** Seconds between tries, for an answer that does not say how long to wait. */
+const RECONNECT_SECONDS = [2, 5, 10, 20, 30];
+/** The longest it waits before looking again, whatever the server asked for. */
+const LONGEST_WAIT_SECONDS = 60;
+let reconnect: ReturnType<typeof setTimeout> | null = null;
+let tries = 0;
+
+/** No answer about this session, as opposed to the answer "no". */
+function isNoAnswer(error: unknown): error is ApiError {
+  if (!(error instanceof ApiError) || !tokens.has()) return false;
+  /* A development build with the API off has the demo to offer instead. */
+  if (DEMO_ENABLED && error.status === 0) return false;
+  return (
+    error.status === 0 ||
+    error.status === 408 ||
+    error.status === 429 ||
+    error.status >= 500
+  );
+}
+
+function askAgain(error: ApiError) {
+  const asked = error.retryAfterSeconds;
+  const wait = Math.min(
+    asked ??
+      RECONNECT_SECONDS[Math.min(tries, RECONNECT_SECONDS.length - 1)] ??
+      LONGEST_WAIT_SECONDS,
+    LONGEST_WAIT_SECONDS,
+  );
+  /* One quick miss is only a longer spinner. */
+  if (tries > 0 || wait > 3) set({ ...LOADING, status: "unreachable" });
+  tries += 1;
+  reconnect = setTimeout(() => void restore(), Math.max(1, wait) * 1000);
+}
+
+/** Look again now: the button, and the network coming back. */
+export function retrySession(): void {
+  if (cache.status === "unreachable") void restore();
 }
 
 /**
@@ -179,6 +235,7 @@ function subscribe(listener: () => void) {
   if (!hydrated) {
     hydrated = true;
     queueMicrotask(() => void restore());
+    window.addEventListener("online", retrySession);
   }
   /* Tokens can change from another tab, or from the client clearing them after a
      failed refresh. Either must re-render the gate. */
@@ -408,6 +465,8 @@ export function useSession() {
      */
     isLoading: state.status === "loading",
     isSignedIn: state.status === "signed_in",
+    /** Signed in, as far as anybody knows, with nobody to confirm it yet. */
+    isUnreachable: state.status === "unreachable",
     /** True when talking to the API rather than the seed data. */
     isConnected: state.mode === "api" && state.status === "signed_in",
     user: state.user,

@@ -60,7 +60,7 @@ const saidWhy = (failure: unknown): string =>
  *
  * Deciding opens the next one by itself, so a morning's approvals are one run of
  * decisions rather than a trip back to the list after each. The order is the
- * server's: a deadline first, then whatever has waited longest.
+ * server's: people's requests, the longest wait first, then holidays.
  *
  * Nothing about the queue lives here. A leave row *is* the leave request, and a
  * payroll or a loan is decided through its own module, so deciding here is the

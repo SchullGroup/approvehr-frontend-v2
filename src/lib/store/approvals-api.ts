@@ -14,6 +14,7 @@ import {
   buildApprovalQueue,
   decidedItems,
   moduleOf,
+  peopleFirst,
   queueItemFromApproval,
   toQueueItem,
   type QueueItem,
@@ -216,7 +217,11 @@ export function useApprovalQueue(
       ]);
       if (ticket !== latest.current) return;
       setState({
-        items: list.rows.map((row) => queueItemFromApproval(row, timeZone)),
+        /* The API's order. Grouped again here so that what opens next is always
+           the next row on screen. */
+        items: peopleFirst(
+          list.rows.map((row) => queueItemFromApproval(row, timeZone)),
+        ),
         counts: {
           pending: summary.pending,
           withDeadline: summary.withDeadline,

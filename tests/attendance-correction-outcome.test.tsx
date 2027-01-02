@@ -395,3 +395,27 @@ describe("the form leaves the order of the two times to the server", () => {
     });
   });
 });
+
+/* The app closes a forgotten day at the end of its hours, so every one said 17:00
+   and read as somebody leaving on the dot. */
+describe("a day the app closed", () => {
+  it("says so beside the time, and says nothing on a day they clocked out of", () => {
+    current.rows = [
+      day("2026-06-10", { clockOutByApp: true }),
+      day("2026-06-09"),
+    ];
+    panel();
+    const [closed, own] = within(screen.getByRole("table"))
+      .getAllByRole("row")
+      .slice(1);
+    expect(closed).toHaveTextContent("17:00Closed by the app");
+    expect(own).toHaveTextContent("17:00");
+    expect(own).not.toHaveTextContent("Closed by the app");
+  });
+
+  it("says it on a phone too", () => {
+    current.rows = [day("2026-06-10", { clockOutByApp: true })];
+    panel();
+    expect(screen.getByRole("listitem")).toHaveTextContent("Closed by the app");
+  });
+});

@@ -25,11 +25,14 @@ import {
   useToast,
   LoadState,
   rowClick,
+  SentScene,
+  SuccessDialog,
   type StatusTone,
 } from "@/components/ui";
 import { ExportButton } from "@/components/portal/export-button";
 import { PageBody, PageHeader } from "@/components/portal/shell";
 import { SendDialog } from "./send-dialog";
+import { SentDrawer } from "./sent-drawer";
 import { ApiError } from "@/lib/api/client";
 import {
   SIGNATURE_KIND,
@@ -37,11 +40,14 @@ import {
   STATUS_LABELS,
   fingerprintHalves,
   signaturesApi,
+  type ApiSentDocument,
+  type ApiSentToMany,
   type ApiSignature,
   type ApiSignatureStatus,
 } from "@/lib/api/signatures";
 import {
   useMySignatures,
+  useSentDocuments,
   useSignatureMutations,
   useSignatures,
 } from "@/lib/store/signatures";
@@ -113,9 +119,7 @@ export function SignatureStatus({ record }: { record: ApiSignature }) {
       ? record.status === "PENDING" && record.dueDate
         ? `${STATUS_LABELS.PENDING}, due ${formatDay(record.dueDate)}`
         : STATUS_LABELS[record.status]
-      : late === 0
-        ? "Due today"
-        : `${late} ${late === 1 ? "day" : "days"} overdue`;
+      : lateWords(late);
   if (late !== null && late > 0)
     return (
       <StatusLine tone="overdue" className="text-danger-text">
@@ -123,6 +127,12 @@ export function SignatureStatus({ record }: { record: ApiSignature }) {
       </StatusLine>
     );
   return <StatusLine tone={DOT[record.status]}>{words}</StatusLine>;
+}
+
+function lateWords(days: number): string {
+  return days === 0
+    ? "Due today"
+    : `${String(days)} ${days === 1 ? "day" : "days"} overdue`;
 }
 
 /**
@@ -141,8 +151,15 @@ export function overdueBy(
   record: ApiSignature,
   timeZone: string,
 ): number | null {
-  if (record.status !== "PENDING" || !record.dueDate) return null;
-  const due = Date.parse(`${record.dueDate}T00:00:00Z`);
+  return daysLate(
+    record.status === "PENDING" ? record.dueDate : null,
+    timeZone,
+  );
+}
+
+function daysLate(dueDate: string | null, timeZone: string): number | null {
+  if (!dueDate) return null;
+  const due = Date.parse(`${dueDate}T00:00:00Z`);
   if (Number.isNaN(due)) return null;
   /* `dueDate` is a calendar fact, pinned to UTC midnight — not an instant,
      so it is never read through the company's zone. Only "today" is: the
@@ -161,15 +178,26 @@ export function SignaturesScreen() {
   const [signing, setSigning] = useState<ApiSignature | null>(null);
   const [sending, setSending] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const sent = useSentDocuments(canManage);
+  const [documentId, setDocumentId] = useState<string | null>(null);
+  const [reached, setReached] = useState<ApiSentToMany | null>(null);
 
-  const read = tab === "mine" ? mine : all;
+  /* Whoever can send sees one row a document, not one a person: a Code of
+     Conduct sent to sixty people is one thing that is 42 signatures along. */
+  const grouped = tab === "all" && canManage;
+  const read = grouped ? sent : tab === "mine" ? mine : all;
   const opened =
-    [...(mine.data ?? []), ...(all.data ?? [])].find(
-      (record) => record.id === openId,
-    ) ?? null;
+    [
+      ...(mine.data ?? []),
+      ...(all.data ?? []),
+      ...(sent.data ?? []).flatMap((each) => each.only ?? []),
+    ].find((record) => record.id === openId) ?? null;
+  const openedDocument =
+    sent.data?.find((each) => each.id === documentId) ?? null;
   const reload = () => {
     mine.reload();
     all.reload();
+    sent.reload();
   };
 
   return (
@@ -248,15 +276,34 @@ export function SignaturesScreen() {
               </TH>
             </THead>
             <TBody>
-              {read.data.map((record) => (
-                <SignatureRow
-                  key={record.id}
-                  record={record}
-                  showSigner={tab === "all"}
-                  onOpen={() => setOpenId(record.id)}
-                  onSign={() => setSigning(record)}
-                />
-              ))}
+              {grouped
+                ? (sent.data ?? []).map((document) => {
+                    const { only } = document;
+                    return only ? (
+                      <SignatureRow
+                        key={document.id}
+                        record={only}
+                        showSigner
+                        onOpen={() => setOpenId(only.id)}
+                        onSign={() => setSigning(only)}
+                      />
+                    ) : (
+                      <DocumentRow
+                        key={document.id}
+                        document={document}
+                        onOpen={() => setDocumentId(document.id)}
+                      />
+                    );
+                  })
+                : ((tab === "mine" ? mine : all).data ?? []).map((record) => (
+                    <SignatureRow
+                      key={record.id}
+                      record={record}
+                      showSigner={tab === "all"}
+                      onOpen={() => setOpenId(record.id)}
+                      onSign={() => setSigning(record)}
+                    />
+                  ))}
             </TBody>
           </TableWrap>
         )}
@@ -270,6 +317,23 @@ export function SignaturesScreen() {
         }}
         onChanged={reload}
       />
+      <SentDrawer
+        document={openedDocument}
+        onClose={() => setDocumentId(null)}
+        onChanged={reload}
+      />
+      <SuccessDialog
+        open={reached !== null}
+        onClose={() => setReached(null)}
+        scene={<SentScene />}
+        title={reached ? `Sent to ${String(reached.sent)} people` : ""}
+        line={reached ? sentLine(reached) : undefined}
+        actions={
+          <Button variant="accent" onClick={() => setReached(null)}>
+            Done
+          </Button>
+        }
+      />
       {signing && (
         <SignDialog
           /* Keyed so signing a different document remounts with fresh
@@ -280,8 +344,7 @@ export function SignaturesScreen() {
           onClose={() => setSigning(null)}
           onDone={() => {
             setSigning(null);
-            mine.reload();
-            all.reload();
+            reload();
           }}
         />
       )}
@@ -290,17 +353,88 @@ export function SignaturesScreen() {
       <SendDialog
         open={sending}
         onClose={() => setSending(false)}
-        onSent={() => {
+        onSent={(result) => {
           setSending(false);
+          if (result.sent > 1) setReached(result);
           /* Both, and then the tab moves. What was just sent is not waiting
              on the sender, so leaving them on "Waiting on me" would answer a
              successful send with an empty screen. */
-          mine.reload();
-          all.reload();
+          reload();
           setTab("all");
         }}
       />
     </>
+  );
+}
+
+/** What is worth knowing about who it did not reach, or nothing. */
+function sentLine(sent: ApiSentToMany): string | undefined {
+  const parts = [
+    ...(sent.alreadyHad > 0
+      ? [`${String(sent.alreadyHad)} already had it.`]
+      : []),
+    ...(sent.noSignIn > 0
+      ? [
+          `${String(sent.noSignIn)} ${sent.noSignIn === 1 ? "has" : "have"} no sign-in, so cannot sign yet.`,
+        ]
+      : []),
+  ];
+  return parts.length > 0 ? parts.join(" ") : undefined;
+}
+
+/** A document several people were sent: how many have signed, and whether it is late. */
+function DocumentRow({
+  document,
+  onOpen,
+}: {
+  document: ApiSentDocument;
+  onOpen: () => void;
+}) {
+  const timeZone = useOrgTimezone();
+  const { progress } = document;
+  const asked = progress.total - progress.cancelled;
+  const late = daysLate(
+    progress.waiting > 0 ? document.dueDate : null,
+    timeZone,
+  );
+  const overdue = late !== null && late > 0;
+  const status = (
+    <StatusLine
+      tone={
+        asked === 0
+          ? "quiet"
+          : overdue
+            ? "overdue"
+            : progress.waiting > 0
+              ? "waiting"
+              : "good"
+      }
+      className={overdue ? "text-danger-text" : undefined}
+    >
+      {asked === 0
+        ? STATUS_LABELS.CANCELLED
+        : [
+            `${String(progress.signed)} of ${String(asked)} signed`,
+            late === null ? null : lateWords(late).toLowerCase(),
+          ]
+            .filter(Boolean)
+            .join(", ")}
+    </StatusLine>
+  );
+  return (
+    <TR interactive onClick={rowClick(onOpen)}>
+      <TDPrimary
+        title={
+          <button type="button" onClick={onOpen} className="text-left">
+            {document.title}
+          </button>
+        }
+        subtitle={<span className="sm:hidden">{status}</span>}
+      />
+      <TD className="hidden md:table-cell">{`${String(progress.total)} people`}</TD>
+      <TD className="hidden whitespace-nowrap sm:table-cell">{status}</TD>
+      <TD>{null}</TD>
+    </TR>
   );
 }
 
@@ -433,7 +567,17 @@ function SignatureDrawer({
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SignatureStatus record={record} />
-          <ReadDocumentButton record={record} label="Read the document" />
+          {/* Once it is signed, the copy worth keeping is the one that says so. */}
+          {record.status === "SIGNED" ? (
+            <ExportButton
+              label="Download the signed copy"
+              download={() =>
+                signaturesApi.signedCopy(record.id, `signed-${record.title}`)
+              }
+            />
+          ) : (
+            <ReadDocumentButton record={record} label="Read the document" />
+          )}
         </div>
         {record.message && (
           <p className="text-body-sm text-body">{record.message}</p>
@@ -462,22 +606,9 @@ function SignatureDrawer({
             <Fact label="Why they declined">{record.declineReason}</Fact>
           )}
         </Facts>
-        {record.status === "SIGNED" && (
-          <div className="flex flex-col items-start gap-3">
-            {/* The wording that person was actually shown, from the record. */}
-            {record.agreedWording && (
-              <p className="text-body-sm text-muted">{record.agreedWording}</p>
-            )}
-            <ExportButton
-              label="Download the certificate"
-              download={() =>
-                signaturesApi.certificate(
-                  record.id,
-                  `certificate-${record.title}`,
-                )
-              }
-            />
-          </div>
+        {/* The wording that person was actually shown, from the record. */}
+        {record.status === "SIGNED" && record.agreedWording && (
+          <p className="text-body-sm text-muted">{record.agreedWording}</p>
         )}
         <Disclosure title="Document fingerprint">
           <p className="font-mono text-meta text-body">{first}</p>

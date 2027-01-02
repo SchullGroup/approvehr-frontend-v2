@@ -144,7 +144,7 @@ let clockGeneration = 0;
 const clockListeners = new Set<() => void>();
 
 /** Called after a clock, an undo or a correction the server accepted. */
-function announceClock(): void {
+export function announceClock(): void {
   clockGeneration += 1;
   for (const listener of clockListeners) listener();
 }
@@ -590,6 +590,8 @@ export type RosterState = {
    * server to say so, and while the first answer is in flight.
    */
   earlierOpen: { date: string; clockIn: string } | null;
+  /** The reader is not a member of staff, so they are not asked to clock in. */
+  callerNotStaff?: boolean;
   loading: boolean;
   error: ApiError | null;
   source: AttendanceSource;
@@ -610,6 +612,25 @@ export type RosterState = {
  * comment above `DEMO_STATUS` is the standing note that the two move together.
  */
 /**
+ * One request for a day however many parts of the page ask for it at the same moment.
+ *
+ * The menu and the clock card both read today, so every page a member of staff opened asked twice.
+ * Shared only while it is in flight and only between readers who have seen the same clock-ins:
+ * after one, an answer already on its way is from before it.
+ */
+const asking = new Map<string, ReturnType<typeof attendanceApi.roster>>();
+function rosterOnce(date: string | undefined, seen: string) {
+  const key = `${date ?? ""}|${seen}`;
+  const already = asking.get(key);
+  if (already) return already;
+  const request = attendanceApi.roster(date);
+  asking.set(key, request);
+  const done = () => asking.delete(key);
+  request.then(done, done);
+  return request;
+}
+
+/**
  * `enabled` exists so a screen can decline to ask a question it already knows
  * the answer to.
  *
@@ -628,10 +649,10 @@ export function useAttendanceRoster(
   date?: string,
   enabled = true,
 ): RosterState {
-  const { isConnected } = useSession();
+  const { isConnected, employeeId } = useSession();
   const timeZone = useOrgTimezone();
   const local = useAttendanceStore();
-  const { directory } = useEmployeeStore();
+  const { directory, get: personById } = useEmployeeStore();
   const leave = useLeaveStore();
 
   const [tick, setTick] = useState(0);
@@ -645,6 +666,7 @@ export function useAttendanceRoster(
     recorded: number;
     tracked: boolean;
     earlierOpen: { date: string; clockIn: string } | null;
+    callerNotStaff: boolean;
     error: ApiError | null;
   } | null>(null);
 
@@ -670,10 +692,12 @@ export function useAttendanceRoster(
     const ticket = latest.current + 1;
     latest.current = ticket;
     let cancelled = false;
-    const controller = new AbortController();
     void (async () => {
       try {
-        const roster = await attendanceApi.roster(date, controller.signal);
+        const roster = await rosterOnce(
+          date,
+          [employeeId, key, clocked, revalidation, rolled].join("|"),
+        );
         if (!cancelled && ticket === latest.current) {
           setFetched({
             key,
@@ -684,12 +708,11 @@ export function useAttendanceRoster(
             recorded: roster.recorded,
             tracked: roster.tracked,
             earlierOpen: roster.earlierOpen ?? null,
+            callerNotStaff: roster.callerNotStaff ?? false,
             error: null,
           });
         }
       } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError")
-          return;
         if (!cancelled && ticket === latest.current) {
           setFetched({
             key,
@@ -704,6 +727,7 @@ export function useAttendanceRoster(
                claims nothing about anybody. The error is what gets rendered. */
             tracked: false,
             earlierOpen: null,
+            callerNotStaff: false,
             error: error instanceof ApiError ? error : null,
           });
         }
@@ -711,9 +735,17 @@ export function useAttendanceRoster(
     })();
     return () => {
       cancelled = true;
-      controller.abort();
     };
-  }, [isConnected, enabled, date, key, revalidation, clocked, rolled]);
+  }, [
+    isConnected,
+    employeeId,
+    enabled,
+    date,
+    key,
+    revalidation,
+    clocked,
+    rolled,
+  ]);
 
   /* Ask again when the day ends.
      ----------------------------
@@ -799,6 +831,8 @@ export function useAttendanceRoster(
       recorded: local.forDate(on).filter((entry) => entry.clockIn).length,
       tracked: firstRecorded !== null && on >= firstRecorded,
       earlierOpen: null,
+      callerNotStaff:
+        employeeId !== null && personById(employeeId)?.notStaff === true,
       loading: false,
       error: null,
       source: "demo",
@@ -816,6 +850,7 @@ export function useAttendanceRoster(
     recorded: matched ? fetched.recorded : 0,
     tracked: matched ? fetched.tracked : false,
     earlierOpen: matched ? fetched.earlierOpen : null,
+    callerNotStaff: matched ? fetched.callerNotStaff : false,
     loading: !matched,
     error: matched ? fetched.error : null,
     source: "api",

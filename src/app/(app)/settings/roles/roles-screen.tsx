@@ -54,6 +54,7 @@ import { useSession } from "@/lib/store/session";
 import { refusalText } from "../setting-rows";
 import { AddPeopleDialog } from "./add-people";
 import { CreateRoleDialog } from "./create-role";
+import { ExpiredInvites } from "./expired-invites";
 import { GrantedWords } from "./granted";
 import { CreateRecordDialog, LinkRecordDialog } from "./link-record";
 import { PeopleTab, joinPeople, type AccessPerson } from "./people-tab";
@@ -323,6 +324,15 @@ export function RolesScreen({
                       </Button>
                     )}
                   </p>
+                )}
+                {/* Not where the server cannot send email: there is nothing to
+                    send again, only links to take one at a time. */}
+                {canInvite && delivery?.email !== false && (
+                  <ExpiredInvites
+                    invites={invites.invites}
+                    onResend={invites.resendExpired}
+                    onSaid={setSaid}
+                  />
                 )}
                 {said && (
                   <p role="status" className="text-body-sm text-ink">

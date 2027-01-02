@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Avatar,
   Button,
@@ -13,7 +13,8 @@ import {
   Working,
 } from "@/components/ui";
 import { AccountVerificationHint } from "@/components/payments/account-verification";
-import { naira } from "@/lib/api/payroll";
+import { PayField, type PaidPer } from "@/components/people/pay";
+import { formatKobo, naira, type DayRate } from "@/lib/api/payroll";
 import { koboFrom } from "@/lib/payroll/line-types";
 import { NIGERIAN_BANKS } from "@/lib/reference/banks";
 import { NIGERIAN_STATES } from "@/lib/reference/lists";
@@ -21,7 +22,7 @@ import { useGrades } from "@/lib/store/grades";
 import { useOpenSession } from "@/lib/use-open-session";
 
 /** What a person is missing. */
-export type Need = "bank" | "pay" | "state";
+export type Need = "bank" | "pay" | "days" | "state";
 
 export type PersonToSort = {
   employeeId: string;
@@ -36,14 +37,19 @@ export type SortedDetails = {
   bankName?: string;
   bankAccount?: string;
   grossMonthly?: number;
+  dailyRate?: number;
   salaryGradeId?: string;
   taxState?: string;
 };
 
+/** Whole days, for this payroll only. Never on the record. */
+export type SortedDays = number | null;
+
 /** Kept on the payroll, so "why was Grace not paid?" has an answer later. */
-const LEFT_OFF: Record<"bank" | "pay", string> = {
+const LEFT_OFF: Record<"bank" | "pay" | "days", string> = {
   bank: "No account number was on file when this payroll was checked.",
-  pay: "No monthly pay was on file when this payroll was checked.",
+  pay: "No pay was on file when this payroll was checked.",
+  days: "The days they worked were not entered on this payroll.",
 };
 
 const BANKS = NIGERIAN_BANKS.map((bank) => ({
@@ -51,14 +57,28 @@ const BANKS = NIGERIAN_BANKS.map((bank) => ({
   label: bank.label,
 }));
 
+/** "31" for July. The period is the month's first day. */
+const daysIn = (period: string) => {
+  const [year, month] = period.split("-").map(Number);
+  return new Date(Date.UTC(year!, month!, 0)).getUTCDate();
+};
+
 type Props = {
   open: boolean;
   onClose: () => void;
   people: readonly PersonToSort[];
   /** May add to people's records. Without it they can only be left off. */
   canEdit: boolean;
-  /** Saves to the person's record. Throws with the server's own sentence. */
-  onSave: (employeeId: string, details: SortedDetails) => Promise<void>;
+  /** The month being paid, `YYYY-MM-DD`. */
+  period: string;
+  /** The days they were at work, to start the box from. */
+  daysOf: (employeeId: string, signal: AbortSignal) => Promise<DayRate>;
+  /** Saves to the person's record, and their days to this payroll. Throws with the server's own sentence. */
+  onSave: (
+    employeeId: string,
+    details: SortedDetails,
+    days: SortedDays,
+  ) => Promise<void>;
   /** Leaves them off this payroll only. */
   onLeaveOff: (employeeId: string, reason: string) => Promise<void>;
   /** Works the payroll out again, once, after the last person. */
@@ -87,6 +107,8 @@ function SortOut({
   onClose,
   people: given,
   canEdit,
+  period,
+  daysOf,
   onSave,
   onLeaveOff,
   onChanged,
@@ -186,6 +208,8 @@ function SortOut({
       of={people.length}
       person={person}
       canEdit={canEdit}
+      period={period}
+      daysOf={daysOf}
       startState={state}
       rest={
         restNeedState.length === people.length - at - 1
@@ -203,12 +227,12 @@ function SortOut({
         setAt(at + 1);
         if (at + 1 >= people.length) onChanged();
       }}
-      onSave={async (details, forEverybody) => {
-        await onSave(person.employeeId, details);
+      onSave={async (details, days, forEverybody) => {
+        await onSave(person.employeeId, details, days);
         if (details.taxState) setState(details.taxState);
         const others = forEverybody ? restNeedState : [];
         for (const row of others) {
-          await onSave(row.employeeId, { taxState: details.taxState! });
+          await onSave(row.employeeId, { taxState: details.taxState! }, null);
         }
         setSaved((n) => n + 1 + others.length);
         const to = at + 1 + others.length;
@@ -225,7 +249,9 @@ function PersonStep({
   at,
   of,
   person,
-  canEdit,
+  canEdit: mayEdit,
+  period,
+  daysOf,
   startState,
   rest,
   onClose,
@@ -239,38 +265,69 @@ function PersonStep({
   of: number;
   person: PersonToSort;
   canEdit: boolean;
+  period: string;
+  daysOf: Props["daysOf"];
   startState: string;
   /** How many after this one need only a state. */
   rest: number;
   onClose: () => void;
   onSkip: () => void;
   onLeaveOff: (reason: string) => Promise<void>;
-  onSave: (details: SortedDetails, forEverybody: boolean) => Promise<void>;
+  onSave: (
+    details: SortedDetails,
+    days: SortedDays,
+    forEverybody: boolean,
+  ) => Promise<void>;
 }) {
-  const needs = (need: Need) => canEdit && person.needs.includes(need);
+  /* Days are entered on the payroll, not the record, so whoever runs payroll may give them. */
+  const canEdit = mayEdit || person.needs.every((need) => need === "days");
+  const needs = (need: Need) =>
+    (mayEdit || need === "days") && person.needs.includes(need);
   const grades = useGrades({ pageSize: 100 });
   const [bankName, setBankName] = useState("");
   const [account, setAccount] = useState("");
   const [pay, setPay] = useState("");
+  const [per, setPer] = useState<PaidPer>("month");
+  const [rate, setRate] = useState<DayRate | null>(null);
+  /** Null until somebody types, so the days they were at work can arrive late. */
+  const [typedDays, setTypedDays] = useState<string | null>(null);
   const [grade, setGrade] = useState(person.salaryGradeId ?? "");
   const [taxState, setTaxState] = useState(startState);
   const [busy, setBusy] = useState<"save" | "rest" | "leave" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const digits = account.replace(/\s/g, "");
-  const monthly = (koboFrom(pay) ?? 0) / 100;
+  const amount = (koboFrom(pay) ?? 0) / 100;
+  const byDay = needs("days") || (needs("pay") && per === "day");
+  const longest = daysIn(period);
+  const text =
+    typedDays ?? (rate && rate.daysAtWork ? String(rate.daysAtWork) : "");
+  const days = /^\d{1,2}$/.test(text.trim()) ? Number(text) : null;
+  const goodDays = days !== null && days <= longest;
+  const aDay = needs("pay") ? (koboFrom(pay) ?? 0) : (rate?.dailyRateKobo ?? 0);
+
+  useEffect(() => {
+    if (!byDay) return;
+    const controller = new AbortController();
+    /* Only somewhere to start from: without it the box is simply empty. */
+    daysOf(person.employeeId, controller.signal).then(setRate, () => undefined);
+    return () => controller.abort();
+  }, [byDay, daysOf, person.employeeId]);
   /* PAYE state never holds a payroll up, so it can wait when it is asked for
      beside something that does. */
   const optionalState = person.needs.length > 1;
   const ready =
     (!needs("bank") || (bankName !== "" && /^\d{10}$/.test(digits))) &&
-    (!needs("pay") || monthly > 0) &&
+    (!needs("pay") || amount > 0) &&
+    (!byDay || goodDays) &&
     (!needs("state") || optionalState || taxState !== "");
   const blocks = person.needs.includes("bank")
     ? "bank"
     : person.needs.includes("pay")
       ? "pay"
-      : null;
+      : person.needs.includes("days")
+        ? "days"
+        : null;
   const last = at === of - 1;
 
   async function run(
@@ -297,10 +354,15 @@ function PersonStep({
       onSave(
         {
           ...(needs("bank") ? { bankName, bankAccount: digits } : {}),
-          ...(needs("pay") ? { grossMonthly: monthly } : {}),
+          ...(needs("pay")
+            ? per === "day"
+              ? { dailyRate: amount }
+              : { grossMonthly: amount }
+            : {}),
           ...(needs("pay") && grade ? { salaryGradeId: grade } : {}),
           ...(needs("state") && taxState ? { taxState } : {}),
         },
+        byDay ? days : null,
         forEverybody,
       ),
     );
@@ -443,7 +505,7 @@ function PersonStep({
                         (row) => row.id === event.target.value,
                       );
                       setGrade(event.target.value);
-                      if (picked && !pay) {
+                      if (picked && !pay && per === "month") {
                         setPay(String(naira(picked.midGrossKobo)));
                       }
                     }}
@@ -457,20 +519,48 @@ function PersonStep({
                   </Select>
                 </Field>
               )}
-              <Field label="Gross pay a month">
-                <Input
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder="₦"
-                  className="tabular"
-                  value={pay}
-                  onChange={(event) => {
-                    setPay(event.target.value);
-                    setError(null);
-                  }}
-                />
-              </Field>
+              <PayField
+                per={per}
+                onPer={setPer}
+                placeholder="₦"
+                value={pay}
+                onChange={(event) => {
+                  setPay(event.target.value);
+                  setError(null);
+                }}
+              />
             </>
+          )}
+
+          {byDay && (
+            <Field
+              label="Days worked this month"
+              {...(text.trim() !== "" && !goodDays
+                ? {
+                    error:
+                      days === null
+                        ? "Whole days only."
+                        : `This month has ${String(longest)} days.`,
+                  }
+                : {})}
+            >
+              <Input
+                inputMode="numeric"
+                autoComplete="off"
+                className="tabular"
+                placeholder={`0 to ${String(longest)}`}
+                value={text}
+                onChange={(event) => {
+                  setTypedDays(event.target.value);
+                  setError(null);
+                }}
+              />
+            </Field>
+          )}
+          {byDay && goodDays && aDay > 0 && (
+            <p role="status" className="tabular text-body-sm text-muted">
+              {`${formatKobo(aDay * days)} before deductions`}
+            </p>
           )}
 
           {needs("state") && (

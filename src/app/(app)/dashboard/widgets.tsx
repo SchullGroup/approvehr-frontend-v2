@@ -40,6 +40,7 @@ import { useEmployeeDirectory } from "@/lib/store/employees-api";
 import { formatKobo, paidPeopleLabel } from "@/lib/api/payroll";
 import {
   employmentTypeLabel,
+  grossParts,
   naira,
   runStatusLabel,
   type DashboardData,
@@ -196,12 +197,12 @@ const StatRecords: WidgetComponent = ({ dashboard }) => {
   if (!headcount) return null;
   return (
     <Tile
-      href="/people"
+      href="/people/incomplete"
       label="Records to finish"
       value={headcount.incomplete.toLocaleString()}
       tone={headcount.incomplete > 0 ? "warning" : "neutral"}
       {...(headcount.incomplete > 0
-        ? { hint: "Missing a bank account or pension PIN" }
+        ? { hint: "Something payroll needs is missing" }
         : {})}
       icon={<AlertTriangle aria-hidden="true" className="size-3.5" />}
     />
@@ -214,7 +215,7 @@ const StatAttendance: WidgetComponent = ({ dashboard }) =>
       href="/people/attendance"
       label="Not accounted for today"
       value={dashboard.today.unaccountedFor.toLocaleString()}
-      hint={`${String(dashboard.today.clockedIn + dashboard.today.late)} clocked in · ${String(dashboard.today.onLeave)} on leave`}
+      hint={`${String(dashboard.today.clockedIn + dashboard.today.late)} clocked in · ${dashboard.today.offsite ? `${String(dashboard.today.offsite)} working away · ` : ""}${String(dashboard.today.onLeave)} on leave`}
       icon={<CalendarClock aria-hidden="true" className="size-3.5" />}
     />
   ) : null;
@@ -222,15 +223,13 @@ const StatAttendance: WidgetComponent = ({ dashboard }) =>
 const WhoIsIn: WidgetComponent = ({ dashboard }) => {
   const today = dashboard.today;
   if (!today) return null;
+  /* Offshore or on a site with nowhere to clock in, so at work all the same. */
+  const away = today.offsite ?? 0;
+  const working = today.clockedIn + today.late + away;
   /* Gated on the **parts**, not on `expected`. Demo mode returns a real
      `expected` with all four parts at zero, and a bar drawn on that is an empty
      track inside a real headcount — a confident claim that nobody turned up. */
-  if (
-    today.clockedIn + today.late + today.onLeave + today.unaccountedFor ===
-    0
-  ) {
-    return null;
-  }
+  if (working + today.onLeave + today.unaccountedFor === 0) return null;
   return (
     <Panel
       title="Who is in today"
@@ -240,12 +239,21 @@ const WhoIsIn: WidgetComponent = ({ dashboard }) => {
         size={168}
         thickness={20}
         centre={{
-          value: `${String(Math.round(((today.clockedIn + today.late) / Math.max(today.expected, 1)) * 100))}%`,
-          label: "in today",
+          value: `${String(Math.round((working / Math.max(today.expected, 1)) * 100))}%`,
+          label: away > 0 ? "at work" : "in today",
         }}
         points={[
           { label: "On time", value: today.clockedIn },
           { label: "Late", value: today.late },
+          ...(away > 0
+            ? [
+                {
+                  label: "Working away",
+                  value: away,
+                  color: "var(--color-cat-5)",
+                },
+              ]
+            : []),
           { label: "On leave", value: today.onLeave },
           {
             label: "Not accounted for",
@@ -255,7 +263,7 @@ const WhoIsIn: WidgetComponent = ({ dashboard }) => {
             color: "var(--color-line-strong)",
           },
         ]}
-        caption={`Of ${String(today.expected)} expected today: ${String(today.clockedIn)} on time, ${String(today.late)} late, ${String(today.onLeave)} on leave, ${String(today.unaccountedFor)} not accounted for.`}
+        caption={`Of ${String(today.expected)} expected today: ${String(today.clockedIn)} on time, ${String(today.late)} late, ${away > 0 ? `${String(away)} working away, ` : ""}${String(today.onLeave)} on leave, ${String(today.unaccountedFor)} not accounted for.`}
       />
     </Panel>
   );
@@ -577,11 +585,15 @@ const GrossBreakdown: WidgetComponent = ({ reports, reportsLoading }) => {
     >
       <DonutChart
         points={[
-          { label: "Basic", value: parts.basicKobo / 100 },
-          { label: "Housing", value: parts.housingKobo / 100 },
-          { label: "Transport", value: parts.transportKobo / 100 },
-          { label: "Allowances", value: parts.allowancesKobo / 100 },
-          { label: "Employer pension", value: parts.employerPensionKobo / 100 },
+          ...grossParts(parts).map((part) => ({
+            label: part.label,
+            value: part.kobo / 100,
+          })),
+          {
+            label: "Employer pension",
+            value: parts.employerPensionKobo / 100,
+            color: "var(--color-line-strong)",
+          },
         ].filter((point) => point.value > 0)}
         format={(n) => formatKobo(Math.round(n * 100))}
         caption="This month's gross, split into its parts."
@@ -595,10 +607,7 @@ const OperationalLoad: WidgetComponent = ({ reports, reportsLoading }) => {
   const load = reports?.operationalLoad;
   if (!load) return null;
   return (
-    <Panel
-      title="How much is in flight"
-      description="Right now, across the company."
-    >
+    <Panel title="How much is in flight" description="Waiting right now.">
       <div className="grid grid-cols-2 gap-4">
         <Figure label="Leave requests" value={load.leaveRequests} />
         <Figure label="Open tickets" value={load.ticketsOpen} />

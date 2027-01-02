@@ -221,7 +221,9 @@ export function useSetupChecklist(): ChecklistState {
         requirePensionPin: payroll.exceptions.requirePensionPin,
         missingBankAccount: staff.filter((person) => !person.bankAccount)
           .length,
-        missingPensionPin: staff.filter((person) => !person.pensionPin).length,
+        missingPensionPin: payroll.pension.enabled
+          ? staff.filter((person) => !person.pensionPin).length
+          : 0,
       },
     };
   }, [
