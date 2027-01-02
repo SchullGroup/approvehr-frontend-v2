@@ -16,25 +16,45 @@ import { renderInToasts } from "./pipeline-workspace-helpers";
  */
 
 const people = [
-  { value: "emp-grace", label: "Grace Effiong" },
-  { value: "emp-bola", label: "Bola Ade" },
+  { id: "emp-grace", fullName: "Grace Effiong", jobTitle: "Analyst" },
+  { id: "emp-bola", fullName: "Bola Ade", jobTitle: "Driver" },
+  { id: "emp-left", fullName: "Left Already", jobTitle: "Driver" },
+];
+const employees = [
+  { id: "emp-grace", status: "active", access: { state: "ACTIVE" } },
+  { id: "emp-bola", status: "active", access: { state: "NONE" } },
+  { id: "emp-left", status: "inactive", access: { state: "DISABLED" } },
+];
+const tree = [
+  {
+    id: "dep-ops",
+    name: "Operations",
+    archived: false,
+    children: [
+      { id: "dep-night", name: "Night crew", archived: false, children: [] },
+    ],
+  },
+  { id: "dep-hr", name: "HR", archived: false, children: [] },
 ];
 
 const send = vi.hoisted(() => vi.fn());
-const search = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/store/signatures", () => ({
   useSignatureMutations: () => ({ send, available: true, refusal: "" }),
 }));
 vi.mock("@/lib/store/employees-api", () => ({
-  useEmployeeSearch: () => ({
-    search,
-    options: people,
-    pending: false,
-    failed: false,
-    retry: vi.fn(),
-    more: false,
+  useEmployeeDirectory: ({ q = "" }: { q?: string }) => ({
+    employees,
+    people: people.filter((each) =>
+      each.fullName.toLowerCase().includes(q.toLowerCase()),
+    ),
+    total: people.length,
+    loading: false,
+    error: null,
   }),
+}));
+vi.mock("@/lib/store/departments", () => ({
+  useDepartments: () => ({ tree, loading: false }),
 }));
 
 const { SendDialog } =
@@ -65,17 +85,21 @@ const fileInput = () =>
   document.querySelector('input[type="file"]') as HTMLInputElement;
 const pdf = (name: string, text: string) =>
   new File([text], name, { type: "application/pdf" });
-const sendIt = () => screen.getByRole("button", { name: /Send it/ });
+const sendIt = () => screen.getByRole("button", { name: /^Send (it|to)/ });
 
 async function pick(user: ReturnType<typeof userEvent.setup>, name: string) {
-  await user.click(screen.getByRole("combobox", { name: "Who signs it" }));
-  await user.click(screen.getByRole("option", { name }));
+  await user.click(screen.getByRole("checkbox", { name }));
 }
 
 beforeEach(() => {
   send.mockReset();
-  send.mockResolvedValue({});
-  search.mockReset();
+  send.mockResolvedValue({
+    id: "doc",
+    title: "",
+    sent: 1,
+    alreadyHad: 0,
+    noSignIn: 0,
+  });
 });
 
 describe("Send a document for signature", () => {
@@ -94,9 +118,7 @@ describe("Send a document for signature", () => {
     await gone();
 
     await user.click(screen.getByRole("button", { name: "Open the form" }));
-    expect(screen.getByRole("combobox", { name: "Who signs it" })).toHaveValue(
-      "",
-    );
+    expect(screen.getByText("0 chosen")).toBeInTheDocument();
     expect(screen.getByLabelText(/What it is/)).toHaveValue("");
     expect(screen.getByLabelText(/A note to them/)).toHaveValue("");
     expect(
@@ -131,11 +153,11 @@ describe("Send a document for signature", () => {
     await user.click(sendIt());
     expect(send).toHaveBeenCalledTimes(2);
     const second = send.mock.calls[1]?.[0] as {
-      signerId: string;
+      employeeIds: string[];
       title: string;
       documentBase64: string;
     };
-    expect(second.signerId).toBe("emp-bola");
+    expect(second.employeeIds).toEqual(["emp-bola"]);
     expect(second.title).toBe("Staff handbook");
     expect(second.documentBase64).toBe(btoa("the handbook"));
     expect(second.documentBase64).not.toBe(btoa("the contract"));
@@ -156,9 +178,7 @@ describe("Send a document for signature", () => {
     await user.click(screen.getByRole("button", { name: "Open the form" }));
     expect(screen.getByLabelText(/What it is/)).toHaveValue("");
     expect(screen.queryByText("draft.pdf")).toBeNull();
-    expect(screen.getByRole("combobox", { name: "Who signs it" })).toHaveValue(
-      "",
-    );
+    expect(screen.getByText("0 chosen")).toBeInTheDocument();
     expect(sendIt()).toBeDisabled();
   });
 
@@ -172,5 +192,76 @@ describe("Send a document for signature", () => {
 
     expect(screen.getByLabelText(/What it is/)).toHaveValue("Still here");
     await gone();
+  });
+
+  const fill = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.type(screen.getByLabelText(/What it is/), "Code of Conduct");
+    await user.upload(fileInput(), pdf("code.pdf", "the code"));
+    await screen.findByText("code.pdf");
+  };
+
+  it("sends one document to several people, and the button says how many", async () => {
+    const user = userEvent.setup();
+    renderInToasts(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Open the form" }));
+    await fill(user);
+    await user.click(screen.getByRole("button", { name: "Select all" }));
+    /* Somebody who has left cannot sign, so is neither offered nor counted. */
+    expect(screen.queryByText("Left Already")).toBeNull();
+    expect(screen.getByText("2 chosen")).toBeInTheDocument();
+    expect(screen.getByText("Driver · No sign-in")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Send to 2 people" }));
+    expect(send.mock.calls[0]?.[0]).toMatchObject({
+      audience: "PEOPLE",
+      employeeIds: ["emp-grace", "emp-bola"],
+      departmentIds: [],
+    });
+  });
+
+  it("keeps who was chosen while searching for somebody else", async () => {
+    const user = userEvent.setup();
+    renderInToasts(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Open the form" }));
+    await pick(user, "Grace Effiong");
+    await user.type(screen.getByLabelText("Search for people"), "bola");
+    await waitFor(() => expect(screen.queryByText("Grace Effiong")).toBeNull());
+    await pick(user, "Bola Ade");
+    expect(screen.getByText("2 chosen")).toBeInTheDocument();
+  });
+
+  it("sends to everybody without naming anybody", async () => {
+    const user = userEvent.setup();
+    renderInToasts(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Open the form" }));
+    await pick(user, "Grace Effiong");
+    await fill(user);
+    await user.click(screen.getByRole("radio", { name: "Everybody" }));
+    await user.click(screen.getByRole("button", { name: "Send to everybody" }));
+    expect(send.mock.calls[0]?.[0]).toMatchObject({
+      audience: "EVERYONE",
+      employeeIds: [],
+      departmentIds: [],
+    });
+  });
+
+  it("takes a department's teams with it", async () => {
+    const user = userEvent.setup();
+    renderInToasts(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Open the form" }));
+    await fill(user);
+    await user.click(screen.getByRole("radio", { name: "Departments" }));
+    expect(sendIt()).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: "Operations" }));
+    const team = screen.getByRole("checkbox", { name: "Night crew" });
+    expect(team).toBeChecked();
+    expect(team).toBeDisabled();
+    await user.click(
+      screen.getByRole("button", { name: "Send to 1 department" }),
+    );
+    expect(send.mock.calls[0]?.[0]).toMatchObject({
+      audience: "DEPARTMENTS",
+      departmentIds: ["dep-ops"],
+      employeeIds: [],
+    });
   });
 });

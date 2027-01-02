@@ -402,19 +402,17 @@ function SignatureRow({ record }: { record: ApiSignature }) {
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <ExportButton
-          label="Read"
-          download={() => signaturesApi.document(record.id, record.title)}
-        />
-        {record.status === "SIGNED" && (
+        {record.status === "SIGNED" ? (
           <ExportButton
-            label="Certificate"
+            label="Signed copy"
             download={() =>
-              signaturesApi.certificate(
-                record.id,
-                `certificate-${record.title}`,
-              )
+              signaturesApi.signedCopy(record.id, `signed-${record.title}`)
             }
+          />
+        ) : (
+          <ExportButton
+            label="Read"
+            download={() => signaturesApi.document(record.id, record.title)}
           />
         )}
       </div>
