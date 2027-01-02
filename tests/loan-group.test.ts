@@ -244,6 +244,21 @@ describe("a person's figures, in kobo", () => {
   });
 });
 
+describe("when a loan ends", () => {
+  it("is the schedule's last month, not a count from the start", () => {
+    /* Started in March on paper, taken from December: the count said October, the last month is May. */
+    expect(
+      loanFinish(
+        loan({
+          startPeriod: "2027-03-01",
+          termMonths: 8,
+          endsOn: "2027-05-01",
+        }),
+      ),
+    ).toBe("2027-05-01");
+  });
+});
+
 describe("a single loan's own figures", () => {
   it("shows a waiting request's amount and monthly cost, but not a balance", () => {
     const figures = loanFigures(

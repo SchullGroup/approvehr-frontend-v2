@@ -239,7 +239,7 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
   {
     "href": "/people/incomplete",
     "title": "Incomplete records",
-    "description": "Everybody missing a bank account, pension PIN or TIN."
+    "description": "Everybody whose record is missing something payroll needs."
   },
   {
     "href": "/people/leave",
@@ -310,6 +310,11 @@ export const PAGE_INDEX: readonly { href: string; title: string; description: st
     "href": "/people/team",
     "title": "My team",
     "description": "The people you lead: who they are, how to reach them and their leave, with nothing about pay."
+  },
+  {
+    "href": "/people/tidy",
+    "title": "Tidy records",
+    "description": "Old mistakes in staff records, each with a correction."
   },
   {
     "href": "/performance",

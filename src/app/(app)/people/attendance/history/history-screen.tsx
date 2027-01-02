@@ -223,7 +223,8 @@ function Day({
         ? "REST_DAY"
         : null;
   const unrecorded = closed === null && !roster.tracked;
-  const inThatDay = rows.filter((row) => row.clockIn);
+  const inThatDay = rows.filter((row) => row.clockIn || row.offsite);
+  const anyAway = rows.some((row) => !row.clockIn && row.offsite);
 
   /* On a day off only somebody who came in anyway is worth a line: leave nobody
      cancelled, or work somebody is owed for. On a day with no record at all, the
@@ -242,7 +243,9 @@ function Day({
           <DayFigure
             {...(closed || unrecorded || rows.length === 0
               ? {}
-              : { rest: `of ${String(rows.length)} in` })}
+              : {
+                  rest: `of ${String(rows.length)} ${anyAway ? "at work" : "in"}`,
+                })}
           >
             {closed
               ? closed === "HOLIDAY"

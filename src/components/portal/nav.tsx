@@ -170,6 +170,13 @@ export type NavFacts = {
    */
   lending?: boolean;
   lendingOn?: boolean;
+  /**
+   * True while the company rates nobody on competencies: its appraisals hold no
+   * subsections, so there is nothing for the page to list or record. A choice about
+   * the appraisal form and not a `FeatureKey`. Absent reads as "show it", for a
+   * server that has no such setting.
+   */
+  competenciesOff?: boolean;
   /** One answer per row-level question. Total, so none can be forgotten. */
   rows: Record<NavRowFact, boolean>;
   /**
@@ -347,6 +354,9 @@ export type NavItem = {
    * allow it, because the switch is behind it.
    */
   lending?: true;
+
+  /** Hidden while `NavFacts.competenciesOff`. */
+  competencies?: true;
 
   /**
    * Hidden unless the **rows** say this is the reader's.
@@ -1080,11 +1090,13 @@ const MODULE_ITEMS: Record<ModuleId, NavItem[]> = {
     },
     {
       /* `SkillsTab` itself decides mine/team/company; the nav only asks
-         whether the company scores competencies at all. */
+         whether the company scores competencies at all: appraisals on, and
+         subsections in use. */
       href: "/performance/skills",
       label: "Competency ratings",
       icon: <GraduationCap aria-hidden="true" />,
       feature: "appraisals",
+      competencies: true,
     },
     {
       /* `multiAppraiser` cannot be on while `appraisals` is off — the setup
@@ -1384,6 +1396,7 @@ export function visibleNav(
         if (item.assistant && !facts.assistantWired) return [];
         if (item.earlyPay && !facts.earlyPay) return [];
         if (item.hideWhenEarlyPayOff && facts.earlyPayHidden) return [];
+        if (item.competencies && facts.competenciesOff) return [];
         /* Both: switched on at the company means nothing if we have not
            allowed it. The API sends them that way already; this does not
            lean on it. */

@@ -316,7 +316,7 @@ export function sheetRow(source: SheetRowSource): CsvRow {
     phone: employee?.phone ?? "",
     department: employee?.department ?? "",
     /* `hasBankAccount` where the API sent it, the raw field's own presence
-       otherwise — the same fallback `payrollFieldsForDisplay` documents, and
+       otherwise — the same fallback `payrollGapsFor` documents, and
        the reason it is correct in both connected and demo mode. */
     bank_account:
       (employee?.hasBankAccount ?? employee?.bankAccount != null)

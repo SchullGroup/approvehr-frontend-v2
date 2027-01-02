@@ -17,6 +17,9 @@ import { todayIn } from "@/lib/time";
  * One request for the month (the same one the attendance calendar makes), the last
  * ten working days up to today. A day nothing was recorded for is left out rather
  * than drawn as nobody coming in: an absence of records is not an absence of people.
+ *
+ * The API counts late people apart from `present`, so everybody who came in is the
+ * two together, with the late ones shown as part of the column.
  */
 export function AttendanceByDay() {
   const timeZone = useOrgTimezone();
@@ -47,7 +50,8 @@ export function AttendanceByDay() {
     )
     .slice(-10);
   /* Nobody clocks in here, so ten empty columns would say nothing. */
-  if (month.error || days.every((day) => day.present === 0)) return null;
+  if (month.error || days.every((day) => day.present + day.late === 0))
+    return null;
 
   return (
     <Card as="article" className="h-full">
@@ -58,8 +62,11 @@ export function AttendanceByDay() {
           height={170}
           points={days.map((day) => ({
             label: String(Number(day.date.slice(8, 10))),
-            value: day.present,
+            value: day.present + day.late,
+            part: day.late,
           }))}
+          partLabel="Late"
+          restLabel="On time"
           format={(n) => String(n)}
           caption={`People who clocked in on each of the last ${String(days.length)} working days.`}
         />

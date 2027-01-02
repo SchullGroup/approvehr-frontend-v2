@@ -574,6 +574,13 @@ export function PayslipDocument({
               label="Total loan"
               kobo={sumOf(slip.loans, (loan) => loan.accumulatedKobo)}
             />
+            {/* A second loan that joined the first is why the total went up. */}
+            {sumOf(slip.loans, (loan) => loan.addedKobo ?? 0) > 0 && (
+              <LineItem
+                label="New loan this month"
+                kobo={sumOf(slip.loans, (loan) => loan.addedKobo ?? 0)}
+              />
+            )}
             <LineItem
               label="Paid this month"
               kobo={sumOf(slip.loans, (loan) => loan.deductionKobo)}

@@ -11,6 +11,7 @@ import { ToastProvider } from "@/components/ui";
 
 const state = vi.hoisted(() => ({
   approver: true,
+  notOffered: false,
   advances: [] as unknown[],
   claims: [] as unknown[],
   loading: false,
@@ -138,6 +139,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/components/portal/feature-off-line", () => ({
   FeatureOffLine: () => null,
+  useNotOffered: () => state.notOffered,
 }));
 vi.mock("@/components/portal/shell", () => ({
   PageHeader: ({ title, tabs }: { title: string; tabs?: React.ReactNode }) => (
@@ -160,6 +162,7 @@ const tabs = () => screen.getAllByRole("tab").map((one) => one.textContent);
 
 beforeEach(() => {
   state.approver = true;
+  state.notOffered = false;
   state.advances = [];
   state.claims = [];
   state.loading = false;
@@ -238,5 +241,15 @@ describe("Expenses", () => {
     show(<ExpensesScreen />);
     expect(tabs()).toEqual(["Your claims", "What you can claim"]);
     expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
+  });
+
+  it("offers staff no claim, and no list of kinds, where expenses are not taken", () => {
+    state.approver = false;
+    state.notOffered = true;
+    show(<ExpensesScreen />);
+    expect(tabs()).toEqual(["Your claims"]);
+    expect(
+      screen.queryByRole("button", { name: "Claim an expense" }),
+    ).toBeNull();
   });
 });

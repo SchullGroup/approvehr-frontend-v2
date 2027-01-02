@@ -369,6 +369,11 @@ export type ApiRosterRow = {
   /** `HH:MM`, or null when they never clocked. */
   clockIn: string | null;
   clockOut: string | null;
+  /**
+   * The app closed the day because nobody clocked out, so `clockOut` is the end of
+   * the shift and not a time anybody left. Absent on an older server.
+   */
+  clockOutByApp?: boolean;
   /** Minutes past the grace period. Zero unless the status is `LATE`. */
   lateByMinutes: number;
   /**
@@ -382,6 +387,11 @@ export type ApiRosterRow = {
   workLocation: string | null;
   /** The approved leave explaining an absence, where there is one. */
   leave: { id: string; type: string; endDate: string } | null;
+  /**
+   * Where they are working away, and their last day there when it is known. The
+   * status is `PRESENT` with no clock-in. Absent from an older API.
+   */
+  offsite?: { place: string; until: string | null } | null;
   /**
    * A clock-in that contradicts the day's status — somebody on approved leave
    * or a public holiday who turned up anyway. Worth showing rather than
@@ -464,6 +474,11 @@ export type ApiRoster = {
    * at all, and a screen has to read that as "nothing to say".
    */
   earlierOpen?: { date: string; clockIn: string } | null;
+  /**
+   * The caller's record is marked as not a member of staff, so nobody is waiting for
+   * them to clock in. Absent from an API that predates it, which reads as staff.
+   */
+  callerNotStaff?: boolean;
 };
 
 /**
@@ -724,10 +739,17 @@ export type ApiHistoryRow = {
   status: AttendanceStatus;
   clockIn: string | null;
   clockOut: string | null;
+  /**
+   * The app closed the day because nobody clocked out, so `clockOut` is the end of
+   * the shift and not a time anybody left. Absent on an older server.
+   */
+  clockOutByApp?: boolean;
   lateByMinutes: number;
   earlyByMinutes: number;
   workLocation: string | null;
   leave: { id: string; type: string } | null;
+  /** Where they were working away, so there was nothing to clock. Absent from an older API. */
+  offsite?: string | null;
   correctionNote: string | null;
 };
 
@@ -995,6 +1017,20 @@ export function clockedInAt(
   return startedOn === dayBefore(today)
     ? `${time} yesterday`
     : `${time} on ${shortDate(startedOn)}`;
+}
+
+/**
+ * A day nobody clocked out of, which the app closed at the end of its hours. Every
+ * one of those reads 17:00, and shown bare it said everybody left on the dot.
+ */
+export const CLOSED_BY_APP = "Closed by the app";
+
+/** When somebody clocked out, for the end of a sentence: `out at 17:24`. */
+export function clockedOutAt(
+  row: Pick<ApiRosterRow, "clockOut" | "clockOutByApp">,
+): string {
+  const time = row.clockOut ?? "";
+  return row.clockOutByApp ? `closed by the app at ${time}` : `out at ${time}`;
 }
 
 /**

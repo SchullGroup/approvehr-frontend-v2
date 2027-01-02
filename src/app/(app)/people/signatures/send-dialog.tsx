@@ -5,13 +5,12 @@ import { Send } from "lucide-react";
 import {
   Button,
   Field,
+  FieldSet,
   FileField,
   Input,
   Modal,
-  SearchPicker,
   Textarea,
   useToast,
-  type PickerOption,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -19,11 +18,18 @@ import {
   SIGNABLE_ACCEPT,
   SIGNABLE_CONTENT_TYPE,
   SIGNATURE_KIND,
+  type ApiSentToMany,
 } from "@/lib/api/signatures";
 import type { InlineFile } from "@/lib/api/uploads";
-import { useEmployeeSearch } from "@/lib/store/employees-api";
 import { useSignatureMutations } from "@/lib/store/signatures";
 import { useOpenSession } from "@/lib/use-open-session";
+import {
+  NOBODY,
+  SignerPicker,
+  hasSigners,
+  sendLabel,
+  type Signers,
+} from "./signer-picker";
 
 /**
  * Send a document for signature.
@@ -54,12 +60,11 @@ import { useOpenSession } from "@/lib/use-open-session";
  * not a permission at all. An administrator holding everything can put a
  * contract in front of anybody and cannot sign one on their behalf.
  *
- * ## The picker is the whole directory, and here that is right
+ * ## One person, a department, or everybody
  *
- * Unlike a one-to-one, which follows the reporting line, HR sends a contract to
- * whoever the contract is with. The API's only constraint is that the person
- * exists and is not archived. `Picker` searches, which a `<select>` of two
- * hundred people does not.
+ * A contract goes to one person; a Code of Conduct goes to the whole company, and
+ * used to mean opening this sixty times. Each person still gets their own request
+ * and signs for themselves: what is shared is the document.
  *
  * ## It is a new form every time it is opened
  *
@@ -80,7 +85,8 @@ import { useOpenSession } from "@/lib/use-open-session";
 type SendDialogProps = {
   open: boolean;
   onClose: () => void;
-  onSent: () => void;
+  /** What came of it, for the screen to show. */
+  onSent: (sent: ApiSentToMany) => void;
 };
 
 export function SendDialog(props: SendDialogProps) {
@@ -90,13 +96,9 @@ export function SendDialog(props: SendDialogProps) {
 
 function SendForm({ open, onClose, onSent }: SendDialogProps) {
   const mutations = useSignatureMutations();
-  /* Found by typing. This was the first two hundred people, which is the API's
-     page ceiling, so the two hundred and first could not be sent a contract. */
-  const search = useEmployeeSearch();
   const toast = useToast();
 
-  const [signer, setSigner] = useState<PickerOption | null>(null);
-  const signerId = signer?.value ?? "";
+  const [signers, setSigners] = useState<Signers>(NOBODY);
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [dueDate, setDueDate] = useState("");
@@ -119,7 +121,7 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
       : null;
 
   const ready =
-    signerId !== "" &&
+    hasSigners(signers) &&
     title.trim() !== "" &&
     file !== null &&
     wrongType === null &&
@@ -130,25 +132,32 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
     setBusy(true);
     setFailure(null);
     try {
-      await mutations.send({
+      const sent = await mutations.send({
         title: title.trim(),
         message: message.trim() === "" ? null : message.trim(),
-        signerId,
+        audience: signers.audience,
+        departmentIds:
+          signers.audience === "DEPARTMENTS" ? signers.departmentIds : [],
+        employeeIds:
+          signers.audience === "PEOPLE" ? [...signers.people.keys()] : [],
         dueDate: dueDate === "" ? null : dueDate,
         documentBase64: file.contentBase64,
         contentType: file.mimeType,
       });
-      /* Who, by name. A toast reading "Sent" after a form with a searchable
-         two-hundred-row picker in it does not confirm the thing somebody
-         wants confirmed, which is that it went to the right person. */
-      toast.push({
-        tone: "success",
-        title: "Sent for signature",
-        detail: signer
-          ? `${signer.label} will see it under Signatures.`
-          : "It will appear under Signatures.",
-      });
-      onSent();
+      /* To one person, who, by name: that is the thing somebody wants confirmed.
+         To several, the screen says how many it reached. */
+      if (sent.sent === 1) {
+        const name = [...signers.people.values()][0];
+        toast.push({
+          tone: "success",
+          title: "Sent for signature",
+          detail:
+            signers.audience === "PEOPLE" && signers.people.size === 1 && name
+              ? `${name} will see it under Signatures.`
+              : "It will appear under Signatures.",
+        });
+      }
+      onSent(sent);
     } catch (error) {
       setFailure(
         error instanceof ApiError
@@ -174,7 +183,7 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
             onClick={() => void send()}
           >
             <Send aria-hidden="true" className="size-4" />
-            Send it
+            {sendLabel(signers)}
           </Button>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
@@ -183,20 +192,9 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
       }
     >
       <div className="flex flex-col gap-4">
-        <Field label="Who signs it" required>
-          <SearchPicker
-            selected={signer}
-            onSelect={setSigner}
-            onQueryChange={search.search}
-            options={search.options}
-            pending={search.pending}
-            failed={search.failed}
-            onRetry={search.retry}
-            more={search.more}
-            placeholder="Search for somebody"
-            aria-label="Who signs it"
-          />
-        </Field>
+        <FieldSet legend="Who signs it">
+          <SignerPicker value={signers} onChange={setSigners} />
+        </FieldSet>
 
         <Field label="What it is" required>
           <Input

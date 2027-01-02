@@ -29,7 +29,10 @@ export function isBonusLine(label: string): boolean {
 }
 
 /**
- * The bonus on this run, if there is one.
+ * The bonus on this run, if there is one: every bonus line added together, with their reasons.
+ *
+ * Somebody can have several. Only the first was read, so a person with ₦836,000 in two lines showed
+ * ₦500,000 on the payroll and sorted below people paid less.
  *
  * Matches `"Bonus"` as well as `"Bonus — why"`. The first version looked for
  * `"Bonus — "` alone, which was right while a reason was compulsory and
@@ -38,13 +41,18 @@ export function isBonusLine(label: string): boolean {
 export function bonusOn(
   slip: Payslip,
 ): { amountKobo: number; reason: string } | null {
-  const line = slip.lines.find(
+  const lines = slip.lines.filter(
     (l) => l.kind === "EARNING" && isBonusLine(l.label),
   );
-  if (!line) return null;
+  if (lines.length === 0) return null;
   return {
-    amountKobo: line.amountKobo,
-    reason: line.label === "Bonus" ? "" : line.label.replace(/^Bonus — /, ""),
+    amountKobo: lines.reduce((total, line) => total + line.amountKobo, 0),
+    reason: lines
+      .map((line) =>
+        line.label === "Bonus" ? "" : line.label.replace(/^Bonus — /, ""),
+      )
+      .filter(Boolean)
+      .join(", "),
   };
 }
 
@@ -101,7 +109,9 @@ export function adjustmentsOf(
   typedDeductions: LineSummaryByEmployee | null,
 ): AdjustmentKind[] {
   const found: AdjustmentKind[] = [];
-  if (typeof slip.daysWorked === "number") found.push("days");
+  if (typeof slip.daysWorked === "number" && !slip.paidByDay) {
+    found.push("days");
+  }
   if (hasManualOvertime(slip)) found.push("overtime");
   if ((bonusOn(slip)?.amountKobo ?? 0) > 0) found.push("bonus");
   if (slip.payeOverridden) found.push("paye");
@@ -234,6 +244,10 @@ const SORT_VALUE: Record<
   net: (slip) => slip.netKobo,
 };
 
+const byName = (a: Payslip, b: Payslip): number =>
+  a.name.localeCompare(b.name, "en") ||
+  a.employeeNo.localeCompare(b.employeeNo, "en");
+
 /**
  * Who the toolbar shows.
  *
@@ -242,8 +256,8 @@ const SORT_VALUE: Record<
  * calling the result the order of the list is the defect `SortableTH` warns
  * about, and does not apply here because nothing was paged away.
  *
- * Ties break on staff number, so two people with one net pay do not swap places
- * between renders.
+ * By name until a column is chosen. Ties break the same way, then on staff
+ * number, so two people with one net pay do not swap places between renders.
  */
 export function visiblePayslips(
   payslips: readonly Payslip[],
@@ -273,16 +287,14 @@ export function visiblePayslips(
   });
 
   const sort = view.sort;
-  if (!sort) return kept;
+  if (!sort) return kept.sort(byName);
   const direction = sort.order === "asc" ? 1 : -1;
   return [...kept].sort((a, b) => {
     const compared =
       sort.column === "name"
         ? a.name.localeCompare(b.name, "en")
         : SORT_VALUE[sort.column](a) - SORT_VALUE[sort.column](b);
-    return compared !== 0
-      ? compared * direction
-      : a.employeeNo.localeCompare(b.employeeNo, "en");
+    return compared !== 0 ? compared * direction : byName(a, b);
   });
 }
 

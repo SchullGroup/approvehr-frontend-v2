@@ -52,6 +52,56 @@ export type ApiSignature = {
   mine: boolean;
 };
 
+export type SignatureAudience = "EVERYONE" | "DEPARTMENTS" | "PEOPLE";
+
+/** What came of sending one document to several people. */
+export type ApiSentToMany = {
+  id: string;
+  title: string;
+  sent: number;
+  /** Left out, because this same file is already with them or signed. */
+  alreadyHad: number;
+  /** Of `sent`, people who cannot sign until they are invited to sign in. */
+  noSignIn: number;
+};
+
+export type SignatureProgress = {
+  total: number;
+  signed: number;
+  waiting: number;
+  declined: number;
+  cancelled: number;
+};
+
+/** One document sent, however many people have it. */
+export type ApiSentDocument = {
+  id: string;
+  title: string;
+  dueDate: string | null;
+  createdAt: string;
+  progress: SignatureProgress;
+  /** The request, where only one person was sent it. */
+  only: ApiSignature | null;
+};
+
+export type ApiSentPerson = {
+  requestId: string;
+  employeeId: string;
+  name: string;
+  employeeNo: string;
+  jobTitle: string;
+  status: ApiSignatureStatus;
+  signedAt: string | null;
+  declineReason: string | null;
+  canSignIn: boolean;
+};
+
+export type ApiSentDocumentDetail = Omit<ApiSentDocument, "only"> & {
+  message: string | null;
+  remindedAt: string | null;
+  people: ApiSentPerson[];
+};
+
 export const SIGNATURE_KIND =
   "This is an electronic signature: the record of a named, authenticated user " +
   "adopting the document identified by its SHA-256 fingerprint. It is not a " +
@@ -121,11 +171,34 @@ export const signaturesApi = {
   send: (body: {
     title: string;
     message?: string | null;
-    signerId: string;
+    audience: SignatureAudience;
+    departmentIds: string[];
+    employeeIds: string[];
     dueDate?: string | null;
     documentBase64: string;
     contentType?: string;
-  }) => request<ApiSignature>("/signatures", { method: "POST", body }),
+  }) => request<ApiSentToMany>("/signatures/bulk", { method: "POST", body }),
+
+  /** Everything sent, one row a document. `EDIT_RECORDS`. */
+  sent: (signal?: AbortSignal) =>
+    request<ApiSentDocument[]>("/signatures/documents", signalOf(signal)),
+
+  sentDocument: (id: string, signal?: AbortSignal) =>
+    request<ApiSentDocumentDetail>(
+      `/signatures/documents/${id}`,
+      signalOf(signal),
+    ),
+
+  remind: (id: string) =>
+    request<{ reminded: number; noSignIn: number }>(
+      `/signatures/documents/${id}/remind`,
+      { method: "POST" },
+    ),
+
+  takeBack: (id: string) =>
+    request<{ cancelled: number }>(`/signatures/documents/${id}/cancel`, {
+      method: "POST",
+    }),
 
   sign: (id: string, typedName: string) =>
     request<ApiSignature>(`/signatures/${id}/sign`, {
@@ -145,7 +218,7 @@ export const signaturesApi = {
   document: (id: string, stem: string): Promise<BinaryDownload> =>
     fetchBinary(`/signatures/${id}/document`, stem),
 
-  /** Only exists once signed — the API refuses a certificate for nothing. */
-  certificate: (id: string, stem: string): Promise<BinaryDownload> =>
-    fetchBinary(`/signatures/${id}/certificate.pdf`, stem),
+  /** The document with the page that says who signed it. Only once signed. */
+  signedCopy: (id: string, stem: string): Promise<BinaryDownload> =>
+    fetchBinary(`/signatures/${id}/signed.pdf`, stem),
 };

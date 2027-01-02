@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Ban,
@@ -117,6 +117,7 @@ import { StartMonth } from "./start-month";
 const NEEDS: readonly (readonly [string, Need])[] = [
   ["missing_bank_account", "bank"],
   ["missing_pay", "pay"],
+  ["missing_days", "days"],
   ["missing_tax_state", "state"],
 ];
 
@@ -304,6 +305,12 @@ export function PayrollRunWizard() {
        everybody" and then found more. */
     return [...people.values()];
   }, [allExceptions, directory.employees, directory.people, shown]);
+  const shownRunId = shown?.id;
+  const daysOf = useCallback(
+    (employeeId: string, signal: AbortSignal) =>
+      payrollApi.dayRate(shownRunId ?? "", employeeId, signal),
+    [shownRunId],
+  );
   const [looked, setLooked] = useState<ReadonlySet<string>>(new Set());
   const toCheck = useMemo(
     () =>
@@ -858,7 +865,9 @@ export function PayrollRunWizard() {
                       action={
                         toSort.some((row) => row.needs.includes("pay"))
                           ? "Set their pay"
-                          : "Add it"
+                          : toSort.some((row) => row.needs.includes("days"))
+                            ? "Enter their days"
+                            : "Add it"
                       }
                       onSelect={() => setDialog("sort-out")}
                     />
@@ -960,8 +969,15 @@ export function PayrollRunWizard() {
           onClose={close}
           people={toSort}
           canEdit={canEditRecords && connected}
-          onSave={async (employeeId, details) => {
-            await employeeWrites.update(employeeId, details);
+          period={shown.period}
+          daysOf={daysOf}
+          onSave={async (employeeId, details, days) => {
+            if (Object.keys(details).length > 0) {
+              await employeeWrites.update(employeeId, details);
+            }
+            if (days !== null) {
+              await payrollApi.setDaysWorked(shown.id, { employeeId, days });
+            }
           }}
           onLeaveOff={async (employeeId, reason) => {
             await actions.exclude(shown.id, { employeeId, reason });
@@ -1114,11 +1130,18 @@ const money = (kobo: number) => (
  * a payroll that is ready does not read as though it were not.
  */
 function missingLine(people: readonly PersonToSort[]): string {
-  const noPay = people.filter((row) => row.needs.includes("pay")).length;
-  const n = noPay || people.length;
-  const who = n === 1 ? "1 person has" : `${String(n)} people have`;
+  const count = (need: Need) =>
+    people.filter((row) => row.needs.includes(need)).length;
+  const noPay = count("pay");
+  const noDays = noPay ? 0 : count("days");
+  const n = noPay || noDays || people.length;
+  const one = n === 1;
+  if (noDays) {
+    return `${one ? "1 person is" : `${String(n)} people are`} paid by the day and ${one ? "needs" : "need"} their days entered.`;
+  }
+  const who = one ? "1 person has" : `${String(n)} people have`;
   return noPay
-    ? `${who} no pay set, so ${n === 1 ? "is" : "are"} not on this payroll.`
+    ? `${who} no pay set, so ${one ? "is" : "are"} not on this payroll.`
     : `${who} no PAYE state.`;
 }
 

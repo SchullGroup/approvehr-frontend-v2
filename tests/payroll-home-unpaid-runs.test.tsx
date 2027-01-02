@@ -156,3 +156,41 @@ describe("payrolls that are not finished", () => {
     expect(screen.getByText("2 more below")).toBeInTheDocument();
   });
 });
+
+/* A bonus for one person, still in review, used to be the whole top of the page,
+   with the payroll that paid everybody listed below it. */
+describe("a month with an extra payroll", () => {
+  const extra = (status: PayrollRunStatus) =>
+    run("2026-10", status, {
+      id: "run-extra",
+      sequence: 2,
+      label: "Site bonus",
+      employeeCount: 1,
+      netKobo: 330_000_00,
+    });
+
+  it("leads with the main payroll and lists the extra one under it", () => {
+    runs = [extra("IN_REVIEW"), run("2026-10", "PAID", { sequence: 1 })];
+    render(<PayrollScreen />);
+    expect(
+      screen.getByRole("heading", { name: "October 2026 payroll" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Extra payrolls for October 2026" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Site bonus")).toBeInTheDocument();
+    /* Not a second time further down. */
+    expect(screen.queryByText("Not finished")).toBeNull();
+    expect(screen.queryByText("Past payrolls")).toBeNull();
+  });
+
+  it("does not offer next month while the extra one is waiting", () => {
+    runs = [extra("IN_REVIEW"), run("2026-10", "PAID", { sequence: 1 })];
+    const { unmount } = render(<PayrollScreen />);
+    expect(screen.queryByRole("button", { name: /^Run November/ })).toBeNull();
+    unmount();
+    runs = [extra("PAID"), run("2026-10", "PAID", { sequence: 1 })];
+    render(<PayrollScreen />);
+    expect(screen.getByRole("button", { name: /^Run November/ })).toBeEnabled();
+  });
+});
