@@ -603,7 +603,9 @@ describe("a loan that is over", () => {
 });
 
 describe("one person, one loan", () => {
-  it("shows a loan that took others in as one loan, with no word of what it was made from", () => {
+  /* One loan at the top of the page, and what is in it at the foot (30 Dec 2026). From 26 Nov it said
+     nothing at all, and nobody could explain a ₦590,000 loan with ₦30,000 of new money in it. */
+  it("leads with a loan that took others in as one loan", () => {
     show(
       running({
         principalKobo: 5_500_000,
@@ -613,8 +615,11 @@ describe("one person, one loan", () => {
     );
 
     expect(fact("Borrowed")).toBe("₦55,000.00");
-    expect(document.body.textContent).not.toMatch(/combin|earlier loan/i);
-    expect(screen.queryByText("School fees")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/combin/i);
+    const headings = screen
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent);
+    expect(headings.at(-1)).toBe("Loans in this one");
   });
 });
 
@@ -638,5 +643,87 @@ describe("cancelling", () => {
         "Approved for the wrong person",
       ),
     );
+  });
+});
+
+describe("a loan that took another in", () => {
+  const joined = () =>
+    running({
+      principalKobo: 59_000_000,
+      carriedForwardKobo: 56_000_000,
+      earlierRepaidKobo: 16_000_000,
+      outstandingKobo: 51_000_000,
+      reason: "Transport",
+      startPeriod: "2026-12-01",
+      foldedLoans: [
+        {
+          ...running(),
+          id: "loan-3",
+          status: "CONSOLIDATED",
+          reason: "Rent",
+          repaidKobo: 16_000_000,
+        },
+      ],
+      progress: {
+        ...running().progress,
+        scheduledKobo: 59_000_000,
+        paidKobo: 8_000_000,
+        waivedKobo: 0,
+        remainingKobo: 51_000_000,
+      },
+    });
+
+  it("counts what was repaid before it was joined", () => {
+    show(joined());
+    expect(fact("Borrowed")).toBe("₦750,000.00");
+    expect(screen.getByText("₦240,000.00 of ₦750,000.00 paid")).toBeVisible();
+  });
+
+  it("says what is inside it, with a way to each loan", () => {
+    show(joined());
+    const inside = screen.getByText("Loans in this one").closest("section")!;
+    const link = within(inside).getByRole("link", { name: "Rent" });
+    expect(link).toHaveAttribute("href", "/payroll/loans/loan-3");
+    const rows = within(inside)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.textContent);
+    expect(rows[0]).toContain("₦720,000.00");
+    expect(rows[0]).toContain("₦160,000.00");
+    expect(rows[1]).toContain("Transport");
+    expect(rows[1]).toContain("₦30,000.00");
+  });
+
+  it("an ordinary loan has no such section", () => {
+    show(running());
+    expect(screen.queryByText("Loans in this one")).toBeNull();
+  });
+});
+
+describe("the month a payroll takes next", () => {
+  it("is not one whose payroll is already approved", () => {
+    show(
+      running({
+        nextDueMonth: "2026-12-01",
+        nextDueKobo: INSTALMENT,
+      }),
+    );
+    const next = screen
+      .getAllByRole("row")
+      .find((row) => within(row).queryByText("Next"));
+    expect(next).toHaveTextContent("Dec 2026");
+  });
+
+  it("explains an instalment that took less than it was for", () => {
+    const short = repayment(1, {
+      ...firstPaid,
+      amountKobo: 5_000_000,
+      paidAmountKobo: 5_000_000,
+      note: "₦30,000.00 of this instalment moved to the end of the loan.",
+    });
+    show(running({ schedule: [short, repayment(2)] }));
+    expect(
+      screen.getByRole("button", { name: /moved to the end of the loan/ }),
+    ).toBeVisible();
   });
 });

@@ -144,6 +144,13 @@ function describe(
           to.grossMonthlyKobo == null ? null : money(to.grossMonthlyKobo),
         );
         break;
+      case "dailyRateKobo":
+        pair(
+          "Day rate",
+          from.dailyRateKobo == null ? null : money(from.dailyRateKobo),
+          to.dailyRateKobo == null ? null : money(to.dailyRateKobo),
+        );
+        break;
       case "departmentId":
         pair(
           "Department",

@@ -80,7 +80,7 @@ describe("Propose a change", () => {
       (screen.getByLabelText("What kind of change") as HTMLSelectElement).value,
     ).toBe("PAY_CHANGE");
 
-    fireEvent.change(screen.getByLabelText(/New monthly pay/), {
+    fireEvent.change(screen.getByLabelText(/New pay/), {
       target: { value: "320000" },
     });
     fireEvent.change(screen.getByLabelText(/Takes effect on/), {

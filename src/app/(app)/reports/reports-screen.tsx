@@ -32,7 +32,7 @@ import { usePermissions } from "@/lib/permissions";
 import { useReports } from "@/lib/store/insights";
 import { useOrgTimezone } from "@/lib/store/session";
 import { formatDay, formatMonth, todayIn } from "@/lib/time";
-import { employmentTypeLabel, naira } from "@/lib/api/insights";
+import { employmentTypeLabel, grossParts, naira } from "@/lib/api/insights";
 import { monthLabel } from "@/lib/api/overtime";
 import { useMemo, useState } from "react";
 
@@ -245,14 +245,7 @@ function Reports() {
   const departments = headcount.byDepartment
     .map((row) => ({ ...row, pay: paid.get(row.name) ?? null }))
     .sort((a, b) => b.count - a.count);
-  const gross = grossBreakdown
-    ? [
-        { label: "Basic", kobo: grossBreakdown.basicKobo },
-        { label: "Housing", kobo: grossBreakdown.housingKobo },
-        { label: "Transport", kobo: grossBreakdown.transportKobo },
-        { label: "Allowances", kobo: grossBreakdown.allowancesKobo },
-      ].filter((row) => row.kobo > 0)
-    : [];
+  const gross = grossBreakdown ? grossParts(grossBreakdown) : [];
   const waiting = [
     {
       label: "Decisions",
@@ -272,7 +265,8 @@ function Reports() {
     {
       label: "Attendance corrections",
       value: operationalLoad.attendanceCorrections,
-      href: "/people/attendance",
+      /* Where they are decided. */
+      href: "/approvals",
     },
   ].filter((row) => row.value > 0);
 

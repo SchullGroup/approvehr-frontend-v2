@@ -13,13 +13,15 @@ import { hoursLabel } from "@/lib/api/shifts";
  * not missing at any time.
  */
 
-export type DayGroup = "missing" | "late" | "away" | "later" | "in" | "off";
+export type DayGroup =
+  "missing" | "late" | "away" | "site" | "later" | "in" | "off";
 
 /** The order a reader wants them in: what needs somebody, then the rest. */
 export const DAY_GROUPS: readonly DayGroup[] = [
   "missing",
   "late",
   "away",
+  "site",
   "later",
   "in",
   "off",
@@ -70,6 +72,7 @@ export function groupDay(
     missing: [],
     late: [],
     away: [],
+    site: [],
     later: [],
     in: [],
     off: [],
@@ -89,6 +92,8 @@ function groupOf(
   /* Anybody with a clock-in is in, whatever kind of day it is for them: the
      server calls a rest day a rest day before it looks at the clock. */
   if (row.clockIn) return "in";
+  /* At work where there is nowhere to clock in, on a weekend as much as a Monday. */
+  if (row.offsite) return "site";
   if (row.status !== "ABSENT") return "off";
   if (isOffOnRota(row, date, rota)) return "off";
   const start = startOf(row, date, rota);

@@ -3,7 +3,9 @@ import type { PayrollRun, Payslip, RunApproval } from "@/lib/api/payroll";
 import {
   approverNames,
   changesSince,
+  extrasBeside,
   focusOf,
+  mainFirst,
   openElsewhere,
   periodToRun,
   previousRun,
@@ -139,6 +141,41 @@ describe("which month", () => {
     expect(focusOf([run("2026-12", "PAID")], "2026-12").run?.period).toBe(
       "2026-12",
     );
+  });
+  it("is the month's main payroll, whatever state an extra one is in", () => {
+    for (const status of ["IN_REVIEW", "APPROVED", "PAID"] as const) {
+      const runs = [run("2026-12", status, 2), run("2026-12", "PAID")];
+      expect(focusOf(runs, "2026-12").run?.id).toBe("2026-12-1");
+      expect(
+        extrasBeside(focusOf(runs, "2026-12").run!, runs).map((r) => r.id),
+      ).toEqual(["2026-12-2"]);
+    }
+  });
+  it("is a main payroll waiting before an older extra one", () => {
+    const runs = [
+      run("2026-12", "IN_REVIEW"),
+      run("2026-11", "DRAFT", 2),
+      run("2026-11", "PAID"),
+    ];
+    expect(focusOf(runs, "2026-12").run?.id).toBe("2026-12-1");
+  });
+  it("is the extra one where the month has no main payroll", () => {
+    const runs = [
+      run("2026-12", "IN_REVIEW", 2),
+      run("2026-12", "CANCELLED"),
+      run("2026-11", "PAID"),
+    ];
+    expect(focusOf(runs, "2026-12").run?.id).toBe("2026-12-2");
+  });
+  it("lists each month's main payroll before its extra ones", () => {
+    expect(
+      mainFirst([
+        run("2026-11", "PAID"),
+        run("2026-12", "PAID", 3),
+        run("2026-12", "PAID", 2),
+        run("2026-12", "PAID"),
+      ]).map((r) => r.id),
+    ).toEqual(["2026-12-1", "2026-12-2", "2026-12-3", "2026-11-1"]);
   });
   it("finds the open month that blocks another", () => {
     const runs = [run("2026-11", "IN_REVIEW"), run("2026-10", "PAID")];

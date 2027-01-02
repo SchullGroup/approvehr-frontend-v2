@@ -12,6 +12,7 @@ import { DEMO_ANNOUNCEMENTS } from "@/lib/mock/announcements";
 import { useRevalidation } from "@/lib/revalidate";
 import { hasAnyPermission, usePermissions } from "@/lib/permissions";
 import { todayIn } from "@/lib/time";
+import { missingForPayroll } from "@/lib/types";
 
 /**
  * The dashboard and reports: the API when there is one, local figures when
@@ -103,10 +104,9 @@ export function useDashboard(): DashboardState & { reload: () => void } {
                 (e) => !e.notOnPayroll && e.startDate.startsWith(month),
               ).length,
               leavingThisMonth: 0,
-              /* The same test payroll blocks on, so the demo figure means
-                 what the connected one means. */
+              /* The directory's own Incomplete rule, as the API's is. */
               incomplete: directory.filter(
-                (e) => !e.notOnPayroll && (!e.bankAccount || !e.pensionPin),
+                (e) => missingForPayroll(e).length > 0,
               ).length,
             },
             /* Zero rather than a guess. The approvals queue belongs to

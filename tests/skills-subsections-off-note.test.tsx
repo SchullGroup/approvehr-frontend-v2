@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Competency ratings while Use subsections is off: the page still lists what was recorded, because
- * nothing is deleted, and says in one line why nothing new arrives, with the way back to the switch
+ * nothing is deleted, and says in one line that ratings are off, with the way back to the switch
  * for somebody who may change it.
  */
 
@@ -57,7 +57,7 @@ vi.mock("@/app/(app)/performance/rating-dialog", () => ({
 
 const { SkillsTab } = await import("@/app/(app)/performance/skills");
 
-const NOTE = /Use subsections is off, so competencies are not asked/;
+const NOTE = /Competency ratings are switched off/;
 
 beforeEach(() => {
   state.on = true;
@@ -70,12 +70,13 @@ describe("the competency ratings page and Use subsections", () => {
     expect(screen.queryByText(NOTE)).toBeNull();
   });
 
-  it("says why nothing new arrives while they are off, and that what was recorded is kept", () => {
+  it("says they are off in plain words, and that what was recorded is kept", () => {
     state.on = false;
     render(<SkillsTab canSeeCompany isManager />);
     const line = screen.getByText(NOTE);
-    expect(line.textContent).toContain("do not count towards the score");
-    expect(line.textContent).toContain("Ratings already recorded are kept");
+    expect(line.textContent).toContain("Anything already recorded is kept");
+    /* The setting's own name means nothing to somebody reading their ratings. */
+    expect(line.textContent).not.toMatch(/subsection/i);
   });
 
   it("links to the switch for somebody who may change settings", () => {

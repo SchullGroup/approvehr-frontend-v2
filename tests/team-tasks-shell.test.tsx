@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   /** Holds `EDIT_RECORDS`: HR, who read everybody's finished work. */
   editRecords: false,
   projectsOn: true,
+  /** Whether the company rates people on competencies. */
+  competencies: true,
   asked: [] as boolean[],
 }));
 
@@ -34,6 +36,7 @@ vi.mock("@/lib/permissions", () => ({
   usePermissions: () => ({ permissions: new Set(), can: () => false }),
 }));
 vi.mock("@/lib/store/features", () => ({
+  useShowsSubsections: () => state.competencies,
   useFeatures: () => ({
     projects: state.projectsOn,
     earlyPay: false,
@@ -153,6 +156,7 @@ beforeEach(() => {
   state.leads = false;
   state.editRecords = false;
   state.projectsOn = true;
+  state.competencies = true;
   state.asked = [];
 });
 
@@ -220,5 +224,14 @@ describe("the shell's Team tasks wiring", () => {
     ).map((node) => node.textContent);
     expect(projects).not.toContain("Overview");
     expect(projects).toContain("My tasks");
+  });
+
+  it("shows Competency ratings only while the company rates them", () => {
+    const { unmount } = render(<AppShell>page</AppShell>);
+    expect(screen.getAllByText("Competency ratings").length).toBeGreaterThan(0);
+    unmount();
+    state.competencies = false;
+    render(<AppShell>page</AppShell>);
+    expect(screen.queryByText("Competency ratings")).not.toBeInTheDocument();
   });
 });

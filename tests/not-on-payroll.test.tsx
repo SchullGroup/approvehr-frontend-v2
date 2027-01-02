@@ -1,12 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  missingForPayroll,
-  payrollFieldsForDisplay,
-  payrollGapsFor,
-  type Employee,
-} from "@/lib/types";
+import { missingForPayroll, payrollGapsFor, type Employee } from "@/lib/types";
 
 /**
  * "Not paid through payroll": the company's own administrator, a director who draws nothing, a
@@ -49,16 +44,41 @@ beforeEach(() => {
 
 describe("what is missing for payroll", () => {
   it("is everything, for somebody paid through payroll with nothing on file", () => {
-    expect(missingForPayroll(person())).toEqual([
+    const nothing = person({ grossMonthly: null });
+    /* The TIN is something to add. It does not make the record incomplete. */
+    expect(missingForPayroll(nothing)).toEqual([
       "Bank account",
+      "Monthly pay",
       "Pension PIN",
-      "Tax identification number",
     ]);
-    expect(payrollGapsFor(person()).map((g) => g.field)).toEqual([
-      "bankAccount",
-      "pensionPin",
-      "tin",
+    expect(
+      payrollGapsFor(nothing).map((g) => [g.field, g.blocking, g.optional]),
+    ).toEqual([
+      ["bankAccount", true, false],
+      ["grossMonthly", true, false],
+      ["pensionPin", false, false],
+      ["tin", false, true],
     ]);
+  });
+
+  it("is the API's answer where it sent one, which knows what the company deducts", () => {
+    const row = person({
+      hasBankAccount: true,
+      hasPensionPin: false,
+      payrollGaps: [{ field: "tin", weight: "to_add" }],
+    });
+    expect(missingForPayroll(row)).toEqual([]);
+    expect(payrollGapsFor(row).map((g) => g.field)).toEqual(["tin"]);
+  });
+
+  it("does not take pay withheld from a directory row for pay nobody set", () => {
+    const row = person({
+      grossMonthly: null,
+      hasBankAccount: true,
+      hasPensionPin: true,
+      hasTin: true,
+    });
+    expect(payrollGapsFor(row)).toEqual([]);
   });
 
   it("is nothing, for somebody who is not paid through payroll", () => {
@@ -74,16 +94,14 @@ describe("what is missing for payroll", () => {
       hasPensionPin: false,
       hasTin: false,
     });
-    expect(payrollGapsFor(payrollFieldsForDisplay(row))).toEqual([]);
+    expect(payrollGapsFor(row)).toEqual([]);
     /* And a person paid through payroll on the same kind of row is still named. */
     const paid = person({
       hasBankAccount: false,
       hasPensionPin: true,
       hasTin: true,
     });
-    expect(
-      payrollGapsFor(payrollFieldsForDisplay(paid)).map((g) => g.field),
-    ).toEqual(["bankAccount"]);
+    expect(payrollGapsFor(paid).map((g) => g.field)).toEqual(["bankAccount"]);
   });
 });
 
@@ -194,5 +212,46 @@ describe("the card", () => {
     expect(
       screen.getByRole("button", { name: "Leave off payroll" }),
     ).toBeVisible();
+  });
+});
+
+describe("the member of staff switch, beside it", () => {
+  it("takes somebody out of the staff list, and puts them back", async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(
+      <PayrollStatusCard employee={person()} onSave={onSave} />,
+    );
+    await userEvent.click(
+      screen.getByRole("switch", { name: /Member of staff/ }),
+    );
+    expect(onSave).toHaveBeenLastCalledWith({ notStaff: true });
+
+    rerender(
+      <PayrollStatusCard
+        employee={person({ notStaff: true })}
+        onSave={onSave}
+      />,
+    );
+    /* Payroll never reads them, so it has nothing to ask. */
+    expect(screen.queryByText("On every payroll")).toBeNull();
+    await userEvent.click(
+      screen.getByRole("switch", { name: /Member of staff/ }),
+    );
+    expect(onSave).toHaveBeenLastCalledWith({ notStaff: false });
+  });
+
+  it("is not offered to somebody who cannot edit records", () => {
+    state.can = false;
+    render(
+      <PayrollStatusCard
+        employee={person({ notOnPayroll: true })}
+        onSave={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it("leaves nothing missing on their record", () => {
+    expect(payrollGapsFor(person({ notStaff: true }))).toEqual([]);
   });
 });

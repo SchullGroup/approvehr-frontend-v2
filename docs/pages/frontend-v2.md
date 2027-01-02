@@ -2,14 +2,14 @@
 
 _Repo:_ `approvehr-frontend-v2` · _Framework:_ Next.js 16, App Router · _Generated from_ `src/app/**/page.tsx`
 
-_Snapshot:_ commit `7e51f1a1` (2026-12-30) · regenerate with `npm run docs`, never by hand
+_Snapshot:_ commit `f7735d26` (2026-12-30) · regenerate with `npm run docs`, never by hand
 
-**186 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
+**187 pages** in total. Route groups in brackets — `(app)`, `(marketing)` — are folders that organise the
 code and **do not appear in the URL**. A segment in square brackets is a parameter.
 
 | Group         | Pages | What it is                                                                                                                                                                                                           |
 | ------------- | ----: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `(app)`       |   165 | **The signed-in product.** Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sidebar; every item is filtered by permission and by feature switch.                                            |
+| `(app)`       |   166 | **The signed-in product.** Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sidebar; every item is filtered by permission and by feature switch.                                            |
 | `(marketing)` |    10 | **The public site.** Served from the same Next app, own chrome and footer. No authentication. Most of it is retired: `src/proxy.ts` sends those routes to the standalone landing site, and the rows below say which. |
 | `(careers)`   |     2 | **A company's careers pages.** Public, no sign-in. The employer's own frame: its brand header and a one-line footer, none of the product's sales chrome.                                                             |
 | `(auth)`      |     5 | **Sign-in and account recovery.** Reachable signed-out. The gate renders in place rather than redirecting, so a deep link survives sign-in.                                                                          |
@@ -169,7 +169,7 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 
 ### People
 
-`/people` — 30 pages
+`/people` — 31 pages
 
 | Route                           | Title                          | What it is                                                                                                                                                                                                          | File                                                  |
 | ------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -185,7 +185,7 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 | `/people/departments/[id]`      | Department                     | Everyone in one department or sub-department, what it costs a month, and the units inside it.                                                                                                                       | `src/app/(app)/people/departments/[id]/page.tsx`      |
 | `/people/documents`             | Documents                      | What you hold on each person's file, what is still outstanding, and what is about to run out of date.                                                                                                               | `src/app/(app)/people/documents/page.tsx`             |
 | `/people/import`                | Import your staff list         | Bring your people in from a spreadsheet: match your own column names, see every problem row before anything is saved, and confirm exactly how many will be added and updated.                                       | `src/app/(app)/people/import/page.tsx`                |
-| `/people/incomplete`            | Incomplete records             | Everybody missing a bank account, pension PIN or TIN.                                                                                                                                                               | `src/app/(app)/people/incomplete/page.tsx`            |
+| `/people/incomplete`            | Incomplete records             | Everybody whose record is missing something payroll needs.                                                                                                                                                          | `src/app/(app)/people/incomplete/page.tsx`            |
 | `/people/leave`                 | Leave                          | Requests, balances and who is away when.                                                                                                                                                                            | `src/app/(app)/people/leave/page.tsx`                 |
 | `/people/new`                   | Add employee                   | Create a record for a new starter.                                                                                                                                                                                  | `src/app/(app)/people/new/page.tsx`                   |
 | `/people/offboarding`           | Exit management                | Everyone on their way out, how far through their leaving checklist they are, and what is still outstanding before their record can be closed.                                                                       | `src/app/(app)/people/offboarding/page.tsx`           |
@@ -203,6 +203,7 @@ Everything behind sign-in. Shares the `AppShell` chrome and the left-hand sideba
 | `/people/shifts`                | Shifts                         | Who works when: nights, earlies and weekend cover, and the cover requests waiting on an answer.                                                                                                                     | `src/app/(app)/people/shifts/page.tsx`                |
 | `/people/signatures`            | Signatures                     | Documents waiting on your signature, and documents sent for signature, each identified by the fingerprint of its exact bytes.                                                                                       | `src/app/(app)/people/signatures/page.tsx`            |
 | `/people/team`                  | My team                        | The people you lead: who they are, how to reach them and their leave, with nothing about pay.                                                                                                                       | `src/app/(app)/people/team/page.tsx`                  |
+| `/people/tidy`                  | Tidy records                   | Old mistakes in staff records, each with a correction.                                                                                                                                                              | `src/app/(app)/people/tidy/page.tsx`                  |
 
 ### Performance
 

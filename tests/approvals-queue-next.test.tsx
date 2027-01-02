@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { ToastProvider } from "@/components/ui";
 import { ApiError } from "@/lib/api/client";
-import type { QueueItem } from "@/lib/workflows/queue";
+import { peopleFirst, type QueueItem } from "@/lib/workflows/queue";
 
 /**
  * My approvals is one run of decisions: the list on the left, the request on the
@@ -285,5 +285,76 @@ describe("the A and D keys", () => {
     await userEvent.keyboard("{Meta>}a{/Meta}{Control>}d{/Control}");
     expect(decide).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+/* Four holidays months away stood above leave that had waited a fortnight, Eid's
+   two days read as one holiday twice, and two corrections for one person were the
+   same row twice, cut off before the name. */
+describe("what the list says", () => {
+  const holiday = (id: string, aboutOn: string) =>
+    row(id, {
+      kind: "holiday",
+      kindLabel: "Public holiday",
+      title: `Add ${id} to the holiday calendar`,
+      summary: "",
+      aboutOn,
+      deadline: "Due 9 Mar 2027",
+    });
+  const correction = (id: string, over: Partial<QueueItem>) =>
+    row(id, {
+      kind: "attendance_correction",
+      kindLabel: "Attendance correction",
+      title: "Attendance correction for Ada Obi",
+      ...over,
+    });
+
+  it("keeps holidays in a group of their own, told apart by their dates", () => {
+    queue.items = [
+      row("Bola"),
+      holiday("Eid al-Fitr", "2027-03-09"),
+      holiday("Eid al-Fitr holiday", "2027-03-10"),
+    ];
+    show();
+    const group = within(screen.getByRole("region", { name: "Holidays" }));
+    expect(group.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Add Eid al-Fitr to the holiday calendar9 Mar 2027",
+      "Add Eid al-Fitr holiday to the holiday calendar10 Mar 2027",
+    ]);
+    expect(group.queryByText("Bank details for Bola")).toBeNull();
+  });
+
+  it("says which day each correction is about, from an older server too", () => {
+    queue.items = [
+      correction("c1", { aboutOn: "2026-12-01", summary: "" }),
+      correction("c2", {
+        summary: "2026-12-04 · out nothing → 17:30 · The gate was locked",
+      }),
+    ];
+    show();
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(
+      [
+        "Attendance correction for Ada Obi1 Dec 2026",
+        "Attendance correction for Ada Obi4 Dec 2026",
+      ],
+    );
+  });
+
+  it("wraps a long title rather than cutting it off", () => {
+    queue.items = [correction("c1", { aboutOn: "2026-12-01" })];
+    show();
+    const title = within(screen.getByRole("listitem")).getByText(
+      "Attendance correction for Ada Obi",
+    );
+    expect(title.className).not.toMatch(/truncate|line-clamp/);
+  });
+
+  it("puts people before holidays whatever order they arrive in", () => {
+    const sent = [holiday("Eid", "2027-03-09"), row("Ada"), row("Bola")];
+    expect(peopleFirst(sent).map((item) => item.id)).toEqual([
+      "Ada",
+      "Bola",
+      "Eid",
+    ]);
   });
 });

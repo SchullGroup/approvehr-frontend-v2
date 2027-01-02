@@ -120,8 +120,21 @@ const HEADLINE_ORDER: LoanStatus[] = [
  */
 export function loanFinish(loan: ApiLoan): string | null {
   if (!isLent(loan.status) || !loan.startPeriod) return null;
+  /* The schedule's own last month where the API sends it. Counting months from the start is wrong
+     for a loan that skipped one or was spread again. */
+  if (loan.endsOn) return addMonths(loan.endsOn, 0);
   return addMonths(loan.startPeriod, loan.termMonths - 1);
 }
+
+/**
+ * What was lent, in all.
+ *
+ * A loan that took another in starts at what was still owed, so its own amount leaves out what had
+ * been repaid by then. With that put back, borrowed less repaid is what is left, and joining two
+ * loans does not make money already paid look lost.
+ */
+export const borrowedOf = (loan: ApiLoan): number =>
+  loan.principalKobo + (loan.earlierRepaidKobo ?? 0);
 
 /**
  * One loan's own figures, as its row prints them.
@@ -137,7 +150,7 @@ export function loanFinish(loan: ApiLoan): string | null {
  */
 export function loanFigures(loan: ApiLoan): LoanFigures {
   return {
-    borrowedKobo: loan.principalKobo,
+    borrowedKobo: borrowedOf(loan),
     leftKobo:
       loan.status === "PENDING" ||
       loan.status === "DECLINED" ||
@@ -191,7 +204,7 @@ function totalsOf(loans: ApiLoan[], thisMonth: string): LoanFigures {
   }[] = [];
 
   for (const loan of loans) {
-    if (isLent(loan.status)) borrowed = (borrowed ?? 0) + loan.principalKobo;
+    if (isLent(loan.status)) borrowed = (borrowed ?? 0) + borrowedOf(loan);
     if (isRecovering(loan.status)) {
       left = (left ?? 0) + loan.outstandingKobo;
       /* The month it comes off: the API's, which knows about an instalment that was missed, else the

@@ -7,6 +7,7 @@ import {
   type CreateEmployeeForUserBody,
   type LinkedAccount,
   type PendingInvite,
+  type ResentExpired,
   type SentInvite,
   type UnlinkedUser,
 } from "@/lib/api/invites";
@@ -32,6 +33,8 @@ export type InvitesState = {
   reload: () => void;
   send: (employeeId: string, roleIds: string[]) => Promise<SentInvite>;
   resend: (userId: string) => Promise<SentInvite>;
+  /** Every expired one at once. */
+  resendExpired: () => Promise<ResentExpired>;
   revoke: (userId: string) => Promise<{ userId: string; email: string }>;
 };
 
@@ -104,6 +107,12 @@ export function useInvites(): InvitesState {
     [load],
   );
 
+  const resendExpired = useCallback(async () => {
+    const result = await invitesApi.resendExpired();
+    await load();
+    return result;
+  }, [load]);
+
   const revoke = useCallback(
     async (userId: string) => {
       const result = await invitesApi.revoke(userId);
@@ -121,6 +130,7 @@ export function useInvites(): InvitesState {
     reload: load,
     send,
     resend,
+    resendExpired,
     revoke,
   };
 }

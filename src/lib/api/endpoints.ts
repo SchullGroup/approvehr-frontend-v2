@@ -1,6 +1,6 @@
 "use client";
 
-import type { DirectoryPerson, Employee } from "@/lib/types";
+import type { DirectoryPerson, Employee, RecordGap } from "@/lib/types";
 import { request, requestPaged, tokens, type Paged } from "./client";
 
 /**
@@ -333,6 +333,8 @@ export type ApiEmployeeLookup = {
   departmentId?: string | null;
   managerId?: string | null;
   grossMonthlyKobo?: number | null;
+  /** For somebody paid by the day. Absent from an older API. */
+  dailyRateKobo?: number | null;
 };
 
 export type ApiEmployee = {
@@ -386,8 +388,12 @@ export type ApiEmployee = {
    */
   notOnPayroll?: boolean;
   notOnPayrollReason?: string | null;
+  /** Not a member of staff. See `Employee.notStaff`. */
+  notStaff?: boolean;
   /** Null where nobody has agreed a figure. Never rendered as ₦0.00. */
   grossMonthlyKobo: number | null;
+  /** What a day pays, for somebody paid by the day. Absent from an older API. */
+  dailyRateKobo?: number | null;
   /**
    * Present only from the directory list, where the real fields below are
    * redacted (see `serializeDirectory` in the API). Whether each is on file,
@@ -424,6 +430,8 @@ export type ApiEmployee = {
   archived: boolean;
   missingForPayroll: string[];
   payrollReady: boolean;
+  /** Every gap with how much it matters. Absent from an API that predates it. */
+  payrollGaps?: RecordGap[];
 
   /**
    * Whether they can sign in, and where their invitation has got to.
@@ -490,6 +498,8 @@ export type EmployeeListParams = {
   includeArchived?: boolean;
   /** Narrows it to *only* the archived ones. A different question. */
   archivedOnly?: boolean;
+  /** Only the records marked as not a member of staff, which every other list leaves out. */
+  notStaff?: boolean;
   /**
    * Completeness. Three states, not two.
    *
@@ -541,6 +551,8 @@ export type EmployeeSummary = {
    */
   onPayroll?: number;
   notOnPayroll?: number;
+  /** Records marked as not a member of staff, in no other figure here. */
+  notStaff?: number;
   archived: number;
   payrollBlocked: number;
   payrollBlockedInFilter: number;
@@ -572,6 +584,7 @@ export function employeeQuery(params: EmployeeListParams) {
     ...params,
     includeArchived: params.includeArchived ? "true" : undefined,
     archivedOnly: params.archivedOnly ? "true" : undefined,
+    notStaff: params.notStaff ? "true" : undefined,
     payrollBlocked:
       params.payrollBlocked === undefined
         ? undefined
@@ -873,6 +886,8 @@ export type ApiFieldSnapshot = {
   salaryGradeId?: string | null;
   /** Integer kobo, like every money figure on this API. */
   grossMonthlyKobo?: number | null;
+  /** Paid by the day instead. Setting either one ends the other. */
+  dailyRateKobo?: number | null;
   managerId?: string | null;
   workLocationId?: string | null;
 };
@@ -1472,8 +1487,12 @@ export function toEmployee(api: ApiEmployee): Employee {
     ...(api.notOnPayrollReason === undefined
       ? {}
       : { notOnPayrollReason: api.notOnPayrollReason }),
+    ...(api.notStaff === undefined ? {} : { notStaff: api.notStaff }),
     grossMonthly:
       api.grossMonthlyKobo === null ? null : toNaira(api.grossMonthlyKobo),
+    ...(api.dailyRateKobo == null
+      ? {}
+      : { dailyRate: toNaira(api.dailyRateKobo) }),
     ...(api.hasBankAccount !== undefined
       ? { hasBankAccount: api.hasBankAccount }
       : {}),
@@ -1481,6 +1500,7 @@ export function toEmployee(api: ApiEmployee): Employee {
       ? { hasPensionPin: api.hasPensionPin }
       : {}),
     ...(api.hasTin !== undefined ? { hasTin: api.hasTin } : {}),
+    ...(api.payrollGaps ? { payrollGaps: api.payrollGaps } : {}),
     bankName: api.bankName,
     bankAccount: api.bankAccount,
     pensionPin: api.pensionPin,

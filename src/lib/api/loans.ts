@@ -104,6 +104,10 @@ export type ApiLoan = {
   nextDueKobo?: number | null;
   /** `YYYY-MM-01`: the payroll `nextDueKobo` comes off. */
   nextDueMonth?: string | null;
+  /** The month of the last instalment, from the schedule. Absent from an older API. */
+  endsOn?: string | null;
+  /** Repaid on the loans folded into this one, before they were. Absent from an older API. */
+  earlierRepaidKobo?: number;
 
   status: LoanStatus;
   reason: string | null;
@@ -187,7 +191,10 @@ export type ApiLoanDetail = ApiLoan & {
    */
   combinesWith?: { count: number; owedKobo: number } | null;
   /** The loans this one took in. Empty or absent when it took none. */
-  foldedLoans?: ApiLoan[];
+  foldedLoans?: (ApiLoan & {
+    /** What was repaid on it before it moved here. Absent from an older API. */
+    repaidKobo?: number;
+  })[];
   schedule: ApiRepayment[];
   progress: ApiLoanProgress;
 };
