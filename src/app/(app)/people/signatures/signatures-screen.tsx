@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FileSignature, Send } from "lucide-react";
+import { FileSignature, FileText, Send } from "lucide-react";
 import {
   Button,
   Disclosure,
@@ -116,6 +116,12 @@ export function SignatureStatus({ record }: { record: ApiSignature }) {
       : late === 0
         ? "Due today"
         : `${late} ${late === 1 ? "day" : "days"} overdue`;
+  if (late !== null && late > 0)
+    return (
+      <StatusLine tone="overdue" className="text-danger-text">
+        {words}
+      </StatusLine>
+    );
   return <StatusLine tone={DOT[record.status]}>{words}</StatusLine>;
 }
 
@@ -427,10 +433,7 @@ function SignatureDrawer({
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SignatureStatus record={record} />
-          <ExportButton
-            label="Read the document"
-            download={() => signaturesApi.document(record.id, record.title)}
-          />
+          <ReadDocumentButton record={record} label="Read the document" />
         </div>
         {record.message && (
           <p className="text-body-sm text-body">{record.message}</p>
@@ -641,10 +644,7 @@ function SignDialog({
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-col items-start gap-3">
-          <ExportButton
-            label="Read the document first"
-            download={() => signaturesApi.document(record.id, record.title)}
-          />
+          <ReadDocumentButton record={record} label="Read the document first" />
           {/* The exact file being signed, named where the decision is made. */}
           <p className="text-meta text-muted">
             You are signing the exact file with this fingerprint:
@@ -672,5 +672,68 @@ function SignDialog({
         )}
       </div>
     </Modal>
+  );
+}
+
+/**
+ * Shows the document in a new tab, where the browser displays it. The API serves
+ * it inline, so saving it to disk was this screen's choice, not the server's.
+ *
+ * The tab opens before the fetch: a pop-up opened after an await is blocked. If
+ * the read fails the tab is closed, so nothing is left blank.
+ */
+function ReadDocumentButton({
+  record,
+  label,
+}: {
+  record: ApiSignature;
+  label: string;
+}) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+
+  const read = async () => {
+    const tab = window.open("", "_blank");
+    if (!tab) {
+      toast.push({
+        title: "The document did not open",
+        detail: "Allow pop-ups for this site, then try again.",
+        tone: "danger",
+      });
+      return;
+    }
+    tab.opener = null;
+    setBusy(true);
+    try {
+      const file = await signaturesApi.document(record.id, record.title);
+      const url = URL.createObjectURL(file.blob);
+      tab.location.href = url;
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (caught) {
+      tab.close();
+      toast.push({
+        title: "The document did not open",
+        detail:
+          caught instanceof ApiError || caught instanceof Error
+            ? caught.message
+            : "Something went wrong. Try again.",
+        tone: "danger",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      disabled={busy}
+      onClick={() => void read()}
+    >
+      <FileText aria-hidden="true" className="size-3.5" />
+      {busy ? "Opening…" : label}
+    </Button>
   );
 }
