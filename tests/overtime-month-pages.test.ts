@@ -65,6 +65,37 @@ describe("a month of overtime", () => {
     expect(request).toHaveBeenCalledTimes(calls);
   });
 
+  it("carries what was typed on a payroll once, apart from the rows, and none from an older API", async () => {
+    have = 101;
+    expect((await overtimeApi.month({ from: "2026-12-01" })).onPayroll).toEqual(
+      [],
+    );
+    const read = request.getMockImplementation()!;
+    request.mockImplementation(
+      async (path: string, options: { query: { skip: number } }) => ({
+        ...((await read(path, options)) as object),
+        onPayroll:
+          options.query.skip === 0
+            ? [
+                {
+                  run: { id: "run-dec", period: "2026-12" },
+                  employeeId: "e",
+                  employee: { firstName: "Ada", lastName: "Obi" },
+                  minutes: 60,
+                  kind: "WEEKDAY",
+                  amountKobo: 150_000,
+                },
+              ]
+            : [],
+      }),
+    );
+    const month = await overtimeApi.month({ from: "2026-12-01" });
+    expect(month.onPayroll).toMatchObject([
+      { name: "Ada Obi", amountKobo: 150_000 },
+    ]);
+    expect(month.rows).toHaveLength(101);
+  });
+
   it("is approved five hundred at a time, which is the most the API takes", async () => {
     const ids = Array.from({ length: 1_001 }, (_, n) => String(n));
     const result = await overtimeApi.approveMany(ids);

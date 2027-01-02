@@ -163,7 +163,9 @@ describe("sending", () => {
   it("collects everything the endpoint needs and nothing it does not", () => {
     for (const field of [
       "title",
-      "signerId",
+      "employeeIds",
+      "departmentIds",
+      "audience",
       "documentBase64",
       "contentType",
       "message",
@@ -287,7 +289,9 @@ describe("overdue is a date question, not a timestamp one", () => {
     /* A signed document with a due date in the past was not late. It was
        signed. */
     expect(screen).toMatch(
-      /record\.status !== "PENDING" \|\| !record\.dueDate/,
+      /daysLate\(\s*record\.status === "PENDING" \? record\.dueDate : null/,
     );
+    /* And of one sent to several, only while somebody is still to sign. */
+    expect(screen).toMatch(/progress\.waiting > 0 \? document\.dueDate : null/);
   });
 });

@@ -13,6 +13,7 @@ import {
   overtimeApi,
   periodOf,
   periodRange,
+  type OvertimeOnPayroll,
   type OvertimeRecord,
 } from "@/lib/api/overtime";
 import { PUBLIC_HOLIDAYS } from "@/lib/mock/workflows";
@@ -134,6 +135,8 @@ export type OvertimeTotals = {
 };
 
 const NOTHING: OvertimeTotals = { count: 0, minutes: 0, amountKobo: 0 };
+/* The demo cannot type hours on a payroll (`setOvertimeOverride`), so it has none. */
+const NONE_TYPED: OvertimeOnPayroll[] = [];
 
 function totalsOf(
   rows: readonly { minutes: number; amountKobo: number }[],
@@ -347,6 +350,8 @@ function useDemoInputs() {
 export type OvertimeState = {
   rows: OvertimeRow[];
   total: number;
+  /** Typed on a payroll instead of recorded. Never in `rows` or any total. */
+  onPayroll: OvertimeOnPayroll[];
   /** Company-wide, every month — what has to clear before a payroll run. */
   awaitingApproval: OvertimeTotals;
   /** The rows on screen, added up. */
@@ -404,6 +409,7 @@ export function useOvertime({
     key: string;
     records: OvertimeRecord[];
     total: number;
+    onPayroll: OvertimeOnPayroll[];
     awaitingApproval: OvertimeTotals;
   } | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -438,6 +444,7 @@ export function useOvertime({
           key,
           records: result.rows,
           total: result.total,
+          onPayroll: result.onPayroll,
           awaitingApproval: result.awaitingApproval,
         });
         setError(null);
@@ -635,6 +642,7 @@ export function useOvertime({
   return {
     rows,
     total: isConnected ? (matched ? loaded.total : 0) : demoRecords.length,
+    onPayroll: isConnected && matched ? loaded.onPayroll : NONE_TYPED,
     awaitingApproval: isConnected
       ? matched
         ? loaded.awaitingApproval

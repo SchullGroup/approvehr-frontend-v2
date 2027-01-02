@@ -4,6 +4,33 @@ import Link from "next/link";
 import { NOTICE_LINK, NoticeLine } from "@/components/portal/notice-line";
 import { FEATURE_COPY, useFeatures } from "@/lib/store/features";
 import type { FeatureKey } from "@/lib/api/setup";
+import { useCan } from "@/lib/permissions";
+
+/**
+ * Whether the company has switched this module off. False until its switches have
+ * been read: a read that failed leaves the defaults, where nearly everything is
+ * off, and a dropped connection is not a company that offers no loans.
+ */
+function useIsOff(feature: FeatureKey): boolean {
+  const features = useFeatures();
+  return (
+    !features.loading &&
+    features.source !== "loading" &&
+    /* `=== false` and not `!features[feature]`: undefined is "not answered". */
+    features[feature] === false
+  );
+}
+
+/**
+ * Whether this is a module the company has switched off, read by somebody who
+ * cannot switch it on: the page says it is not on offer, and leaves out whatever
+ * asks for it.
+ */
+export function useNotOffered(feature: FeatureKey): boolean {
+  const off = useIsOff(feature);
+  const canSwitch = useCan("MANAGE_SETTINGS");
+  return off && !canSwitch;
+}
 
 /**
  * One line, on a screen whose module is switched off.
@@ -21,14 +48,22 @@ import type { FeatureKey } from "@/lib/api/setup";
  * flag. Settings → Features is linked now, which fixes finding the switch. This
  * fixes the other half — knowing there is a switch to find.
  *
- * ## Why a line and not a block, and why it does not refuse
+ * ## Two readers, two lines
  *
- * It **does not gate anything.** The screen works, the API allows it, and
- * turning a discoverability problem into a locked door would remove
- * capability to explain a setting. So this states a fact and links to the
- * switch; everything on the page keeps working.
+ * Somebody who can change settings is told it is switched off, with the way to
+ * the switch, and everything on the page keeps working for them: turning a
+ * discoverability problem into a locked door would remove capability to explain
+ * a setting.
  *
- * And it is a line, not a card. This is reference-shaped detail about a
+ * Everybody else is told it is not on offer, with no link, because a switch they
+ * may not touch is a door that only says no. An ordinary employee who opened
+ * Staff loans by address used to be handed both "Switch it on" and "Ask for a
+ * loan". The page leaves out its own way to ask (`useNotOffered`), and for loans
+ * the API refuses it too.
+ *
+ * ## Why a line and not a block
+ *
+ * It is a line, not a card. This is reference-shaped detail about a
  * setting somebody else chose — the reader's next five seconds are the work
  * they came to do, not this. A tinted panel with a heading and a paragraph is
  * exactly the clutter the layout complaint was about.
@@ -37,12 +72,19 @@ import type { FeatureKey } from "@/lib/api/setup";
  * module is on — so the common case costs no space and no flicker.
  */
 export function FeatureOffLine({ feature }: { feature: FeatureKey }) {
-  const features = useFeatures();
+  const off = useIsOff(feature);
+  const notOffered = useNotOffered(feature);
 
-  /* `=== false` and not `!features[feature]`: undefined is "not answered yet",
-     and a line that appears a moment late is better than one that appears and
-     is taken away. Same reasoning `useIsManager` records for its count. */
-  if (features.loading || features[feature] !== false) return null;
+  if (!off) return null;
+
+  if (notOffered) {
+    const { label, notOffered: said } = FEATURE_COPY[feature];
+    return (
+      <NoticeLine tone="muted">
+        {said ?? `${label} is switched off for your company.`}
+      </NoticeLine>
+    );
+  }
 
   return (
     <NoticeLine tone="muted">

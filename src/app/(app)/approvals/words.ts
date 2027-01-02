@@ -63,8 +63,22 @@ export function summaryParts(item: Pick<QueueItem, "summary">): SummaryParts {
   return parts;
 }
 
-/** Under the title in the list: the one thing worth knowing before opening it. */
+/**
+ * Under the title in the list: the one thing worth knowing before opening it,
+ * which for a day at work or a holiday is the day. Two corrections for one person
+ * were the same row twice, and Eid's two days one holiday entered twice.
+ */
 export function sublineOf(item: QueueItem): string {
+  if (item.kind === "holiday" || item.kind === "attendance_correction") {
+    /* A correction from an older server still writes its day at the front of its
+       own summary. */
+    const day =
+      item.aboutOn ??
+      (item.kind === "attendance_correction"
+        ? /^\d{4}-\d{2}-\d{2}/.exec(item.summary)?.[0]
+        : undefined);
+    if (day) return formatDay(day);
+  }
   if (item.kind === "payroll_run" || item.kind === "leave") {
     const first = summaryParts(item).lines[0];
     if (first) return first;

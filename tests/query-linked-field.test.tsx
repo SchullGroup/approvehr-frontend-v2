@@ -276,7 +276,7 @@ describe("an employment change", () => {
       screen.getByLabelText(/Linked query/),
       "q-closed",
     );
-    fireEvent.change(screen.getByLabelText(/New monthly pay/), {
+    fireEvent.change(screen.getByLabelText(/New pay/), {
       target: { value: "320000" },
     });
     expect(screen.queryByLabelText(/Linked query/)).toBeNull();

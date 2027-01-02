@@ -417,7 +417,7 @@ export function AdjustDrawer({
                 ? {
                     note:
                       person.workingDays !== null
-                        ? `Paid for ${daysWorked} of ${person.workingDays} working days`
+                        ? `Paid for ${daysWorked} of ${person.workingDays} ${person.paidByDay ? "days" : "working days"}`
                         : `Paid for ${daysWorked} days`,
                   }
                 : person.unpaidDays > 0
@@ -427,7 +427,7 @@ export function AdjustDrawer({
                       }`,
                     }
                   : { note: "The whole month" })}
-              marked={daysWorked !== null}
+              marked={daysWorked !== null && !person.paidByDay}
               edit={
                 editable
                   ? {

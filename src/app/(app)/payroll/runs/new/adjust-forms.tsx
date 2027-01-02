@@ -216,6 +216,9 @@ export function DaysForm({
     currentDays === null ? "" : String(currentDays),
   );
   const workingDays = rate?.workingDays ?? null;
+  /* On a day rate every day of the month counts, and there is no whole month to go back to. */
+  const byDay = rate?.paidByDay ?? false;
+  const unit = byDay ? "days" : "working days";
   const parsed = Number(text);
   const whole = text.trim() !== "" && Number.isInteger(parsed) && parsed >= 0;
   const tooMany = whole && workingDays !== null && parsed > workingDays;
@@ -233,10 +236,12 @@ export function DaysForm({
       <BackToPayslip onBack={onBack} disabled={saving} />
 
       <div className="flex flex-col gap-4">
-        <p className="text-body-sm leading-relaxed text-body">
-          Pay {name} for the days they worked in {periodLabel}, not the whole
-          month.
-        </p>
+        {!byDay && (
+          <p className="text-body-sm leading-relaxed text-body">
+            Pay {name} for the days they worked in {periodLabel}, not the whole
+            month.
+          </p>
+        )}
 
         <ServerRefusal message={error} />
 
@@ -247,7 +252,7 @@ export function DaysForm({
             ? { error: "Whole days only." }
             : tooMany
               ? {
-                  error: `${periodLabel} has ${String(workingDays)} working days.`,
+                  error: `${periodLabel} has ${String(workingDays)} ${unit}.`,
                 }
               : {})}
         >
@@ -266,7 +271,7 @@ export function DaysForm({
 
         {amount !== null && (
           <p role="status" className="tabular text-body-sm text-muted">
-            {parsed} of {workingDays} working days, {formatKobo(amount)} before
+            {parsed} of {workingDays} {unit}, {formatKobo(amount)} before
             deductions.
           </p>
         )}
@@ -274,7 +279,7 @@ export function DaysForm({
 
       <FormFooter
         summary={
-          currentDays !== null ? (
+          currentDays !== null && rate !== null && !byDay ? (
             <Button
               type="button"
               variant="ghost"

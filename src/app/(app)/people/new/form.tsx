@@ -70,6 +70,7 @@ import {
   type EmploymentType,
 } from "@/lib/types";
 import { leaveThen, useUnsavedGuard } from "@/lib/use-unsaved-guard";
+import { PayField, type PaidPer } from "@/components/people/pay";
 import { FirstPayslip } from "./first-payslip";
 import { inviteWarningFrom } from "./invite-outcome";
 import { titleForRole } from "./job-role";
@@ -332,6 +333,7 @@ export function NewEmployeeForm() {
    * the person would be created on ₦0 a month. Null means nobody has agreed
    * one, the column stays empty, and payroll raises `missing_pay` naming them.
    */
+  const [paidPer, setPaidPer] = useState<PaidPer>("month");
   const typedGross = Number(signedMoney(draft.grossMonthly));
   const gross =
     signedMoney(draft.grossMonthly) !== "" && Number.isFinite(typedGross)
@@ -563,7 +565,8 @@ export function NewEmployeeForm() {
               field:
                 d.field === "annualRentKobo"
                   ? "annualRent"
-                  : d.field === "grossMonthlyKobo"
+                  : d.field === "grossMonthlyKobo" ||
+                      d.field === "dailyRateKobo"
                     ? "grossMonthly"
                     : d.field,
               message: d.message,
@@ -606,7 +609,11 @@ export function NewEmployeeForm() {
       ...(draft.jobRoleId ? { jobRoleId: draft.jobRoleId } : {}),
       startDate: draft.startDate,
       /* Omitted, not zeroed, when nobody has agreed a figure. */
-      ...(gross === null ? {} : { grossMonthly: gross }),
+      ...(gross === null
+        ? {}
+        : paidPer === "day"
+          ? { dailyRate: gross }
+          : { grossMonthly: gross }),
       /* No field on this form asks for login access directly — granting one is
          the invite flow's decision (the record page, or `/people/attendance`'s
          bulk setup), not this form's. So it is implied by whether an email was
@@ -717,7 +724,7 @@ export function NewEmployeeForm() {
       employmentType: draft.employmentType,
       startDate: draft.startDate,
       status: draft.status,
-      grossMonthly: gross,
+      grossMonthly: paidPer === "day" ? null : gross,
       bankName: draft.bankName || null,
       bankAccount: draft.bankAccount.trim() || null,
       pensionPin: draft.pensionPin.trim() || null,
@@ -749,7 +756,8 @@ export function NewEmployeeForm() {
   const fullNameTyped =
     `${draft.firstName.trim()} ${draft.lastName.trim()}`.trim();
   const payslip =
-    gross !== null && gross > 0 ? (
+    /* A day rate has no month to preview until the days are known. */
+    paidPer === "month" && gross !== null && gross > 0 ? (
       <FirstPayslip grossKobo={grossKobo} annualRentKobo={annualRentKobo} />
     ) : null;
 
@@ -1137,18 +1145,17 @@ export function NewEmployeeForm() {
                     >
                       <Input {...text("startDate")} type="date" />
                     </Field>
-                    <Field
-                      label="Gross pay a month"
+                    <PayField
+                      {...text("grossMonthly")}
+                      per={paidPer}
+                      onPer={setPaidPer}
                       optional
                       error={errorFor("grossMonthly")}
                       help="Before tax and pension. Leave it blank until it is agreed."
-                    >
-                      <Input
-                        {...text("grossMonthly")}
-                        inputMode="decimal"
-                        placeholder="e.g. 850,000"
-                      />
-                    </Field>
+                      placeholder={
+                        paidPer === "day" ? "e.g. 15,000" : "e.g. 850,000"
+                      }
+                    />
                     <Field
                       label="Employment type"
                       help="Contract staff are taxed under withholding tax, not PAYE."

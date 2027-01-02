@@ -154,14 +154,15 @@ export function useEmployeeStore() {
   const resetAll = useCallback(() => store.reset(), []);
 
   /* Seed records plus anything created here, with edits applied. Archived
-     records are filtered out of the directory but still resolvable by id, so
-     a payslip or an approval that points at one does not break. */
+     records, and one marked as not a member of staff, are filtered out of the
+     directory but still resolvable by id, so a payslip or an approval that
+     points at one does not break. */
   const all = useMemo(
     () => [...EMPLOYEES, ...created].map((e) => applyOverrides(e, overrides)),
     [created, overrides],
   );
   const directory = useMemo(
-    () => all.filter((e) => !archived.includes(e.id)),
+    () => all.filter((e) => !archived.includes(e.id) && !e.notStaff),
     [all, archived],
   );
 

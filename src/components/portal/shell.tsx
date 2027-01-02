@@ -55,7 +55,7 @@ import {
   usePermissions,
 } from "@/lib/permissions";
 import { useEntersOvertime } from "@/lib/store/overtime";
-import { useFeatures } from "@/lib/store/features";
+import { useFeatures, useShowsSubsections } from "@/lib/store/features";
 import { useAssistantAvailable } from "@/lib/store/ai";
 import { useUnreadCount } from "@/lib/store/notifications";
 import { useApprovalQueue } from "@/lib/store/approvals-api";
@@ -250,6 +250,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       (isManager || hasPermission(permissions, "APPROVE_LEAVE_DEPARTMENT")),
   );
 
+  const ratesCompetencies = useShowsSubsections();
+
   const facts: NavFacts = useMemo(
     () => ({
       assistantWired,
@@ -262,6 +264,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           !hasPermission(permissions, "APPROVE_LOANS")),
       lending: features.lending,
       lendingOn: features.lendingOn,
+      /* Hidden until the settings have been read too: a row that appears late
+         beats one that vanishes under a pointer. */
+      competenciesOff: features.loading || !ratesCompetencies,
       rows: {
         "one-on-ones": isManager || inAOneOnOne,
         signatures: canSendForSignature || haveSignatures,
@@ -294,6 +299,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       features.earnedWageOffered,
       features.lending,
       features.lendingOn,
+      features.loading,
+      ratesCompetencies,
       isManager,
       seesOvertime,
       entersOvertime,

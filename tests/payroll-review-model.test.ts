@@ -167,6 +167,21 @@ describe("reading the figures behind a label", () => {
     expect(bonusOn(ADA)).toBeNull();
   });
 
+  it("adds every bonus line together, with their reasons", () => {
+    const two = slip({
+      id: "08",
+      name: "Hauwa S",
+      lines: [
+        line("EARNING", "Bonus — 13th month", 500_000_00),
+        line("EARNING", "Bonus — Offshore", 336_000_00),
+      ],
+    });
+    expect(bonusOn(two)).toEqual({
+      amountKobo: 836_000_00,
+      reason: "13th month, Offshore",
+    });
+  });
+
   it("reads the hours back out of the label, and fails to null rather than to a guess", () => {
     expect(manualOvertimeHours(CHIDI)).toBe(6);
     const garbled = slip({
@@ -264,9 +279,16 @@ describe("who the toolbar shows", () => {
   });
   const names = (list: Payslip[]) => list.map((s) => s.name);
 
-  it("shows everybody, in the run's own order, by default", () => {
+  it("shows everybody, by name, whatever order they came in", () => {
     expect(
-      names(visiblePayslips(ALL, DEFAULT_REVIEW_VIEW, null, NO_WARNINGS)),
+      names(
+        visiblePayslips(
+          [...ALL].reverse(),
+          DEFAULT_REVIEW_VIEW,
+          null,
+          NO_WARNINGS,
+        ),
+      ),
     ).toEqual(["Ada Obi", "Bola Ade", "Chidi Eze"]);
   });
 
@@ -349,7 +371,7 @@ describe("who the toolbar shows", () => {
     expect(ALL).toEqual(before);
   });
 
-  it("breaks a tie on staff number, so two equal figures never swap between renders", () => {
+  it("breaks a tie by name, so two equal figures never swap between renders", () => {
     const a = slip({ id: "21", name: "Zed A", netKobo: 50_000_00 });
     const b = slip({ id: "20", name: "Zed B", netKobo: 50_000_00 });
     expect(
@@ -361,7 +383,7 @@ describe("who the toolbar shows", () => {
           NO_WARNINGS,
         ),
       ),
-    ).toEqual(["Zed B", "Zed A"]);
+    ).toEqual(["Zed A", "Zed B"]);
   });
 
   it("puts a payroll with no PAYE below every real figure, so highest first means highest", () => {

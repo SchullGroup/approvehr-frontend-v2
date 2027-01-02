@@ -180,7 +180,45 @@ describe("onboarding, from the open checklists", () => {
     ).toBeNull();
   });
 
-  it("shows no progress, and never NaN, for a checklist with no steps", async () => {
+  it("finishes somebody with nothing left to do from their row", async () => {
+    const steps = row().tasks.map((task) => ({ ...task, completed: true }));
+    list.mockResolvedValue({
+      data: [row({ tasks: steps })],
+      meta: { total: 1 },
+    });
+    complete.mockResolvedValue({});
+    view();
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Finish Tobi Adeyemi's onboarding",
+      }),
+    );
+    expect(complete).toHaveBeenCalledWith("ob1");
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    /* The row's button does its own job; it does not open the panel too. */
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says on the row why it could not be finished", async () => {
+    list.mockResolvedValue({
+      data: [row({ tasks: [] })],
+      meta: { total: 1 },
+    });
+    complete.mockRejectedValue(
+      new ApiError(409, "conflict", "That onboarding is already complete."),
+    );
+    view();
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Finish Tobi Adeyemi's onboarding",
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That onboarding is already complete.",
+    );
+  });
+
+  it("says there is no checklist, and never NaN, for one with no steps", async () => {
     list.mockResolvedValue({
       data: [
         row({
@@ -202,6 +240,9 @@ describe("onboarding, from the open checklists", () => {
     expect(screen.queryByText(/0 of 0/)).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(container.textContent).not.toMatch(/NaN/);
+    expect(screen.getByRole("row", { name: /Tobi Adeyemi/ })).toHaveTextContent(
+      "No checklist",
+    );
     /* The way to close it is still there. */
     const panel = await openChecklist();
     expect(

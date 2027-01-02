@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_OVERTIME_POLICY } from "@/lib/overtime/derive";
@@ -16,6 +22,7 @@ const approveMany = vi.fn();
 const workOut = vi.fn();
 const state = vi.hoisted(() => ({
   rows: [] as unknown[],
+  onPayroll: [] as unknown[],
   granted: new Set<string>(),
   manualEntry: false,
 }));
@@ -45,6 +52,7 @@ vi.mock("@/lib/store/overtime", async (original) => {
     useOvertime: () => ({
       rows: state.rows,
       total: state.rows.length,
+      onPayroll: state.onPayroll,
       policy: policy(),
       policyKnown: true,
       loading: false,
@@ -91,6 +99,7 @@ beforeEach(() => {
   approveMany.mockReset().mockResolvedValue([]);
   workOut.mockReset();
   state.manualEntry = false;
+  state.onPayroll = [];
   state.granted = new Set([
     "VIEW_SALARIES",
     "APPROVE_LEAVE_ALL",
@@ -176,5 +185,76 @@ describe("the list under it", () => {
     expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(
       7,
     );
+  });
+});
+
+/**
+ * A company that types its hours on the payroll had payslips carrying overtime and
+ * a page saying there was none.
+ */
+describe("overtime entered on the payroll", () => {
+  const typed = {
+    run: { id: "run-dec", period: "2026-12", sequence: 1, label: null },
+    employeeId: "emp-ada",
+    name: "Ada Okafor",
+    minutes: 1_260,
+    kind: "WEEKDAY",
+    amountKobo: 4_142_471,
+  };
+
+  it("fills a month with nothing else in it, and leads to its payroll", () => {
+    state.rows = [];
+    state.onPayroll = [typed];
+    mount();
+    expect(screen.queryByText(/^No overtime for/)).toBeNull();
+    const table = within(
+      screen.getByRole("table", { name: /entered on the payroll/i }),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Entered on the payroll" }),
+    ).toBeInTheDocument();
+    expect(table.getByText("Ada Okafor")).toBeInTheDocument();
+    expect(table.getByText("21h")).toBeInTheDocument();
+    expect(
+      table.getByRole("link", { name: "December 2026 payroll" }),
+    ).toHaveAttribute("href", "/payroll/runs/new?period=2026-12");
+    /* For reading: the payroll is what gets approved. */
+    expect(table.queryByRole("button")).toBeNull();
+  });
+
+  it("opens the extra payroll the hours are on, not the month's main one", () => {
+    state.onPayroll = [
+      { ...typed, run: { ...typed.run, sequence: 2, label: "Bonus" } },
+    ];
+    mount();
+    expect(screen.getAllByRole("link", { name: "Bonus" })[0]).toHaveAttribute(
+      "href",
+      "/payroll/runs/new?period=2026-12&run=run-dec",
+    );
+  });
+
+  it("adds nothing to the figure at the top or to what is approved", () => {
+    mount();
+    const before = screen
+      .getByText("Waiting for approval")
+      .closest("section")?.textContent;
+    cleanup();
+    state.onPayroll = [typed];
+    mount();
+    expect(
+      screen.getByText("Waiting for approval").closest("section")?.textContent,
+    ).toBe(before);
+    expect(
+      screen.getByRole("button", { name: "Approve 6h for 2 people" }),
+    ).toBeInTheDocument();
+  });
+
+  it("still says there is none where there is none", () => {
+    state.rows = [];
+    mount();
+    expect(
+      screen.getByText("No overtime for December 2026 yet"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Entered on the payroll")).toBeNull();
   });
 });

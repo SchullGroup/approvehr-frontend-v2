@@ -23,7 +23,10 @@ import {
   type AppliedFilter,
 } from "@/components/ui";
 import { useOpened } from "@/components/payroll/use-opened";
-import { FeatureOffLine } from "@/components/portal/feature-off-line";
+import {
+  FeatureOffLine,
+  useNotOffered,
+} from "@/components/portal/feature-off-line";
 import { LedgerPage, PageBody, PageHeader } from "@/components/portal/shell";
 import { sourceNote } from "@/lib/demo";
 import { useUrlTab } from "@/hooks/use-url-tab";
@@ -102,6 +105,9 @@ function Claims({ asked }: { asked: ExpenseTab | null }) {
   const canApprove = can("APPROVE_EXPENSES");
   const canFileForOthers = can("EDIT_RECORDS");
   const seesEverybody = canApprove || canFileForOthers || can("VIEW_SALARIES");
+  /* Switched off, and not theirs to switch on: no claim is offered, and neither
+     is the list of what can be claimed. What they already claimed stays. */
+  const notOffered = useNotOffered("expenses") && !canFileForOthers;
 
   const [tab, changeTab] = useUrlTab<ExpenseTab | "auto">(
     asked ?? "auto",
@@ -190,10 +196,16 @@ function Claims({ asked }: { asked: ExpenseTab | null }) {
         ]
       : []),
     { id: "claims", label: seesEverybody ? "All claims" : "Your claims" },
-    {
-      id: "types",
-      label: can("MANAGE_SETTINGS") ? "Kinds of expense" : "What you can claim",
-    },
+    ...(notOffered
+      ? []
+      : [
+          {
+            id: "types",
+            label: can("MANAGE_SETTINGS")
+              ? "Kinds of expense"
+              : "What you can claim",
+          },
+        ]),
   ];
   const wanted = linkedWaits && tab === "auto" ? "waiting" : tab;
   const at = wanted === "auto" ? opensOn : wanted;
@@ -289,6 +301,7 @@ function Claims({ asked }: { asked: ExpenseTab | null }) {
         action={
           /* An empty list says it in the middle instead. */
           !(nothingAtAll && shown === "claims") &&
+          !notOffered &&
           claimButton(shown === "claims" && !canApprove ? "accent" : "outline")
         }
         tabs={
@@ -360,7 +373,7 @@ function Claims({ asked }: { asked: ExpenseTab | null }) {
             title={
               seesEverybody ? "Nobody has claimed anything" : "No claims yet"
             }
-            action={claimButton("accent")}
+            {...(notOffered ? {} : { action: claimButton("accent") })}
           />
         ) : (
           <div className="flex flex-col gap-4">

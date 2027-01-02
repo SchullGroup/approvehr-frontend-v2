@@ -113,6 +113,6 @@ describe("the after hours panel", () => {
     expect(screen.queryByText("Ada Obi")).toBeNull();
     expect(api.afterHours).not.toHaveBeenCalled();
     expect(ids(false)).toEqual(["today", "timesheet"]);
-    expect(ids(true)).toEqual(["today", "timesheet", "after-hours"]);
+    expect(ids(true)).toEqual(["today", "timesheet", "offsite", "after-hours"]);
   });
 });
