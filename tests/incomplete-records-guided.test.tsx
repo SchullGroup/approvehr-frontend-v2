@@ -19,48 +19,40 @@ const person = (id: string, last: string, over: Partial<Employee> = {}) =>
   }) as unknown as Employee;
 
 let employees: Employee[] = [];
+let asked: unknown;
 vi.mock("@/lib/store/employees-api", () => ({
-  useEmployeeDirectory: () => ({
-    employees,
-    loading: false,
-    connected: true,
-    error: null,
-    reload: () => {},
-  }),
-}));
-vi.mock("@/lib/types", async (orig) => ({
-  ...(await orig<typeof import("@/lib/types")>()),
-  payrollFieldsForDisplay: (e: Employee) => e,
-  payrollGapsFor: (e: { id: string }) =>
-    e.id === "p1"
-      ? [
-          {
-            field: "bankAccount",
-            label: "Bank account",
-            blocking: true,
-            consequence: "x",
-          },
-        ]
-      : e.id === "p2"
-        ? [
-            {
-              field: "tin",
-              label: "TIN",
-              blocking: false,
-              consequence: "y",
-            },
-          ]
-        : [],
+  useEmployeeDirectory: (params: unknown) => {
+    asked = params;
+    return {
+      employees,
+      total: employees.length,
+      loading: false,
+      connected: true,
+      error: null,
+      reload: () => {},
+    };
+  },
 }));
 
 import { IncompleteRecordsScreen } from "@/app/(app)/people/incomplete/incomplete-records-screen";
 
 describe("incomplete records, guided", () => {
   it("says who cannot be paid, and one button starts with them", () => {
-    employees = [person("p2", "Yu"), person("p1", "Zed"), person("p3", "Xi")];
+    employees = [
+      person("p2", "Yu", {
+        payrollGaps: [
+          { field: "pensionPin", weight: "needed" },
+          { field: "tin", weight: "to_add" },
+        ],
+      }),
+      person("p1", "Zed", {
+        payrollGaps: [{ field: "bankAccount", weight: "stops_pay" }],
+      }),
+      person("p3", "Xi", { payrollGaps: [{ field: "tin", weight: "to_add" }] }),
+    ];
     render(<IncompleteRecordsScreen />);
     expect(
-      screen.getByText("1 person has no bank account to be paid into"),
+      screen.getByText("Payroll cannot pay 1 person yet"),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Start with A" })).toHaveAttribute(
       "href",
@@ -72,5 +64,28 @@ describe("incomplete records, guided", () => {
     expect(rows[0]).toHaveTextContent("Zed");
     expect(rows[0]).toHaveTextContent("Cannot be paid yet");
     expect(rows[1]).not.toHaveTextContent("Cannot be paid yet");
+    /* A TIN is named on a row that is here for something else, and does not put
+       anybody here by itself. */
+    expect(rows[1]).toHaveTextContent("Pension PIN, TIN");
+    expect(screen.queryByText("A Xi")).toBeNull();
+  });
+
+  it("asks the server for the directory's own Incomplete list", () => {
+    employees = [];
+    render(<IncompleteRecordsScreen />);
+    expect(asked).toMatchObject({ payrollBlocked: true });
+  });
+
+  it("opens pay on the tab that holds it", () => {
+    employees = [
+      person("p4", "Wu", {
+        payrollGaps: [{ field: "grossMonthly", weight: "stops_pay" }],
+      }),
+    ];
+    render(<IncompleteRecordsScreen />);
+    expect(screen.getByRole("link", { name: "Pay" })).toHaveAttribute(
+      "href",
+      "/people/p4?tab=employment&field=grossMonthly",
+    );
   });
 });

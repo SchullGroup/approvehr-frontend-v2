@@ -139,9 +139,34 @@ export function StarterList({
                       </span>
                     </span>
                   )}
+                  {starter.steps.length === 0 && (
+                    <span className="text-muted">No checklist</span>
+                  )}
                 </TD>
                 <TD className="hidden text-muted md:table-cell">
-                  {next ? next.label : "Ready to finish"}
+                  {next ? (
+                    next.label
+                  ) : canEdit ? (
+                    <span className="flex flex-col items-start gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Finish ${starter.name}'s onboarding`}
+                        loading={finishing === starter.id}
+                        onClick={() => onFinish(starter)}
+                      >
+                        Finish onboarding
+                      </Button>
+                      {/* In the panel when it is open, so it is said once. */}
+                      {refusal?.id === starter.id && open === null && (
+                        <span role="alert" className="text-body-sm text-ink">
+                          {refusal.text}
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    "Ready to finish"
+                  )}
                 </TD>
               </TR>
             );
@@ -187,7 +212,7 @@ export function StarterList({
                 </TextLink>
               </p>
             </div>
-            <ul className="flex flex-col divide-y divide-line border-y border-line">
+            <ul className="flex flex-col divide-y divide-line border-y border-line empty:hidden">
               {shown.steps.map((step) => (
                 <li
                   key={step.id}

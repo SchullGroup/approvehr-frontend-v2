@@ -265,7 +265,7 @@ const RULE_NAME: Record<HeadlineRule, string> = {
   H2: "people with no appraiser",
   H3: "people with no agreed objective",
   H4: "a gap between groups that the Fairness check flags",
-  H5: "staff records missing a bank account, pension PIN or tax ID",
+  H5: "staff records missing something payroll needs",
 };
 
 const RULE_ORDER: HeadlineRule[] = ["H1", "H2", "H3", "H4", "H5"];

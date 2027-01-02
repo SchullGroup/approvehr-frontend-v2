@@ -19,6 +19,7 @@ import type {
   ApiFieldSnapshot,
   EmploymentChangeBody,
 } from "@/lib/api/endpoints";
+import { PayField, type PaidPer } from "@/components/people/pay";
 import { useEmployee, useEmployeeSearch } from "@/lib/store/employees-api";
 import { useDepartments } from "@/lib/store/departments";
 import { useFeatures } from "@/lib/store/features";
@@ -104,7 +105,8 @@ export function ProposeChangeDialog({
   /* Empty on purpose: the date is the person's to choose, not the form's. */
   const [effectiveOn, setEffectiveOn] = useState("");
   const [jobTitle, setJobTitle] = useState("");
-  const [grossMonthly, setGrossMonthly] = useState("");
+  const [pay, setPay] = useState("");
+  const [paidPer, setPaidPer] = useState<PaidPer | null>(null);
   const [departmentId, setDepartmentId] = useState("");
   const [note, setNote] = useState("");
   const [queryId, setQueryId] = useState("");
@@ -114,6 +116,15 @@ export function ProposeChangeDialog({
   /* The full record, for what they are paid and called now. The search
      answers with names only. */
   const person = useEmployee(employeeId).employee;
+
+  /* As they are paid now, until somebody says otherwise. */
+  const per = paidPer ?? (person?.dailyRate != null ? "day" : "month");
+  const paidNow =
+    person?.dailyRate != null
+      ? `Currently ${money(Math.round(person.dailyRate * 100))} a day.`
+      : person?.grossMonthly
+        ? `Currently ${money(Math.round(person.grossMonthly * 100))} a month.`
+        : "In naira.";
 
   /* No grade change where the company does not use salary grades. */
   const { grades } = useFeatures();
@@ -126,24 +137,27 @@ export function ProposeChangeDialog({
   const to = useMemo<ApiFieldSnapshot>(() => {
     const next: ApiFieldSnapshot = {};
     if (jobTitle.trim()) next.jobTitle = jobTitle.trim();
-    if (grossMonthly.trim()) {
-      const naira = Number(grossMonthly);
+    if (pay.trim()) {
+      const naira = Number(pay);
       if (Number.isFinite(naira) && naira >= 0) {
         /* Kobo, and rounded once. Typing 450000.005 is not a salary, and a
            float reaching the API would be the one money bug this codebase has
            already paid for twice. */
-        next.grossMonthlyKobo = Math.round(naira * 100);
+        const kobo = Math.round(naira * 100);
+        if (per === "day") next.dailyRateKobo = kobo;
+        else next.grossMonthlyKobo = kobo;
       }
     }
     if (departmentId) next.departmentId = departmentId;
     return next;
-  }, [jobTitle, grossMonthly, departmentId]);
+  }, [jobTitle, pay, per, departmentId]);
 
   const movesSomething = Object.keys(to).length > 0;
   /* A query is never linked to a change of pay, whatever the change is called: pay as a penalty
      needs counsel's advice first, so the server does not offer it and says so. Said here before
      the press rather than after it, in the server's own sentence. */
-  const movesPay = to.grossMonthlyKobo !== undefined;
+  const movesPay =
+    to.grossMonthlyKobo !== undefined || to.dailyRateKobo !== undefined;
   const canSave =
     !saving &&
     !readOnly &&
@@ -266,24 +280,19 @@ export function ProposeChangeDialog({
           />
         </Field>
 
-        <Field
-          label="New monthly pay"
+        <PayField
+          label="New pay"
+          per={per}
+          onPer={setPaidPer}
           optional
-          {...(person?.grossMonthly
-            ? {
-                help: `Currently ${money(Math.round(person.grossMonthly * 100))}.`,
-              }
-            : { help: "In naira." })}
-        >
-          <Input
-            type="number"
-            min={0}
-            step="0.01"
-            value={grossMonthly}
-            onChange={(e) => setGrossMonthly(e.currentTarget.value)}
-            placeholder="Leave blank to keep it"
-          />
-        </Field>
+          help={paidNow}
+          type="number"
+          min={0}
+          step="0.01"
+          value={pay}
+          onChange={(e) => setPay(e.currentTarget.value)}
+          placeholder="Leave blank to keep it"
+        />
 
         <Field label="New department" optional>
           <Select

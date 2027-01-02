@@ -40,6 +40,7 @@ import {
   effectiveSchedule,
   type EffectiveRepayment,
 } from "@/lib/loans/effective-schedule";
+import { borrowedOf } from "@/lib/loans/group";
 import { loanRail, loanStatus } from "@/lib/loans/loan-rail";
 import { proposedLoan } from "@/lib/loans/proposed";
 import {
@@ -344,6 +345,81 @@ function TakeHome({
   );
 }
 
+/** The API's own words on an instalment that took less than it was for. */
+const MOVED_TO_END = /moved to the end of the loan/;
+
+/**
+ * The loans this one took in, and the new money on top.
+ *
+ * "Combined from 2 loans" was all the page said, and the loans it meant were in no list, so a
+ * ₦590,000 loan with ₦30,000 of new money in it could not be explained to the person repaying it.
+ */
+function InsideThisLoan({ loan }: { loan: ApiLoanDetail }) {
+  const inside = loan.foldedLoans ?? [];
+  if (inside.length === 0) return null;
+  const carriedKobo = loan.carriedForwardKobo ?? 0;
+  const newKobo = loan.principalKobo - carriedKobo;
+  const known = inside.every((folded) => folded.repaidKobo !== undefined);
+  return (
+    <LedgerSection title="Loans in this one">
+      <TableWrap
+        caption="Each loan that was joined, and what was still owed on it"
+        className={MONTHS_TABLE}
+      >
+        <THead>
+          <TH>Loan</TH>
+          <TH align="right">Borrowed</TH>
+          {known && <TH align="right">Repaid</TH>}
+        </THead>
+        <TBody>
+          {inside.map((folded) => (
+            <TR key={folded.id}>
+              <TDPrimary
+                title={
+                  <TextLink href={`/payroll/loans/${folded.id}`}>
+                    {folded.reason || "Earlier loan"}
+                  </TextLink>
+                }
+                {...(folded.startPeriod
+                  ? { subtitle: `From ${shortMonthLabel(folded.startPeriod)}` }
+                  : {})}
+              />
+              <TD align="right">
+                <Money amount={naira(borrowedOf(folded))} decimals />
+              </TD>
+              {known && (
+                <TD align="right">
+                  <Money
+                    amount={naira(
+                      (folded.repaidKobo ?? 0) +
+                        (folded.earlierRepaidKobo ?? 0),
+                    )}
+                    decimals
+                  />
+                </TD>
+              )}
+            </TR>
+          ))}
+          {newKobo > 0 && (
+            <TR>
+              <TDPrimary
+                title={loan.reason || "New loan"}
+                {...(loan.startPeriod
+                  ? { subtitle: `New in ${shortMonthLabel(loan.startPeriod)}` }
+                  : {})}
+              />
+              <TD align="right">
+                <Money amount={naira(newKobo)} decimals />
+              </TD>
+              {known && <TD />}
+            </TR>
+          )}
+        </TBody>
+      </TableWrap>
+    </LedgerSection>
+  );
+}
+
 /** A request for more months than this is folded: they are one figure over and over. */
 const FOLD_AFTER = 12;
 
@@ -518,8 +594,13 @@ export function LoanDetailScreen({ id }: { id: string }) {
   const instalments = effectiveSchedule(loan.schedule, today);
   const isOpen = (row: ApiRepayment) =>
     row.status === "SCHEDULED" || row.status === "PARTIAL";
-  const nextUp = instalments.find(
+  const toTake = instalments.filter(
     (entry) => isOpen(entry.row) && entry.amountKobo > 0,
+  );
+  /* Not a month whose payroll is approved: it is over, whatever is still on it. */
+  const nextUp = (
+    toTake.find((entry) => entry.row.dueDate >= (loan.nextDueMonth ?? "")) ??
+    toTake[0]
   )?.row;
   /* The oldest month still owing is what a payment clears first. */
   const oldest = loan.schedule.find(isOpen);
@@ -771,6 +852,17 @@ export function LoanDetailScreen({ id }: { id: string }) {
                                 className="ml-1.5"
                               />
                             )}
+                            {row.note && MOVED_TO_END.test(row.note) && (
+                              <AttentionMark
+                                text={
+                                  row.note
+                                    .split("\n")
+                                    .find((line) => MOVED_TO_END.test(line)) ??
+                                  row.note
+                                }
+                                className="ml-1.5"
+                              />
+                            )}
                             {row.status === "WAIVED" && row.note && (
                               <span className="mt-0.5 block text-meta text-muted">
                                 {row.note}
@@ -810,6 +902,8 @@ export function LoanDetailScreen({ id }: { id: string }) {
                 </TableWrap>
               </LedgerSection>
             )}
+
+            <InsideThisLoan loan={loan} />
           </div>
         </LedgerColumns>
       </PageBody>

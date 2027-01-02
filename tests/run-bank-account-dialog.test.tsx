@@ -5,7 +5,7 @@
  */
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/components/payments/account-verification", () => ({
@@ -35,6 +35,15 @@ const acts = {
   onClose: vi.fn(),
 };
 const approve = vi.fn();
+const rate = {
+  workingDays: 30,
+  partsKobo: [],
+  besidesKobo: 0,
+  dailyRateKobo: 1_500_000,
+  paidByDay: true,
+  daysAtWork: 19,
+};
+const daysOf = vi.fn();
 
 const draw = (
   people: PersonToSort[],
@@ -45,6 +54,8 @@ const draw = (
       open
       people={people}
       canEdit
+      period="2026-06-01"
+      daysOf={daysOf}
       updating={false}
       next={{ label: "Approve payroll", onSelect: approve }}
       {...acts}
@@ -65,6 +76,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   acts.onSave.mockResolvedValue(undefined);
   acts.onLeaveOff.mockResolvedValue(undefined);
+  daysOf.mockResolvedValue(rate);
 });
 
 describe("sorting people out on a payroll", () => {
@@ -81,10 +93,11 @@ describe("sorting people out on a payroll", () => {
     type(/^Account number/, "0123456789");
     await userEvent.click(save);
 
-    expect(acts.onSave).toHaveBeenCalledWith("Ada Eze", {
-      bankName: "Access Bank",
-      bankAccount: "0123456789",
-    });
+    expect(acts.onSave).toHaveBeenCalledWith(
+      "Ada Eze",
+      { bankName: "Access Bank", bankAccount: "0123456789" },
+      null,
+    );
     expect(await screen.findByText("Bola Obi")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Account number/)).toHaveValue("");
     /* Working it out again waits for the last person. */
@@ -141,6 +154,43 @@ describe("sorting people out on a payroll", () => {
     ).toBeEnabled();
   });
 
+  it("asks somebody paid by the day only for their days, from the days they were at work", async () => {
+    draw([person("Ada Eze", "days")]);
+    const box = await screen.findByLabelText(/^Days worked this month/);
+    await waitFor(() => expect(box).toHaveValue("19"));
+    expect(screen.getByRole("status")).toHaveTextContent("₦285,000.00");
+    fireEvent.change(box, { target: { value: "31" } });
+    expect(screen.getByText("This month has 30 days.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.change(box, { target: { value: "20" } });
+    await press("Save");
+    expect(acts.onSave).toHaveBeenCalledWith("Ada Eze", {}, 20);
+  });
+
+  it("lets whoever runs payroll enter days without editing records", async () => {
+    draw([person("Ada Eze", "days")], { canEdit: false });
+    expect(
+      await screen.findByLabelText(/^Days worked this month/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+  });
+
+  it("sets a day rate and the days together", async () => {
+    daysOf.mockRejectedValue(new Error("no pay yet"));
+    draw([person("Ada Eze", "pay")]);
+    expect(screen.queryByLabelText(/^Days worked/)).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: "Day" }));
+    type(/^Gross pay a day/, "15,000");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    type(/^Days worked this month/, "22");
+    await press("Save");
+    expect(acts.onSave).toHaveBeenCalledWith(
+      "Ada Eze",
+      { dailyRate: 15000 },
+      22,
+    );
+  });
+
   it("starts blank each time it opens", async () => {
     function Page() {
       const [open, setOpen] = useState(true);
@@ -152,6 +202,8 @@ describe("sorting people out on a payroll", () => {
             open={open}
             people={[person("Ada Eze", "bank")]}
             canEdit
+            period="2026-06-01"
+            daysOf={daysOf}
             updating={false}
             next={null}
           />

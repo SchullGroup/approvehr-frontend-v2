@@ -367,6 +367,12 @@ export const FEATURE_COPY: Record<
     label: string;
     line: string;
     /**
+     * What somebody who cannot switch it on is told on its page, where the plain
+     * "is switched off for your company" would be a riddle to them: they came to
+     * ask for something, and the answer is that it is not on offer.
+     */
+    notOffered?: string;
+    /**
      * The module has a flag and a nav item and is not built yet.
      *
      * Kept here rather than in the nav alone, because three surfaces read this
@@ -397,10 +403,12 @@ export const FEATURE_COPY: Record<
   loans: {
     label: "Staff loans and advances",
     line: "Track repayments straight out of payroll.",
+    notOffered: "Your company does not offer staff loans.",
   },
   expenses: {
     label: "Expense claims",
     line: "Staff claim money back, you approve it and pay it.",
+    notOffered: "Your company does not take expense claims here.",
   },
   appraisals: {
     label: "Appraisals",

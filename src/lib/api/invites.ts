@@ -93,6 +93,15 @@ export type CreateEmployeeForUserBody = {
   taxState?: string;
 };
 
+export type ResentExpired = {
+  /** Invitations an email went out for. */
+  sent: number;
+  /** Renewed, but the email was not taken by the mail provider. */
+  notDelivered: number;
+  /** Expired ones one press could not hold. */
+  left: number;
+};
+
 export const invitesApi = {
   send: (employeeId: string, roleIds: string[]): Promise<SentInvite> =>
     request<SentInvite>("/invites", {
@@ -179,6 +188,10 @@ export const invitesApi = {
 
   resend: (userId: string): Promise<SentInvite> =>
     request<SentInvite>(`/invites/${userId}/resend`, { method: "POST" }),
+
+  /** Every expired invitation at once. Nobody who has left is sent one. */
+  resendExpired: (): Promise<ResentExpired> =>
+    request<ResentExpired>("/invites/resend-expired", { method: "POST" }),
 
   revoke: (userId: string): Promise<{ userId: string; email: string }> =>
     request<{ userId: string; email: string }>(`/invites/${userId}`, {

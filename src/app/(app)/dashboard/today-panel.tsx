@@ -35,7 +35,7 @@ import {
 import { NoticeImage } from "@/components/announcements/notice-image";
 import { InfoTooltip } from "@/components/ui/field";
 import { announcementsApi } from "@/lib/api/announcements";
-import { clockedInAt } from "@/lib/api/attendance";
+import { CLOSED_BY_APP, clockedInAt } from "@/lib/api/attendance";
 import { ApiError } from "@/lib/api/client";
 import { naira } from "@/lib/api/insights";
 import {
@@ -779,7 +779,9 @@ function ClockBadge({ clock }: { clock: ClockInToday }) {
         : "Clocked in"
       : clock.state === "clocked_out"
         ? clock.clockOut
-          ? `Out at ${clock.clockOut}`
+          ? clock.clockOutByApp
+            ? `${CLOSED_BY_APP} at ${clock.clockOut}`
+            : `Out at ${clock.clockOut}`
           : "Clocked out"
         : "Not clocked in";
   return (

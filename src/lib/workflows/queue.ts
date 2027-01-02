@@ -81,12 +81,22 @@ function leaveApproval(
   };
 }
 
+/** Raised by the holiday calendar, not by anybody asking for something. */
+export const isHoliday = (item: { kind: ApprovalKind }): boolean =>
+  item.kind === "holiday";
+
+/** People's requests, then holidays, each in the order they came: what the list draws. */
+export const peopleFirst = <T extends { kind: ApprovalKind }>(
+  items: readonly T[],
+): T[] => [
+  ...items.filter((item) => !isHoliday(item)),
+  ...items.filter(isHoliday),
+];
+
 /**
- * Everything waiting on a decision, ranked.
- *
- * Ranking is the design: anything with a stated deadline first, then oldest
- * first. An approver's question is "what breaks if I do nothing today", not
- * "what arrived most recently", and never "which module raised it".
+ * Everything waiting on a decision: people's requests, the longest wait first,
+ * then holidays, as the API orders them. A holiday has a date months away and
+ * nobody waiting to be told.
  */
 export function buildApprovalQueue({
   leaveRequests,
@@ -103,11 +113,11 @@ export function buildApprovalQueue({
      the underlying request is no longer pending, which is the whole point. */
   const seeded = APPROVALS.filter((item) => !decisions[item.id]);
 
-  return [...derived, ...seeded].sort((a, b) => {
-    if (Boolean(a.deadline) !== Boolean(b.deadline)) return a.deadline ? -1 : 1;
-    if (b.waitingDays !== a.waitingDays) return b.waitingDays - a.waitingDays;
-    return a.title.localeCompare(b.title);
-  });
+  return peopleFirst(
+    [...derived, ...seeded].sort(
+      (a, b) => b.waitingDays - a.waitingDays || a.title.localeCompare(b.title),
+    ),
+  );
 }
 
 /**
@@ -193,6 +203,8 @@ export type QueueItem = {
    * goes to the request, not to the row: see `reopen` in the approvals store.
    */
   leaveRequestId?: string;
+  /** `YYYY-MM-DD`: the day it is about, where its title does not say. */
+  aboutOn?: string;
   /** On a leave row the server described (U22): what the decider needs. */
   leave?: QueueLeave;
   /**
@@ -372,6 +384,7 @@ export function queueItemFromApproval(
     ...(row.subjectType === "employee_change_requests"
       ? { changesRecord: true as const }
       : {}),
+    ...(row.aboutOn ? { aboutOn: row.aboutOn } : {}),
     ...(row.leave
       ? {
           leave: {
