@@ -74,7 +74,7 @@ async function pick(user: ReturnType<typeof userEvent.setup>, name: string) {
 
 beforeEach(() => {
   send.mockReset();
-  send.mockResolvedValue({});
+  send.mockResolvedValue([]);
   search.mockReset();
 });
 
@@ -131,11 +131,11 @@ describe("Send a document for signature", () => {
     await user.click(sendIt());
     expect(send).toHaveBeenCalledTimes(2);
     const second = send.mock.calls[1]?.[0] as {
-      signerId: string;
+      signerIds: string[];
       title: string;
       documentBase64: string;
     };
-    expect(second.signerId).toBe("emp-bola");
+    expect(second.signerIds).toEqual(["emp-bola"]);
     expect(second.title).toBe("Staff handbook");
     expect(second.documentBase64).toBe(btoa("the handbook"));
     expect(second.documentBase64).not.toBe(btoa("the contract"));
@@ -172,5 +172,85 @@ describe("Send a document for signature", () => {
 
     expect(screen.getByLabelText(/What it is/)).toHaveValue("Still here");
     await gone();
+  });
+});
+
+describe("Sending one document to several people", () => {
+  /** Shared setup: open the form, fill it, attach a PDF. */
+  async function fillIn(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("button", { name: "Open the form" }));
+    await user.type(screen.getByLabelText(/What it is/), "Code of Conduct");
+    await user.upload(fileInput(), pdf("conduct.pdf", "the conduct"));
+    expect(await screen.findByText("conduct.pdf")).toBeInTheDocument();
+  }
+
+  it("sends one copy to each person chosen, in one send", async () => {
+    const user = userEvent.setup();
+    renderInToasts(<Harness />);
+    await fillIn(user);
+    await pick(user, "Grace Effiong");
+    await pick(user, "Bola Ade");
+    expect(
+      screen.getByRole("list", { name: "Chosen to sign" }),
+    ).toHaveTextContent("Grace Effiong");
+
+    await user.click(screen.getByRole("button", { name: "Send to 2 people" }));
+    expect(send).toHaveBeenCalledTimes(1);
+    const payload = send.mock.calls[0]?.[0] as {
+      signerIds?: string[];
+      everyone?: boolean;
+    };
+    expect(payload.signerIds).toEqual(["emp-grace", "emp-bola"]);
+    expect(payload.everyone).toBeUndefined();
+  });
+
+  it("stops offering somebody once they are chosen", async () => {
+    const user = userEvent.setup();
+    renderInToasts(<Harness />);
+    await fillIn(user);
+    await pick(user, "Bola Ade");
+    await user.click(screen.getByRole("combobox", { name: "Who signs it" }));
+    expect(screen.queryByRole("option", { name: "Bola Ade" })).toBeNull();
+    expect(
+      screen.getByRole("option", { name: "Grace Effiong" }),
+    ).toBeInTheDocument();
+  });
+
+  it("takes somebody off the list and they are not sent it", async () => {
+    const user = userEvent.setup();
+    renderInToasts(<Harness />);
+    await fillIn(user);
+    await pick(user, "Grace Effiong");
+    await pick(user, "Bola Ade");
+    await user.click(
+      screen.getByRole("button", { name: "Take Grace Effiong off" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Send it" }));
+    const payload = send.mock.calls[0]?.[0] as { signerIds: string[] };
+    expect(payload.signerIds).toEqual(["emp-bola"]);
+  });
+
+  it("sends to everyone on the directory as one instruction, with no names", async () => {
+    const user = userEvent.setup();
+    renderInToasts(<Harness />);
+    await fillIn(user);
+    await user.click(
+      screen.getByRole("checkbox", { name: /Everyone on the directory/ }),
+    );
+    expect(screen.queryByRole("combobox", { name: "Who signs it" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Send to everyone" }));
+    const payload = send.mock.calls[0]?.[0] as {
+      everyone?: boolean;
+      signerIds?: string[];
+    };
+    expect(payload.everyone).toBe(true);
+    expect(payload.signerIds).toBeUndefined();
+  });
+
+  it("will not send with nobody chosen", async () => {
+    const user = userEvent.setup();
+    renderInToasts(<Harness />);
+    await fillIn(user);
+    expect(sendIt()).toBeDisabled();
   });
 });

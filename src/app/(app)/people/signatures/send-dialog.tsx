@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Send } from "lucide-react";
+import { Send, X } from "lucide-react";
 import {
   Button,
+  Checkbox,
   Field,
   FileField,
   Input,
@@ -95,8 +96,20 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
   const search = useEmployeeSearch();
   const toast = useToast();
 
-  const [signer, setSigner] = useState<PickerOption | null>(null);
-  const signerId = signer?.value ?? "";
+  /* Everybody chosen so far, in the order they were picked. */
+  const [signers, setSigners] = useState<PickerOption[]>([]);
+  /* The whole directory, resolved on the server, instead of a list. */
+  const [everyone, setEveryone] = useState(false);
+  const chosen = new Set(signers.map((signer) => signer.value));
+
+  const addSigner = (option: PickerOption) =>
+    setSigners((current) =>
+      current.some((signer) => signer.value === option.value)
+        ? current
+        : [...current, option],
+    );
+  const removeSigner = (value: string) =>
+    setSigners((current) => current.filter((signer) => signer.value !== value));
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [dueDate, setDueDate] = useState("");
@@ -119,7 +132,7 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
       : null;
 
   const ready =
-    signerId !== "" &&
+    (everyone || signers.length > 0) &&
     title.trim() !== "" &&
     file !== null &&
     wrongType === null &&
@@ -129,24 +142,30 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
     if (!file) return;
     setBusy(true);
     setFailure(null);
+    const recipients = everyone
+      ? { everyone: true as const }
+      : { signerIds: signers.map((signer) => signer.value) };
     try {
-      await mutations.send({
+      const sent = await mutations.send({
         title: title.trim(),
         message: message.trim() === "" ? null : message.trim(),
-        signerId,
         dueDate: dueDate === "" ? null : dueDate,
         documentBase64: file.contentBase64,
         contentType: file.mimeType,
+        ...recipients,
       });
-      /* Who, by name. A toast reading "Sent" after a form with a searchable
-         two-hundred-row picker in it does not confirm the thing somebody
-         wants confirmed, which is that it went to the right person. */
+      /* Who, by name, when it is a few. A toast that says "12 people" after a
+         list of twelve names is the confirmation somebody asked for; for the
+         whole directory the count is the only honest thing to show. */
+      const only = signers.length === 1 ? signers[0] : undefined;
       toast.push({
         tone: "success",
         title: "Sent for signature",
-        detail: signer
-          ? `${signer.label} will see it under Signatures.`
-          : "It will appear under Signatures.",
+        detail: everyone
+          ? `Everyone on the directory (${String(sent.length)} people) will see it under Signatures.`
+          : only
+            ? `${only.label} will see it under Signatures.`
+            : `${String(sent.length)} people will see it under Signatures.`,
       });
       onSent();
     } catch (error) {
@@ -174,7 +193,11 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
             onClick={() => void send()}
           >
             <Send aria-hidden="true" className="size-4" />
-            Send it
+            {everyone
+              ? "Send to everyone"
+              : signers.length > 1
+                ? `Send to ${String(signers.length)} people`
+                : "Send it"}
           </Button>
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
@@ -184,18 +207,50 @@ function SendForm({ open, onClose, onSent }: SendDialogProps) {
     >
       <div className="flex flex-col gap-4">
         <Field label="Who signs it" required>
-          <SearchPicker
-            selected={signer}
-            onSelect={setSigner}
-            onQueryChange={search.search}
-            options={search.options}
-            pending={search.pending}
-            failed={search.failed}
-            onRetry={search.retry}
-            more={search.more}
-            placeholder="Search for somebody"
-            aria-label="Who signs it"
-          />
+          <div className="flex flex-col gap-3">
+            {!everyone && (
+              <SearchPicker
+                selected={null}
+                onSelect={addSigner}
+                onQueryChange={search.search}
+                options={search.options.filter(
+                  (option) => !chosen.has(option.value),
+                )}
+                pending={search.pending}
+                failed={search.failed}
+                onRetry={search.retry}
+                more={search.more}
+                placeholder="Search for somebody, then add them"
+                aria-label="Who signs it"
+              />
+            )}
+            {!everyone && signers.length > 0 && (
+              <ul aria-label="Chosen to sign" className="flex flex-wrap gap-2">
+                {signers.map((signer) => (
+                  <li
+                    key={signer.value}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-line bg-sunken py-1 pl-3 pr-1.5 text-body-sm text-ink"
+                  >
+                    {signer.label}
+                    <button
+                      type="button"
+                      aria-label={`Take ${signer.label} off`}
+                      onClick={() => removeSigner(signer.value)}
+                      className="grid size-5 place-items-center rounded-full text-faint hover:text-ink"
+                    >
+                      <X aria-hidden="true" className="size-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Checkbox
+              checked={everyone}
+              onChange={(event) => setEveryone(event.target.checked)}
+              label="Everyone on the directory"
+              description="Each active employee gets their own copy. People who have left are skipped."
+            />
+          </div>
         </Field>
 
         <Field label="What it is" required>

@@ -118,14 +118,22 @@ export const signaturesApi = {
   get: (id: string, signal?: AbortSignal) =>
     request<ApiSignature>(`/signatures/${id}`, signalOf(signal)),
 
-  send: (body: {
-    title: string;
-    message?: string | null;
-    signerId: string;
-    dueDate?: string | null;
-    documentBase64: string;
-    contentType?: string;
-  }) => request<ApiSignature>("/signatures", { method: "POST", body }),
+  /**
+   * One request per person, all on the same bytes. Name them with `signerIds`,
+   * or send to the whole active directory with `everyone: true`. Never both.
+   */
+  send: (
+    body: {
+      title: string;
+      message?: string | null;
+      dueDate?: string | null;
+      documentBase64: string;
+      contentType?: string;
+    } & (
+      | { signerIds: string[]; everyone?: never }
+      | { everyone: true; signerIds?: never }
+    ),
+  ) => request<ApiSignature[]>("/signatures", { method: "POST", body }),
 
   sign: (id: string, typedName: string) =>
     request<ApiSignature>(`/signatures/${id}/sign`, {
