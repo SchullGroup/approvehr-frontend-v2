@@ -94,6 +94,8 @@ export const LEDGER_TABLE =
 const DOT = {
   /** Somebody has to act. */
   waiting: "bg-warning",
+  /** Somebody has to act, and it is already late. */
+  overdue: "bg-danger",
   /** It is moving, and nobody has to. */
   moving: "bg-accent",
   good: "bg-check",
